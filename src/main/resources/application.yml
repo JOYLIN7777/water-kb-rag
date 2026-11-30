@@ -134,6 +134,25 @@ rag:
   # 向量化入库单批条数上限（DashScope text-embedding-v3 限制单次 ≤10 条）
   embedding-batch-size: 10
 
+# ============ 水文数据查询（只读 Text2SQL） ============
+# 三选一：mock（默认，占位数据）/ jdbc（直连水文库）/ http（调业务接口）
+# 切到真实数据源后，模型可通过 queryHydrologyData 工具按自然语言查水位/流量/预报
+water:
+  data:
+    source: ${WATER_DATA_SOURCE:mock}
+    # 模型生成 SQL 时可知的表结构（真实接入后按水文库实际表填写）
+    schema: ${WATER_DATA_SCHEMA:}
+    # 表名白名单（逗号分隔，模型只能查这些表）
+    allowed-tables: ${WATER_DATA_TABLES:}
+    # 单次查询最大返回行数
+    max-rows: ${WATER_DATA_MAX_ROWS:200}
+    # http 模式：业务查询接口地址与令牌（不写死在代码里）
+    http:
+      url: ${WATER_HTTP_URL:}
+      token: ${WATER_HTTP_TOKEN:}
+    # jdbc 模式连接信息走环境变量：WATER_DB_URL / WATER_DB_USER / WATER_DB_PASSWORD / WATER_DB_DRIVER
+    # 务必使用只读账号！直连数据源与项目自身元数据库隔离（waterDataSource bean）
+
 logging:
   level:
     com.joylin.waterkb: DEBUG
