@@ -7,6 +7,7 @@ import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/store/auth'
 import '@/styles/admin.css'
+import { errMsg } from '@/lib/error'
 
 interface Role { role: string; name: string; permissions: string[]; builtin?: boolean; description?: string }
 interface RoleUser { username: string; displayName?: string; groups?: string[] }
@@ -42,7 +43,7 @@ export default function RolesPanel() {
       setPerms(Array.isArray(p) ? p : [])
       setUsers(Array.isArray(u) ? u : [])
       setErr('')
-    } catch (e: any) { setErr(e?.message || '加载失败') }
+    } catch (e: unknown) { setErr(errMsg(e) || '加载失败') }
   }
   useEffect(() => { void load() }, [])
 
@@ -75,7 +76,7 @@ export default function RolesPanel() {
       message.success('角色已创建，可在用户管理中分配')
       await load()
       void auth.loadPermissions()
-    } catch (e: any) { setFormErr(e?.message || '创建失败') }
+    } catch (e: unknown) { setFormErr(errMsg(e) || '创建失败') }
   }
 
   function openEdit(r: Role) {
@@ -91,7 +92,7 @@ export default function RolesPanel() {
       message.success('角色权限已保存并实时生效')
       await load()
       void auth.loadPermissions()
-    } catch (e: any) { setFormErr(e?.message || '保存失败') }
+    } catch (e: unknown) { setFormErr(errMsg(e) || '保存失败') }
   }
 
   async function remove(r: Role) {
@@ -108,7 +109,7 @@ export default function RolesPanel() {
       message.success(j?.message || '已删除')
       await load()
       void auth.loadPermissions()
-    } catch (e: any) { message.error(e?.message || '删除失败') }
+    } catch (e: unknown) { message.error(errMsg(e) || '删除失败') }
   }
 
   return (

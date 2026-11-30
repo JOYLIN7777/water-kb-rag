@@ -37,7 +37,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
   function setBusy(id: string, busy: boolean) {
     const s = useChatStore.getState()
     const ids = new Set(s.busyIds)
-    busy ? ids.add(id) : ids.delete(id)
+    if (busy) ids.add(id); else ids.delete(id)
     useChatStore.setState({ busyIds: ids, sending: ids.has(s.currentId) })
   }
 

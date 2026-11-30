@@ -2,15 +2,14 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/api'
-import { encryptPassword, saveSession, KEY_USER } from '@/api/auth'
-import { useAuthStore } from '@/store/auth'
+import { encryptPassword, KEY_USER } from '@/api/auth'
 import '@/styles/login.css'
+import { errMsg } from '@/lib/error'
 
 const KEY_REMEMBER = 'wrk_remember_user'
 
 export default function LoginPage() {
   const navigate = useNavigate()
-  const auth = useAuthStore()
   const [username, setUsername] = useState(() => {
     try { return localStorage.getItem(KEY_REMEMBER) || '' } catch { return '' }
   })
@@ -49,7 +48,10 @@ export default function LoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: u, password: await encryptPassword(password), encrypted: true })
       })
-      const j = await r.json() as Record<string, any>
+      const j = await r.json() as {
+        message?: string; accessToken: string; refreshToken: string
+        user: string; displayName?: string; groups?: string[]; tenant: string
+      }
       if (!r.ok) { setError(j.message || `登录失败（HTTP ${r.status}）`); return }
       sessionStorage.setItem('wrk_access_token', j.accessToken)
       sessionStorage.setItem('wrk_refresh_token', j.refreshToken)
@@ -62,8 +64,8 @@ export default function LoginPage() {
       } catch { /* 同上 */ }
       const landing = await pickLandingPage()
       navigate(landing, { replace: true })
-    } catch (err: any) {
-      setError('网络异常，请稍后重试：' + (err?.message || ''))
+    } catch (err: unknown) {
+      setError('网络异常，请稍后重试：' + (errMsg(err) || ''))
     } finally {
       setBusy(false)
     }

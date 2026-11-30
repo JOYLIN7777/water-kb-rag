@@ -6,11 +6,13 @@ import { num, tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import { getUser } from '@/api/auth'
 import '@/styles/admin.css'
+import { errMsg } from '@/lib/error'
 
 interface Summary {
   totals?: { todayRequests?: number; todayTokens?: number; monthRequests?: number; monthTokens?: number }
   models?: Array<{ model: string; requests: number; inputTokens: number; outputTokens: number }>
   hint?: string
+  scopeLabel?: string
   localDrill?: boolean
 }
 interface Record0 {
@@ -22,7 +24,7 @@ export default function UsagePanel() {
   const navigate = useNavigate()
   const [sum, setSum] = useState<Summary | null>(null)
   const [scopeLabel, setScopeLabel] = useState('')
-  const [hint, setHint] = useState('')
+  const [, setHint] = useState('')
   const [err, setErr] = useState('')
   const [drill, setDrill] = useState<'today' | 'month' | null>(null)
   const [records, setRecords] = useState<Record0[]>([])
@@ -37,12 +39,12 @@ export default function UsagePanel() {
         http.get<{ records?: Record0[] }>('/api/usage/records?scope=month&limit=500').catch(() => ({ records: [] }))
       ])
       setSum(j)
-      setScopeLabel((j as any)?.scopeLabel || '')
+      setScopeLabel(j?.scopeLabel || '')
       setRecent(Array.isArray(r?.records) ? r.records : [])
       setHint(j?.hint || '')
       setErr('')
-    } catch (e: any) {
-      setErr('暂未获取到用量数据：' + (e?.message || ''))
+    } catch (e: unknown) {
+      setErr('暂未获取到用量数据：' + (errMsg(e) || ''))
       setRecent([])
     }
   }
@@ -54,8 +56,8 @@ export default function UsagePanel() {
     try {
       const j = await http.get<{ records?: Record0[] }>(`/api/usage/records?scope=${encodeURIComponent(scope)}&limit=500`)
       setRecords(Array.isArray(j?.records) ? j.records : [])
-    } catch (e: any) {
-      setHint('明细读取失败：' + (e?.message || ''))
+    } catch (e: unknown) {
+      setHint('明细读取失败：' + (errMsg(e) || ''))
     } finally { setLoading(false) }
   }
 

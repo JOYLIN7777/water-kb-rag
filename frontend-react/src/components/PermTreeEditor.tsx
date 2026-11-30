@@ -72,7 +72,7 @@ export default function PermTreeEditor({ perms, value, onChange }: Props) {
           <span className={'pt-caret' + (leaf ? ' leaf' : '')}
             onClick={() => {
               if (leaf) return
-              setFolded(prev => { const s = new Set(prev); s.has(node.code) ? s.delete(node.code) : s.add(node.code); return s })
+              setFolded(prev => { const s = new Set(prev); if (s.has(node.code)) s.delete(node.code); else s.add(node.code); return s })
             }}>{leaf ? '' : (isFolded ? '▸' : '▾')}</span>
           <label>
             <input type="checkbox" checked={checked} onChange={e => toggle(node, e.target.checked)} />
