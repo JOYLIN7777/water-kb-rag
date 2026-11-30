@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
@@ -13,6 +14,10 @@ export default defineConfig({
       '/api': { target: 'http://localhost:18080', changeOrigin: true },
       '/assets/logo.svg': { target: 'http://localhost:18080', changeOrigin: true }
     }
+  },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts']
   },
   build: {
     outDir: '../src/main/resources/static',

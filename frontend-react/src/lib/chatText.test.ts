@@ -1,0 +1,108 @@
+import { describe, it, expect } from 'vitest'
+import {
+  normalizeMarkdown,
+  normalizeTables,
+  isRealQuestion,
+  markSuggestions,
+  normalizeTs
+} from './chatText'
+
+describe('normalizeMarkdown', () => {
+  it('给标题后不空格的 Markdown 补空格', () => {
+    expect(normalizeMarkdown('###一、总体要求')).toBe('### 一、总体要求')
+    expect(normalizeMarkdown('####1.小节')).toBe('#### 1.小节')
+  })
+
+  it('保留行首缩进', () => {
+    expect(normalizeMarkdown('  ##标题')).toBe('  ## 标题')
+  })
+
+  it('不动正文里出现在句中的 #', () => {
+    expect(normalizeMarkdown('水库水位 #1 号测点')).toBe('水库水位 #1 号测点')
+  })
+
+  it('已有空格的标题不再重复加', () => {
+    expect(normalizeMarkdown('## 已有空格')).toBe('## 已有空格')
+  })
+})
+
+describe('normalizeTables', () => {
+  it('把空格对齐的多行文本转成 Markdown 表格', () => {
+    const input = '序号  特征水位  相应水位\n1      123.5     120.0\n2      125.0     121.0'
+    const out = normalizeTables(input)
+    expect(out).toContain('| 序号 | 特征水位 | 相应水位 |')
+    expect(out).toContain('| --- | --- | --- |')
+    expect(out).toContain('| 1 | 123.5 | 120.0 |')
+  })
+
+  it('列数不一致的行不转成表格，原样保留', () => {
+    const input = '甲乙  丙丁\n单列'
+    expect(normalizeTables(input)).toBe(input)
+  })
+
+  it('普通正文段落不受影响', () => {
+    const text = '这是一段正常的回答文本。\n换行也保留。'
+    expect(normalizeTables(text)).toBe(text)
+  })
+})
+
+describe('isRealQuestion', () => {
+  it('以问号结尾的短问句算推荐问题', () => {
+    expect(isRealQuestion('云溪水库的汛限水位是多少？')).toBe(true)
+    expect(isRealQuestion('闸门开启有哪些操作原则?')).toBe(true)
+  })
+
+  it('网址、引用片段不算', () => {
+    expect(isRealQuestion('详见 https://example.com 的说明？')).toBe(false)
+    expect(isRealQuestion('参考【片段1】的内容？')).toBe(false)
+  })
+
+  it('逗号太多的说明文字不算', () => {
+    expect(isRealQuestion('关于水位，流量，闸门，以及调度，如何安排？')).toBe(false)
+  })
+
+  it('太短、太长、不带问号的都不算', () => {
+    expect(isRealQuestion('在吗？')).toBe(false)
+    expect(isRealQuestion('这是一句没有问号的陈述')).toBe(false)
+  })
+})
+
+describe('markSuggestions', () => {
+  it('给列表里的真实问句加 ask-suggest 类', () => {
+    const html = '<ul><li>汛限水位是多少？</li><li>这是一段说明文字</li></ul>'
+    const out = markSuggestions(html)
+    expect(out).toContain('<li class="ask-suggest">汛限水位是多少？</li>')
+    expect(out).not.toContain('class="ask-suggest">这是一段说明文字')
+  })
+
+  it('给段落里的问句加 data-q，供点击填入输入框', () => {
+    const html = '<p>闸门如何开启？</p>'
+    const out = markSuggestions(html)
+    expect(out).toContain('data-q="闸门如何开启？"')
+  })
+
+  it('对没有问句的 HTML 原样返回', () => {
+    const html = '<p>普通回答内容</p>'
+    expect(markSuggestions(html)).toBe(html)
+  })
+})
+
+describe('normalizeTs', () => {
+  it('数字时间戳原样返回', () => {
+    expect(normalizeTs(1700000000000)).toBe(1700000000000)
+  })
+
+  it('ISO 纳秒字符串截到毫秒后转成时间戳', () => {
+    const nano = '2026-11-26T10:56:55.233589571'
+    const t = normalizeTs(nano)
+    // ISO 无时区后缀按本地时间解析，用本地时间构造期望值
+    expect(t).toBe(new Date(2026, 10, 26, 10, 56, 55, 233).getTime())
+  })
+
+  it('空值和非法值返回 undefined', () => {
+    expect(normalizeTs(null)).toBeUndefined()
+    expect(normalizeTs(undefined)).toBeUndefined()
+    expect(normalizeTs(NaN)).toBeUndefined()
+    expect(normalizeTs('not a date')).toBeUndefined()
+  })
+})

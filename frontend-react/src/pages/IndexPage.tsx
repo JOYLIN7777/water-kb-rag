@@ -12,81 +12,11 @@ import { http } from '@/api/http'
 import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
 import { streamChat, uploadDocument } from '@/api'
+import { normalizeMarkdown, normalizeTables, markSuggestions } from '@/lib/chatText'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
 
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
-
-/** 模型偶尔输出「###一、标题」「####1.小节」这类标题后不空格的 Markdown，
- *  marked 会当普通文本原样渲染。这里只规范化行首标题，别动正文里的 #。 */
-function normalizeMarkdown(text: string): string {
-  return String(text || '').replace(/^([ \t]*)(#{1,6})[ \t\u3000]*(?=\S)/gm, '$1$2 ')
-}
-
-/**
- * 模型常把表格输出成空格对齐的纯文本（"序号  特征水位  相应水位/米"），marked 认不出来。
- * 这里把连续多行、列数一致的对齐文本补成标准 Markdown 表格，再交给 marked 渲染。
- */
-function normalizeTables(text: string): string {
-  const lines = String(text || '').split('\n')
-  const isRow = (s: string) => {
-    const t = s.trim()
-    if (!t || t.length > 200) return false
-    const parts = t.split(/\s{2,}/)
-    return parts.length >= 2 && parts.every(p => p.length > 0 && p.length < 40 && !/[。；，：]$/.test(p))
-  }
-  const out: string[] = []
-  let i = 0
-  while (i < lines.length) {
-    if (isRow(lines[i])) {
-      const rows: string[][] = []
-      while (i < lines.length && isRow(lines[i])) { rows.push(lines[i].trim().split(/\s{2,}/).map(s => s.trim())); i++ }
-      const cols = rows[0].length
-      if (rows.length >= 2 && rows.every(r => r.length === cols)) {
-        out.push('| ' + rows[0].join(' | ') + ' |')
-        out.push('| ' + Array(cols).fill('---').join(' | ') + ' |')
-        rows.slice(1).forEach(r => out.push('| ' + r.join(' | ') + ' |'))
-      } else out.push(...rows.map(r => r.join('  ')))
-      continue
-    }
-    out.push(lines[i]); i++
-  }
-  return out.join('\n')
-}
-
-/**
- * 按回复内容动态识别「示例问题」：列表项里的问句、以及正文里以 -/序号开头的短问句，
- * 都标记为蓝色可点击；点一下把问题填进输入框。不是写死匹配某几种句式。
- */
-/** 只认「独立成行、以问号结尾的短问句」；说明文字/网址/引用片段一律不算推荐问题 */
-function isRealQuestion(txt: string): boolean {
-  const s = String(txt || '').trim()
-  if (s.length < 4 || s.length > 60) return false
-  if (!/[？?]$/.test(s)) return false
-  if (/https?:\/\/|www\.|片段\d|【片段|\([^)]{0,40}\)/.test(s)) return false
-  // 带多个逗号/顿号的句子是说明文字，不是提问
-  if ((s.match(/[，,]/g) || []).length >= 3) return false
-  return true
-}
-
-function markSuggestions(html: string): string {
-  let out = html.replace(/<li>([\s\S]*?)<\/li>/g, (m, inner) => {
-    const txt = String(inner).replace(/<[^>]+>/g, '').trim()
-    return isRealQuestion(txt) ? `<li class="ask-suggest">${inner}</li>` : m
-  })
-  out = out.replace(/<p>([\s\S]*?)<\/p>/g, (m, inner) => {
-    const parts = String(inner).split(/(<br\s*\/?>)/i)
-    const marked = parts.map(part => {
-      if (/^<br/i.test(part)) return part
-      const txt = part.replace(/<[^>]+>/g, '').trim()
-      const clean = txt.replace(/^[-–—•*·\d一二三四五六七八九十、.\s]+/, '')
-      if (!isRealQuestion(clean)) return part
-      return `<span class="ask-suggest" data-q="${clean.replace(/"/g, '&quot;')}">${part}</span>`
-    })
-    return '<p>' + marked.join('') + '</p>'
-  })
-  return out
-}
 
 function renderMarkdown(text: string): string {
   const html = marked.parse(normalizeTables(normalizeMarkdown(text)), { breaks: true }) as string

@@ -1,6 +1,7 @@
 /** 问答会话状态：多会话消息隔离，对齐旧版 storeOf(id)/cacheMessages */
 import { create } from 'zustand'
 import { chatApi } from '@/api'
+import { normalizeTs } from '@/lib/chatText'
 import type { SessionItem, ChatMessage } from '@/types'
 
 export interface ChatMessageExt extends ChatMessage {
@@ -13,18 +14,6 @@ export interface ChatMessageExt extends ChatMessage {
   /** 回答完成的时刻（毫秒时间戳）：与提问时刻 ts 区分 */
   finishedAt?: number
   usage?: Record<string, any> & { durationMs?: number }
-}
-
-/** 后端 history 返回的是 ISO 纳秒字符串（2026-11-26T10:56:55.233589571），
- *  Number() 会变成 NaN、Date 也不认 9 位小数；统一截到毫秒再转时间戳。 */
-function normalizeTs(v: unknown): number | undefined {
-  if (v == null) return undefined
-  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined
-  const s = String(v)
-  const m = s.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.(\d{1,9})(.*)$/)
-  const iso = m ? `${m[1]}.${m[2].slice(0, 3)}${m[3]}` : s
-  const t = Date.parse(iso)
-  return isNaN(t) ? undefined : t
 }
 
 interface ChatState {
