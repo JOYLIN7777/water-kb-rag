@@ -40,7 +40,7 @@ export default function AdminLayout() {
     } catch { setPending([]) }
   }, [auth])
 
-  useEffect(() => { void loadResets() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [auth.loaded])
+  useEffect(() => { void loadResets()   }, [auth.loaded])
 
   const isPending = (r: ResetRow) => r.status === 'PENDING'
   // 待办只看 PENDING；历史保留全部已处理记录（含过期/驳回），过期也是历史的一部分
@@ -64,7 +64,7 @@ export default function AdminLayout() {
       const j = await http.post<{ code: string }>(`/api/admin/password-resets/${id}/approve`)
       setCode(j.code)
       await loadResets()
-    } catch (e: any) { message.error(e?.message || '操作失败') }
+    } catch (e: unknown) { message.error(errMsg(e) || '操作失败') }
   }
 
   async function reject(id: number) {
@@ -72,7 +72,7 @@ export default function AdminLayout() {
       await http.post(`/api/admin/password-resets/${id}/reject`)
       message.success('已驳回该申请')
       await loadResets()
-    } catch (e: any) { message.error(e?.message || '操作失败') }
+    } catch (e: unknown) { message.error(errMsg(e) || '操作失败') }
   }
 
   /** 复制重置码：clipboard 要求安全上下文，内网 http 部署时降级到 execCommand */
@@ -179,6 +179,7 @@ import ModelsPanel from '@/pages/admin/ModelsPanel'
 import UsagePanel from '@/pages/admin/UsagePanel'
 import LogsPanel from '@/pages/admin/LogsPanel'
 import ProfilePanel from '@/pages/admin/ProfilePanel'
+import { errMsg } from '@/lib/error'
 
 function MainPanel({ panel }: { panel: string }) {
   switch (panel) {

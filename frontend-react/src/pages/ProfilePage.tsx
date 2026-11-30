@@ -6,10 +6,10 @@ import { getAccess, encryptPassword, logout, ensureFresh, scope } from '@/api/au
 import { useAuthStore } from '@/store/auth'
 import { useChatStore } from '@/store/chat'
 import { useNavigate, Link } from 'react-router-dom'
-import { Avatar } from '@/components/Avatar'
 import '@/styles/profile.css'
 import TopbarNav from '@/components/TopbarNav'
 import AdminEntry from '@/components/AdminEntry'
+import { errMsg } from '@/lib/error'
 
 interface MeResponse {
   user: string
@@ -142,8 +142,8 @@ export default function ProfilePage() {
       message.success('密码已修改，下次登录请使用新密码')
       setOldPwd(''); setNewPwd(''); setNewPwd2('')
       return true
-    } catch (e: any) {
-      setPwdMsg(e?.message || '网络异常，请稍后重试')
+    } catch (e: unknown) {
+      setPwdMsg(errMsg(e) || '网络异常，请稍后重试')
       return false
     } finally { setPwdBusy(false) }
   }
@@ -288,7 +288,7 @@ export default function ProfilePage() {
             auth.updateProfile({ gender, phone, avatar })   // 侧栏头像即时同步
             setProfileOpen(false)
             message.success('个人资料已保存')
-          } catch (e: any) { setProfileErr(e?.message || '保存失败') }
+          } catch (e: unknown) { setProfileErr(errMsg(e) || '保存失败') }
         }}>
         <div className="field"><label>头像</label>
           <div className="avatar-picker">

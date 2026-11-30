@@ -103,7 +103,7 @@ export const chatApi = {
   /** 首屏拉会话清单（消息由 history 按需加载，避免一次灌入全部历史） */
   bootstrap: () => http.get<import('@/types').SessionItem[]>('/api/chat/bootstrap'),
   sessions: () => http.get<import('@/types').SessionItem[]>('/api/chat/sessions'),
-  history: (id: string) => http.get<Array<{ role: string; content: string; sources?: unknown[]; usage?: Record<string, any>; id?: string; parentId?: string }>>(
+  history: (id: string) => http.get<import('@/types').HistoryMessage[]>(
     `/api/chat/history?sessionId=${encodeURIComponent(id)}`),
   createSession: (sessionId: string, title = '') =>
     http.post('/api/chat/sessions', { sessionId, title }),

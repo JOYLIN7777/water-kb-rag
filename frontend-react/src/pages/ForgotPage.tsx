@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { http } from '@/api/http'
 import '@/styles/forgot.css'
+import { errMsg } from '@/lib/error'
 
 export default function ForgotPage() {
   const [step, setStep] = useState(1)
@@ -30,7 +31,7 @@ export default function ForgotPage() {
       const j = await http.post<{ message?: string }>('/api/auth/password-reset/request', { username: u })
       showOk(j.message || '申请已提交')
       setTimeout(() => goStep(2), 900)
-    } catch (err: any) { showErr(err?.message || '网络异常，请稍后重试') }
+    } catch (err: unknown) { showErr(errMsg(err) || '网络异常，请稍后重试') }
     finally { setBusy(false) }
   }
 
@@ -49,7 +50,7 @@ export default function ForgotPage() {
       })
       showOk(j.message || '密码已重置，2 秒后返回登录页，请用新密码登录')
       setTimeout(() => { location.href = '/login.html' }, 2000)
-    } catch (err: any) { showErr(err?.message || '网络异常，请稍后重试') }
+    } catch (err: unknown) { showErr(errMsg(err) || '网络异常，请稍后重试') }
     finally { setBusy(false) }
   }
 

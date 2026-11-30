@@ -9,6 +9,7 @@ import { http } from '@/api/http'
 import { useAuthStore } from '@/store/auth'
 import '@/styles/admin.css'
 import '@/styles/manage.css'
+import { errMsg } from '@/lib/error'
 
 interface Doc { fileName: string; displayName?: string; chunks: number; uploadedAt?: string; ownerUser?: string; tenantId?: string; visibleSubtree?: boolean }
 interface Org { key: string; name: string }
@@ -37,7 +38,7 @@ export default function DocsPanel() {
       setDocs(Array.isArray(d) ? d.slice().sort((a, b) => String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || ''))) : [])
       setOrgs(Array.isArray(o) ? o : [])
       setErr('')
-    } catch (e: any) { setErr(e?.message || '加载失败') }
+    } catch (e: unknown) { setErr(errMsg(e) || '加载失败') }
   }
   useEffect(() => { void load() }, [])
 
@@ -63,7 +64,7 @@ export default function DocsPanel() {
       setUploadMsg(`正在入库 ${files[i].name}（${i + 1}/${files.length}）…`)
       try {
         const r = await fetch('/api/docs/upload', { method: 'POST', body: fd })
-        const j = await r.json().catch(() => ({} as any))
+        const j = await r.json().catch(() => ({} as { message?: string })) as { message?: string }
         if (!r.ok) throw new Error(j.message || '上传失败')
         ok++
       } catch { fail++ }
@@ -92,7 +93,7 @@ export default function DocsPanel() {
       await http.delete('/api/docs' + q)
       message.success('已删除文档')
       await load()
-    } catch (e: any) { message.error(e?.message || '删除失败') }
+    } catch (e: unknown) { message.error(errMsg(e) || '删除失败') }
   }
 
   return (

@@ -6,20 +6,13 @@ import type { PermNode } from '@/components/PermTreeEditor'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import '@/styles/admin.css'
+import { errMsg } from '@/lib/error'
 
 interface Role { role: string; name: string; permissions: string[] }
 
 const TYPE_CN: Record<string, string> = { directory: '目录', menu: '菜单', btn: '按钮' }
 const TYPE_ICON: Record<string, string> = { directory: '▦', menu: '▤', btn: '◆' }
 const lv = (t?: string) => 'perm-lv-' + (t || 'menu')
-
-/** 常用业务动作：不在代码清单里、但企业后台普遍需要；点一下按当前上级前缀生成新码 */
-const COMMON_ACTIONS: Array<[string, string]> = [
-  ['select', '查询'], ['create', '新增'], ['edit', '编辑'], ['delete', '删除'],
-  ['export', '导出'], ['import', '导入'], ['approve', '审批'], ['review', '复核'],
-  ['report', '上报'], ['issue', '下达'], ['archive', '归档'], ['stats', '统计'],
-  ['print', '打印'], ['download', '下载'], ['config', '配置'], ['reset', '重置']
-]
 
 type Form = {
   code: string; name: string; type: string; module: string
@@ -55,7 +48,7 @@ export default function PermsPanel() {
       setUnused(Array.isArray(u) ? u : [])
       setUsed(new Set(Array.isArray(uc) ? uc : []))
       setErr('')
-    } catch (e: any) { setErr(e?.message || '加载失败') }
+    } catch (e: unknown) { setErr(errMsg(e) || '加载失败') }
   }
   useEffect(() => { void load() }, [])
 
@@ -87,7 +80,7 @@ export default function PermsPanel() {
     return out
   }, [rows, byParent, folded, kw])
 
-  const parentOptions = (selected: string) => [
+  const parentOptions = (_selected: string) => [
     <option value="" key="top">（顶级）</option>,
     ...rows.filter(x => x.nodeType !== 'btn').map(x =>
       <option value={x.code} key={x.code}>{x.name}（{x.code}）</option>)
@@ -136,7 +129,7 @@ export default function PermsPanel() {
         desc: f.desc.trim(), parentCode: f.parentCode.trim(), routePath: f.routePath.trim(), orderNum: Number(f.orderNum || 0)
       })
       setCreating(false); message.success('节点已创建'); await load()
-    } catch (e: any) { setFormErr(e?.message || '创建失败') }
+    } catch (e: unknown) { setFormErr(errMsg(e) || '创建失败') }
   }
 
   async function saveEdit() {
@@ -148,7 +141,7 @@ export default function PermsPanel() {
         desc: form.desc.trim(), parentCode: form.parentCode.trim(), routePath: form.routePath.trim(), orderNum: Number(form.orderNum || 0)
       })
       setEditing(null); message.success('已保存'); await load()
-    } catch (e: any) { setFormErr(e?.message || '保存失败') }
+    } catch (e: unknown) { setFormErr(errMsg(e) || '保存失败') }
   }
 
   async function remove(x: PermNode) {
@@ -160,7 +153,7 @@ export default function PermsPanel() {
     try {
       const j = await http.delete<{ message?: string }>('/api/admin/perms/' + encodeURIComponent(x.code))
       message.success(j?.message || '已删除'); await load()
-    } catch (e: any) { message.error(e?.message || '删除失败') }
+    } catch (e: unknown) { message.error(errMsg(e) || '删除失败') }
   }
 
   function toggleAll(expand: boolean) {
@@ -252,7 +245,7 @@ export default function PermsPanel() {
                       {kids
                         ? <span className="pg-caret" style={{ cursor: 'pointer' }}
                           onClick={() => setFolded(prev => {
-                            const s = new Set(prev); s.has(node.code) ? s.delete(node.code) : s.add(node.code); return s
+                            const s = new Set(prev); if (s.has(node.code)) s.delete(node.code); else s.add(node.code); return s
                           })}>{folded.has(node.code) ? '▸' : '▾'}</span>
                         : <span className="pg-caret" />}
                       <span className="pn-ico">{TYPE_ICON[typ] || '▤'}</span>{node.name}

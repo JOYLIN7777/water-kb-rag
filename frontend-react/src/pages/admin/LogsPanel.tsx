@@ -5,6 +5,7 @@ import Pager from '@/components/Pager'
 import { tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import '@/styles/admin.css'
+import { errMsg } from '@/lib/error'
 
 interface LogRow {
   ts: string; user_id?: string; action?: string; status?: number
@@ -59,13 +60,13 @@ export default function LogsPanel({ type }: { type: 'login' | 'audit' }) {
     try {
       if (isLogin) {
         const j = await http.get<LogRow[]>('/api/admin/login-logs?limit=' + limit)
-        setRows(Array.isArray(j) ? j : ((j as any)?.logs || []))
+        setRows(j)
       } else {
         const j = await http.get<{ logs?: LogRow[] }>('/api/audit/logs?limit=' + limit)
         setRows(Array.isArray(j?.logs) ? j.logs : [])
       }
       setErr('')
-    } catch (e: any) { setErr(e?.message || '加载失败'); setRows([]) }
+    } catch (e: unknown) { setErr(errMsg(e) || '加载失败'); setRows([]) }
   }
   useEffect(() => {
     setPage(1)

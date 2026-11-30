@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import WbModal from '@/components/WbModal'
 import { http } from '@/api/http'
+import { errMsg } from '@/lib/error'
 import '@/styles/manage.css'
 
 interface Chunk { chunkIndex: number; content: string }
@@ -23,15 +24,15 @@ export default function ChunkPreview({ fileName, onClose }: { fileName: string |
         if (!j.chunks) throw new Error(j.message || '读取失败')
         setList(j.chunks)
       })
-      .catch((e: any) => { if (alive) setError(e?.message || '读取失败') })
+      .catch((e: unknown) => { if (alive) setError(errMsg(e, '读取失败')) })
     return () => { alive = false }
   }, [fileName])
 
   /** 展开一段就直接显示该段全文，不再让用户点第二下「展开全文」 */
   const toggle = (i: number) => {
     const opening = !open.has(i)
-    setOpen(prev => { const s = new Set(prev); opening ? s.add(i) : s.delete(i); return s })
-    setFull(prev => { const s = new Set(prev); opening ? s.add(i) : s.delete(i); return s })
+    setOpen(prev => { const s = new Set(prev); if (opening) s.add(i); else s.delete(i); return s })
+    setFull(prev => { const s = new Set(prev); if (opening) s.add(i); else s.delete(i); return s })
   }
   const allOpen = list.length > 0 && open.size === list.length
   const expandAll = () => {

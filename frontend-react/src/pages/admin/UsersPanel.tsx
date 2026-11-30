@@ -8,8 +8,9 @@ import { http } from '@/api/http'
 import { adminApi } from '@/api'
 import { useAuthStore } from '@/store/auth'
 import '@/styles/admin.css'
+import { errMsg } from '@/lib/error'
 
-interface User { username: string; displayName?: string; groups?: string[]; tenant?: string; enabled?: boolean }
+interface User { username: string; displayName?: string; groups?: string[]; tenant?: string; enabled?: boolean; gender?: string; phone?: string }
 interface Org { key: string; name: string; parentKey?: string }
 interface OrgTreeNode { value: string; title: string; children?: OrgTreeNode[] }
 
@@ -45,7 +46,7 @@ export default function UsersPanel() {
       setUsers(Array.isArray(u) ? u : [])
       setOrgs(Array.isArray(o) ? o : [])
       setErr('')
-    } catch (e: any) { setErr(e?.message || '加载失败') }
+    } catch (e: unknown) { setErr(errMsg(e) || '加载失败') }
   }
   useEffect(() => { void load() }, [])
 
@@ -115,9 +116,9 @@ export default function UsersPanel() {
     try {
       await adminApi.updateUser(u.username, { enabled })
       message.success(enabled ? '已启用' : '已停用')
-    } catch (e: any) {
+    } catch (e: unknown) {
       setUsers(list => list.map(x => x.username === u.username ? { ...x, enabled: !enabled } : x))
-      message.error(e?.message || '操作失败')
+      message.error(errMsg(e) || '操作失败')
     }
   }
 
@@ -130,7 +131,7 @@ export default function UsersPanel() {
   function openEdit(u: User) {
     setIsNew(false)
     setEditing(u)
-    setForm({ displayName: u.displayName || '', tenant: u.tenant || 'default', password: '', groups: u.groups || [], enabled: u.enabled !== false, gender: (u as any).gender || '', phone: (u as any).phone || '' })
+    setForm({ displayName: u.displayName || '', tenant: u.tenant || 'default', password: '', groups: u.groups || [], enabled: u.enabled !== false, gender: u.gender || '', phone: u.phone || '' })
     setFormErr('')
   }
 
@@ -156,7 +157,7 @@ export default function UsersPanel() {
           gender: form.gender, phone: form.phone
         })
         setEditing(null); message.success('账号已创建'); await load()
-      } catch (e: any) { setFormErr(e?.message || '创建失败') }
+      } catch (e: unknown) { setFormErr(errMsg(e) || '创建失败') }
       return
     }
     if (!form.displayName.trim()) { setFormErr('请填写显示名称'); return }
@@ -167,7 +168,7 @@ export default function UsersPanel() {
         gender: form.gender, phone: form.phone
       })
       setEditing(null); message.success('账号已更新'); await load()
-    } catch (e: any) { setFormErr(e?.message || '保存失败') }
+    } catch (e: unknown) { setFormErr(errMsg(e) || '保存失败') }
   }
 
   async function savePwd() {
@@ -176,7 +177,7 @@ export default function UsersPanel() {
     try {
       await adminApi.resetPassword(pwdUser.username, { password: newPwd })
       message.success('密码已重置'); setPwdUser(null); setNewPwd(''); setFormErr('')
-    } catch (e: any) { setFormErr(e?.message || '重置失败') }
+    } catch (e: unknown) { setFormErr(errMsg(e) || '重置失败') }
   }
 
   async function remove(u: User) {
@@ -186,7 +187,7 @@ export default function UsersPanel() {
     })
     if (!ok) return
     try { await adminApi.deleteUser(u.username); message.success('账号已删除'); await load() }
-    catch (e: any) { message.error(e?.message || '删除失败') }
+    catch (e: unknown) { message.error(errMsg(e) || '删除失败') }
   }
 
   function exportUsers() {
@@ -217,7 +218,7 @@ export default function UsersPanel() {
             onClick={e => {
               if (!kids.length) return
               e.stopPropagation()
-              setFolded(prev => { const s = new Set(prev); s.has(o.key) ? s.delete(o.key) : s.add(o.key); return s })
+              setFolded(prev => { const s = new Set(prev); if (s.has(o.key)) s.delete(o.key); else s.add(o.key); return s })
             }}>{kids.length ? (isFolded ? '▸' : '▾') : ''}</span>
           {/* 树形引导线：同级最后一个用 └─，其余 ├─，一眼看清从「全部组织」分出的层级 */}
           <span className="tree-branch">{last ? '└─' : '├─'}</span>

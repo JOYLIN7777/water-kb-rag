@@ -7,6 +7,7 @@ import { AppError } from '@/types'
 import '@/styles/search.css'
 import TopbarNav from '@/components/TopbarNav'
 import AdminEntry from '@/components/AdminEntry'
+import { errMsg } from '@/lib/error'
 
 interface Hit { file: string; chunk: number; score: number; text: string }
 type CompareResult = { bm25?: Hit[]; knn?: Hit[]; hybrid?: Hit[] }
@@ -71,8 +72,8 @@ export default function SearchPage() {
       setBm25(renderHits(j.bm25, '关键词'))
       setKnn(renderHits(j.knn, '语义'))
       setHybrid(renderHits(j.hybrid, '融合'))
-    } catch (e: any) {
-      const msg = e instanceof AppError ? e.message : (e?.message || '未知错误')
+    } catch (e: unknown) {
+      const msg = e instanceof AppError ? e.message : (errMsg(e) || '未知错误')
       const failed = <div className="empty">失败：{msg}</div>
       setBm25(failed); setKnn(failed); setHybrid(failed)
     }

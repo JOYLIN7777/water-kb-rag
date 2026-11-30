@@ -2,7 +2,7 @@
 import { create } from 'zustand'
 import { chatApi } from '@/api'
 import { normalizeTs } from '@/lib/chatText'
-import type { SessionItem, ChatMessage } from '@/types'
+import type { SessionItem, ChatMessage, UsageInfo } from '@/types'
 
 export interface ChatMessageExt extends ChatMessage {
   nodeId?: string
@@ -13,7 +13,7 @@ export interface ChatMessageExt extends ChatMessage {
   ts?: number
   /** 回答完成的时刻（毫秒时间戳）：与提问时刻 ts 区分 */
   finishedAt?: number
-  usage?: Record<string, any> & { durationMs?: number }
+  usage?: UsageInfo
 }
 
 interface ChatState {
@@ -100,9 +100,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const msgs: ChatMessageExt[] = (list || []).map((m, i) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
         content: m.content || '', sources: m.sources,
-        usage: (m as any).usage || undefined,
-        nodeId: (m as any).id, parentId: (m as any).parentId,
-        ts: normalizeTs((m as any).ts),
+        usage: m.usage || undefined,
+        nodeId: m.id, parentId: m.parentId,
+        ts: normalizeTs(m.ts),
         id: `${id}-${i}`
       }))
       // 服务端确实没有历史时，保留内存中的流式态；否则一律服务端覆盖
@@ -128,7 +128,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     else set({ messages: [] })
   },
 
-  touchSession: (id, title, fullQ) => {
+  touchSession: (id, title, _fullQ) => {
     set(s => {
       const exists = s.sessions.some(x => x.id === id)
       const sessions = exists

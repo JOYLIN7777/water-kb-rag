@@ -33,12 +33,6 @@ function WithShell({ children, perm }: { children: React.ReactNode; perm?: strin
   return <Shell>{children}</Shell>
 }
 
-/** 未移植页：直接跳后端 static 版 */
-function StaticFallback({ page }: { page: string }) {
-  useEffect(() => { location.href = '/' + page }, [page])
-  return <div style={{ padding: 40, color: '#7e8aa0' }}>正在加载 {page} …</div>
-}
-
 export default function App() {
   return (
     <Routes>

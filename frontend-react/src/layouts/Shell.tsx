@@ -61,7 +61,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     void http.get<{ healthy: boolean }>('/api/search/health')
       .then(j => setSvcOk(j?.healthy !== false)).catch(() => setSvcOk(false))
   }
-  useEffect(() => { checkService() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [])
+  useEffect(() => { checkService()   }, [])
   const name = displayOverride || (user ? (user.displayName || user.user) : '演示用户')
   useEffect(() => {
     if (!isLoggedIn()) return

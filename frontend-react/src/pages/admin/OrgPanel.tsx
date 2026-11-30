@@ -6,6 +6,7 @@ import { infoDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/store/auth'
 import '@/styles/admin.css'
+import { errMsg } from '@/lib/error'
 
 interface Org { key: string; name: string; parentKey?: string; orderNum?: number; members?: number; membersAll?: number }
 interface OrgTreeNode { value: string; title: string; children?: OrgTreeNode[] }
@@ -57,7 +58,7 @@ export default function OrgPanel() {
       setRows(Array.isArray(o) ? o : [])
       setUsers(Array.isArray(u) ? u : [])
       setErr('')
-    } catch (e: any) { setErr(e?.message || '加载失败') }
+    } catch (e: unknown) { setErr(errMsg(e) || '加载失败') }
   }
   useEffect(() => { void load() }, [])
 
@@ -139,7 +140,7 @@ export default function OrgPanel() {
       if (pk) setFolded(f => ({ ...f, [pk]: false }))
       message.success('组织已创建')
       await load()
-    } catch (e: any) { setFormErr(e?.message || '创建失败') }
+    } catch (e: unknown) { setFormErr(errMsg(e) || '创建失败') }
   }
 
   async function saveEdit() {
@@ -149,7 +150,7 @@ export default function OrgPanel() {
     try {
       await http.put('/api/admin/orgs/' + encodeURIComponent(editing.key), { name, parentKey: form.parentKey })
       setEditing(null); message.success('组织已更新'); await load()
-    } catch (e: any) { setFormErr(e?.message || '保存失败') }
+    } catch (e: unknown) { setFormErr(errMsg(e) || '保存失败') }
   }
 
   function askDelete(o: Org) {
@@ -178,7 +179,7 @@ export default function OrgPanel() {
       setDeleting(null)
       message.success(j?.message || '组织已删除')
       await load()
-    } catch (e: any) { message.error(e?.message || '删除失败') }
+    } catch (e: unknown) { message.error(errMsg(e) || '删除失败') }
   }
 
   function toggleAll() {

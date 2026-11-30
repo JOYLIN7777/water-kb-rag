@@ -78,7 +78,7 @@ export async function encryptPassword(value: string): Promise<string> {
     console.warn('当前不是安全上下文，密码无法加密传输')
     return value
   }
-  let key = await publicKey()
+  const key = await publicKey()
   const buf = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(value))
   let bin = ''
   new Uint8Array(buf).forEach(b => { bin += String.fromCharCode(b) })
@@ -116,7 +116,7 @@ export function installFetchPatch(onAuthLost: () => void): void {
   window.fetch = async function (input: RequestInfo | URL, options?: RequestInit): Promise<Response> {
     const url = String(input)
     const opts = options || {}
-    let headers = new Headers(opts.headers || {})
+    const headers = new Headers(opts.headers || {})
     if (needAuth(url)) {
       const token = getAccess()
       if (token) headers.set('Authorization', `Bearer ${token}`)

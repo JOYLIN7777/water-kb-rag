@@ -76,7 +76,7 @@ export default function UploadPicker({ open, files, supportedExts, maxBytes, onC
           checked={!it.bad && checked.has(i)}
           onChange={e => {
             const next = new Set(checked)
-            e.target.checked ? next.add(i) : next.delete(i)
+            if (e.target.checked) next.add(i); else next.delete(i)
             setChecked(next)
           }} />
         <span className="pick-name" title={it.name}>{it.name}</span>
