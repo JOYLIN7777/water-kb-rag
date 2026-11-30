@@ -51,6 +51,7 @@ export default function App() {
       <Route path="/perms.html" element={<WithShell><AdminLayout /></WithShell>} />
       <Route path="/docs.html" element={<WithShell><AdminLayout /></WithShell>} />
       <Route path="/models.html" element={<WithShell><AdminLayout /></WithShell>} />
+      <Route path="/sql-tools.html" element={<WithShell><AdminLayout /></WithShell>} />
       <Route path="/usage.html" element={<WithShell><AdminLayout /></WithShell>} />
       <Route path="/loginlogs.html" element={<WithShell><AdminLayout /></WithShell>} />
       <Route path="/audit.html" element={<WithShell><AdminLayout /></WithShell>} />

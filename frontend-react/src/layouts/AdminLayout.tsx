@@ -10,7 +10,7 @@ import '@/styles/admin.css'
 
 const TITLES: Record<string, string> = {
   users: '用户管理', org: '组织架构', roles: '角色定义', perms: '菜单权限',
-  docs: '文档管理', models: '模型设置', usage: '用量统计',
+  docs: '文档管理', models: '模型设置', 'sql-tools': 'SQL工具与数据源', usage: '用量统计',
   loginlogs: '登录日志', audit: '操作日志', 'admin-profile': '个人中心', profile: '个人中心'
 }
 
@@ -176,6 +176,7 @@ import RolesPanel from '@/pages/admin/RolesPanel'
 import PermsPanel from '@/pages/admin/PermsPanel'
 import DocsPanel from '@/pages/admin/DocsPanel'
 import ModelsPanel from '@/pages/admin/ModelsPanel'
+import SqlToolsPanel from '@/pages/admin/SqlToolsPanel'
 import UsagePanel from '@/pages/admin/UsagePanel'
 import LogsPanel from '@/pages/admin/LogsPanel'
 import ProfilePanel from '@/pages/admin/ProfilePanel'
@@ -189,6 +190,7 @@ function MainPanel({ panel }: { panel: string }) {
     case 'perms': return <PermsPanel />
     case 'docs': return <DocsPanel />
     case 'models': return <ModelsPanel />
+    case 'sql-tools': return <SqlToolsPanel />
     case 'usage': return <UsagePanel />
     case 'loginlogs': return <LogsPanel type="login" />
     case 'audit': return <LogsPanel type="audit" />

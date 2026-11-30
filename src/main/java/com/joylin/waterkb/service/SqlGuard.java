@@ -19,12 +19,19 @@ import java.util.regex.Pattern;
 @Component
 public class SqlGuard {
 
-    /** 允许查询的表（配置覆盖），模型/用户无法查白名单外的表 */
+    /** 环境变量兜底（后台配置为第一优先） */
     @Value("${water.data.allowed-tables:}")
     private String allowedTablesRaw;
 
     @Value("${water.data.max-rows:200}")
     private int maxRows;
+
+    /** 后台管理配置（DB），优先于环境变量 */
+    private final SqlRuntimeConfig runtime;
+
+    public SqlGuard(SqlRuntimeConfig runtime) { this.runtime = runtime; }
+    /** 单测用：不接数据库，直接用环境变量/反射注入 */
+    public SqlGuard() { this(null); }
 
     private static final Pattern SQL_COMMENT = Pattern.compile("(--[^\\n]*|/\\*[\\s\\S]*?\\*/)");
     private static final Pattern FROM_TABLE = Pattern.compile(
@@ -83,26 +90,30 @@ public class SqlGuard {
             }
         }
 
-        // ④ 强制 LIMIT
+        // ④ 强制 LIMIT（后台配置优先）
+        int limit = runtime != null && runtime.maxRows() > 0 ? runtime.maxRows() : maxRows;
         Matcher lim = LIMIT_N.matcher(noSemi);
         String withLimit;
         if (lim.find()) {
             int n = Integer.parseInt(lim.group(1));
-            if (n > maxRows) {
-                withLimit = lim.replaceFirst("LIMIT " + maxRows);
+            if (n > limit) {
+                withLimit = lim.replaceFirst("LIMIT " + limit);
             } else {
                 withLimit = noSemi;
             }
         } else {
-            withLimit = noSemi + " LIMIT " + maxRows;
+            withLimit = noSemi + " LIMIT " + limit;
         }
         return Result.pass(withLimit);
     }
 
     private Set<String> allowedTables() {
-        if (allowedTablesRaw == null || allowedTablesRaw.isBlank()) return Set.of();
+        // 后台配置优先；未配置再用环境变量
+        String raw = runtime != null && !runtime.allowedTables().isBlank()
+                ? runtime.allowedTables() : allowedTablesRaw;
+        if (raw == null || raw.isBlank()) return Set.of();
         Set<String> set = new LinkedHashSet<>();
-        Arrays.stream(allowedTablesRaw.split(","))
+        Arrays.stream(raw.split(","))
                 .map(String::trim).filter(s -> !s.isEmpty())
                 .map(s -> s.toLowerCase(Locale.ROOT)).forEach(set::add);
         return set;

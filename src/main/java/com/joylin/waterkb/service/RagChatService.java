@@ -16,6 +16,7 @@ import com.joylin.waterkb.mapper.UsageRecorder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -27,6 +28,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,12 +63,14 @@ public class RagChatService {
 
     private final WaterInfoTool waterInfoTool;
     private final Text2SqlTool text2SqlTool;
+    private final FixedSqlToolService fixedSqlToolService;
     private final ToolPermissionRegistry toolPermissions;
 
     public RagChatService(VectorStore vectorStore,
                           ModelRegistry modelRegistry,
                           WaterInfoTool waterInfoTool,
                           Text2SqlTool text2SqlTool,
+                          FixedSqlToolService fixedSqlToolService,
                           ToolPermissionRegistry toolPermissions,
                           ConversationTreeStore historyStore,
                           PromptTemplateLoader promptLoader,
@@ -81,6 +85,7 @@ public class RagChatService {
         this.modelConfigRepository = modelConfigRepository;
         this.waterInfoTool = waterInfoTool;
         this.text2SqlTool = text2SqlTool;
+        this.fixedSqlToolService = fixedSqlToolService;
         this.toolPermissions = toolPermissions;
         this.historyStore = historyStore;
         this.promptLoader = promptLoader;
@@ -408,7 +413,13 @@ public class RagChatService {
             if (chosen == null || !chosen.isEnabled()) {
                 throw new IllegalStateException("所选 CHAT 模型不可用");
             }
-            chatClient = modelRegistry.chatClientFor(chosen, waterInfoTool, text2SqlTool);
+            // 固定SQL工具（后台配置，优先）与通用Text2SQL工具一起注册给模型
+            ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks();
+            List<Object> allTools = new ArrayList<>();
+            allTools.add(waterInfoTool);
+            allTools.add(text2SqlTool);
+            allTools.addAll(Arrays.asList(fixedCallbacks));
+            chatClient = modelRegistry.chatClientFor(chosen, allTools.toArray());
         } catch (Exception ex) {
             breaker.recordFailure();
             if (chosen != null && chosen.getId() != null) modelRegistry.markFailure(chosen.getId());
