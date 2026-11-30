@@ -13,7 +13,7 @@ import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
 import { uploadDocument } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
-import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps } from '@/lib/chatText'
+import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps, escapeBareUrls } from '@/lib/chatText'
 import { mapWithConcurrency } from '@/lib/concurrent'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
@@ -24,7 +24,7 @@ interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?
 
 function renderMarkdown(text: string): string {
   // 先剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
-  const html = marked.parse(normalizeTables(normalizeMarkdown(stripFollowUpBlock(text))), { breaks: true }) as string
+  const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(stripFollowUpBlock(text)))), { breaks: true }) as string
   return DOMPurify.sanitize(markSuggestions(html))
 }
 
