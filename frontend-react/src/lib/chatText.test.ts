@@ -6,7 +6,8 @@ import {
   markSuggestions,
   normalizeTs,
   shouldKeepCached,
-  queuedForSession
+  queuedForSession,
+  finishedAtFrom
 } from './chatText'
 
 describe('normalizeMarkdown', () => {
@@ -138,5 +139,22 @@ describe('queuedForSession', () => {
 
   it('新会话没有排队项时返回空（不会串台显示别的会话的排队）', () => {
     expect(queuedForSession(list, 'C')).toEqual([])
+  })
+})
+
+describe('finishedAtFrom', () => {
+  it('完成时刻 = 开始时间 + 耗时', () => {
+    expect(finishedAtFrom(1000, 2500)).toBe(3500)
+  })
+
+  it('没有耗时则用开始时间兜底', () => {
+    expect(finishedAtFrom(1000, undefined)).toBe(1000)
+    expect(finishedAtFrom(1000, 0)).toBe(1000)
+  })
+
+  it('开始时间非法返回 undefined，耗时非法按无耗时兜底', () => {
+    expect(finishedAtFrom(undefined, 100)).toBeUndefined()
+    expect(finishedAtFrom(NaN, 100)).toBeUndefined()
+    expect(finishedAtFrom(1000, -5)).toBe(1000)
   })
 })

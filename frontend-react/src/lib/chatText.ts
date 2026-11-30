@@ -66,6 +66,17 @@ export function markSuggestions(html: string): string {
   return out
 }
 
+/**
+ * 从后端 history 的时间戳 + 耗时推导回答完成时刻。
+ * 后端存的是开始时间与 usage.durationMs，切会话/刷新后内存里的 finishedAt 已丢失，
+ * 必须在这里重建，否则回答卡片的时间会变空。
+ */
+export function finishedAtFrom(startTs: number | undefined, durationMs: number | undefined): number | undefined {
+  if (startTs == null || !Number.isFinite(startTs)) return undefined
+  if (durationMs == null || !Number.isFinite(durationMs) || durationMs < 0) return startTs
+  return startTs + durationMs
+}
+
 /** 排队项（只依赖 sid 字段，避免与 hook 内部类型循环依赖） */
 export interface QueuedLike { sid: string; text: string }
 
