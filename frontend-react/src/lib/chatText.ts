@@ -76,15 +76,33 @@ export function isRealQuestion(txt: string): boolean {
 }
 
 /**
- * 把列表项里的推荐问句标记为蓝色可点击（ask-suggest）。
- * 只处理 <li>：正文段落里的问句（如确认性的"是否现在开始？"）一律不猜——
- * 这是之前误判的根源。更准确的推荐问题走模型专用标记块（见 renderFollowUps）。
+ * 把「明确列举」的推荐问句标记为蓝色可点击（ask-suggest）。
+ * 两类来源：①真正的 <li>；②模型用 •/-/数字. 开头、<br> 分隔的问句行
+ * （marked 会把它们渲染成 <p> 内文本，不是 <li>）。
+ * 关键约束：只认带列举符号的行，普通段落问句（如"是否现在开始？"）一律不碰——
+ * 这是之前误判的根源。更准确的推荐问题走模型专用标记块。
  */
 export function markSuggestions(html: string): string {
-  return html.replace(/<li>([\s\S]*?)<\/li>/g, (m, inner) => {
+  let out = html.replace(/<li>([\s\S]*?)<\/li>/g, (m: string, inner: string) => {
     const txt = String(inner).replace(/<[^>]+>/g, '').trim()
     return isRealQuestion(txt) ? `<li class="ask-suggest" data-q="${txt.replace(/"/g, '&quot;')}">${inner}</li>` : m
   })
+  // 处理 <p> 内用 <br> 分隔的圆点列举行：只给「以列举符号开头且是问句」的行加标记
+  out = out.replace(/<p>([\s\S]*?)<\/p>/g, (m: string, inner: string) => {
+    if (!/<br\s*\/?>/i.test(inner)) return m
+    const parts = inner.split(/(<br\s*\/?>)/i)
+    const marked = parts.map(part => {
+      if (/^<br/i.test(part)) return part
+      const txt = part.replace(/<[^>]+>/g, '').trim()
+      const m2 = txt.match(/^[•·▪◦\-*]\s*(.+)$/) || txt.match(/^\d+[.、]\s*(.+)$/)
+      if (!m2) return part
+      const q = m2[1].trim()
+      if (!isRealQuestion(q)) return part
+      return `<span class="ask-suggest" data-q="${q.replace(/"/g, '&quot;')}">${part}</span>`
+    })
+    return '<p>' + marked.join('') + '</p>'
+  })
+  return out
 }
 
 /**
