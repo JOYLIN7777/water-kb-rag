@@ -36,7 +36,7 @@ public class JwtService {
     private final boolean enabled;
 
     public JwtService(ObjectMapper mapper,
-                      @Value("${security.jwt.secret:water-rag-demo-dev-secret-change-in-prod}") String secret,
+                      @Value("${security.jwt.secret:water-kb-rag-dev-secret-change-in-prod}") String secret,
                       @Value("${security.jwt.enabled:true}") boolean enabled) {
         this.mapper = mapper;
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
@@ -69,7 +69,7 @@ public class JwtService {
             claims.put("tenant", tenant == null || tenant.isBlank() ? "default" : tenant);
             claims.put("iat", now);
             claims.put("exp", now + ttlSeconds);
-            claims.put("iss", "water-rag-demo");
+            claims.put("iss", "water-kb-rag");
             claims.put("type", type);
             claims.put("jti", jti);
 
