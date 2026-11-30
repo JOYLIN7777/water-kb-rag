@@ -60,11 +60,13 @@ public class RagChatService {
     private final VectorStoreAdminRepository adminRepository;
 
     private final WaterInfoTool waterInfoTool;
+    private final Text2SqlTool text2SqlTool;
     private final ToolPermissionRegistry toolPermissions;
 
     public RagChatService(VectorStore vectorStore,
                           ModelRegistry modelRegistry,
                           WaterInfoTool waterInfoTool,
+                          Text2SqlTool text2SqlTool,
                           ToolPermissionRegistry toolPermissions,
                           ConversationTreeStore historyStore,
                           PromptTemplateLoader promptLoader,
@@ -78,6 +80,7 @@ public class RagChatService {
         this.modelRegistry = modelRegistry;
         this.modelConfigRepository = modelConfigRepository;
         this.waterInfoTool = waterInfoTool;
+        this.text2SqlTool = text2SqlTool;
         this.toolPermissions = toolPermissions;
         this.historyStore = historyStore;
         this.promptLoader = promptLoader;
@@ -405,7 +408,7 @@ public class RagChatService {
             if (chosen == null || !chosen.isEnabled()) {
                 throw new IllegalStateException("所选 CHAT 模型不可用");
             }
-            chatClient = modelRegistry.chatClientFor(chosen, waterInfoTool);
+            chatClient = modelRegistry.chatClientFor(chosen, waterInfoTool, text2SqlTool);
         } catch (Exception ex) {
             breaker.recordFailure();
             if (chosen != null && chosen.getId() != null) modelRegistry.markFailure(chosen.getId());
