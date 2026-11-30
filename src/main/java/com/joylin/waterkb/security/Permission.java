@@ -19,6 +19,8 @@ public final class Permission {
     public static final String SEARCH_USE = "search:use";       // 检索对比
     public static final String MODEL_READ = "model:read";       // 查看模型配置
     public static final String MODEL_WRITE = "model:write";     // 修改模型配置
+    public static final String SQL_TOOL_READ = "sqltool:read";   // 查看固定SQL工具与数据源配置
+    public static final String SQL_TOOL_WRITE = "sqltool:write"; // 增删改固定SQL工具与数据源配置
     public static final String AUDIT_READ = "audit:read";       // 查看审计日志
     public static final String USAGE_READ = "usage:read";       // 查看模型用量
     public static final String TOOL_WATER_QUERY = "tool:water_query"; // 调用实时水情工具
@@ -45,6 +47,7 @@ public final class Permission {
             DOC_DELETE, DOC_CHUNKS,
             SEARCH_USE, USER_READ, USER_WRITE, USER_RESETPWD, USER_RESETCODE, USER_EXPORT,
             ORG_READ, ROLE_READ, PERM_READ, ADMIN_DOCS, MODEL_READ, MODEL_WRITE,
+            SQL_TOOL_READ, SQL_TOOL_WRITE,
             LOGINLOG_READ, LOGINLOG_EXPORT, AUDIT_READ, AUDIT_EXPORT, USAGE_READ, TOOL_WATER_QUERY);
 
     private Permission() { }

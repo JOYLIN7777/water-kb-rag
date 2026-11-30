@@ -156,3 +156,33 @@ CREATE TABLE IF NOT EXISTS seed_migration (
     version VARCHAR(100) PRIMARY KEY,
     applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ============ 水文数据查询：固定SQL工具 + 数据源配置 ============
+-- 固定SQL工具：后台可增删改，模型优先调用；SQL模板仍须过 SqlGuard 只读校验
+CREATE TABLE IF NOT EXISTS sql_tool (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(500) NOT NULL DEFAULT '',
+    -- 参数定义 JSON：[{"name":"station","desc":"站点名","required":true}]
+    params_json TEXT NOT NULL DEFAULT '[]',
+    -- SQL 模板，用 ${param} 占位；执行前替换并过 SqlGuard
+    sql_template TEXT NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 数据源配置：单行有效配置（type=mock/jdbc/http），后台可编辑并测试连接
+CREATE TABLE IF NOT EXISTS sql_datasource (
+    id BIGSERIAL PRIMARY KEY,
+    source_type VARCHAR(20) NOT NULL DEFAULT 'mock',
+    -- 连接信息 JSON：jdbc 的 url/user/password 或 http 的 url/token（密码不明文回显）
+    config_json TEXT NOT NULL DEFAULT '{}',
+    -- 模型生成 SQL 时可见的表结构说明
+    schema_text TEXT NOT NULL DEFAULT '',
+    allowed_tables TEXT NOT NULL DEFAULT '',
+    max_rows INTEGER NOT NULL DEFAULT 200,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+-- 保证只有一行配置
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sql_datasource_single ON sql_datasource ((true));
