@@ -67,6 +67,15 @@ export function markSuggestions(html: string): string {
 }
 
 /**
+ * 切回会话时是否保留内存态而非服务端历史。
+ * 内存条数多于服务端 = 有尚未落库的流式消息（提问+部分回答），
+ * 此时用服务端旧历史覆盖会让"刚在回答的那轮"消失，必须保留内存。
+ */
+export function shouldKeepCached(cachedLen: number, serverLen: number): boolean {
+  return cachedLen > serverLen
+}
+
+/**
  * 后端 history 返回的是 ISO 纳秒字符串（2026-11-26T10:56:55.233589571），
  * Number() 会变 NaN、Date 也不认 9 位小数；统一截到毫秒再转时间戳。
  */

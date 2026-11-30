@@ -1,7 +1,7 @@
 /** 问答会话状态：多会话消息隔离，对齐旧版 storeOf(id)/cacheMessages */
 import { create } from 'zustand'
 import { chatApi } from '@/api'
-import { normalizeTs } from '@/lib/chatText'
+import { normalizeTs, shouldKeepCached } from '@/lib/chatText'
 import type { SessionItem, ChatMessage, UsageInfo } from '@/types'
 
 export interface ChatMessageExt extends ChatMessage {
@@ -105,8 +105,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ts: normalizeTs(m.ts),
         id: `${id}-${i}`
       }))
-      // 服务端确实没有历史时，保留内存中的流式态；否则一律服务端覆盖
-      if (msgs.length === 0 && (get().bySession[id] || []).length > 0) return
+      // 切走再切回的保护：内存里若比服务端多消息，说明有尚未落库的流式回答
+      // （提问+部分回答已在内存，服务端 done 前还没写库）。此时若用服务端旧历史覆盖，
+      // 刚在回答的那轮就会消失。条数追平（回答完成已落库）后才允许服务端覆盖。
+      const cached = get().bySession[id] || []
+      if (shouldKeepCached(cached.length, msgs.length)) {
+        // 用内存流式态恢复视图：不恢复的话 messages 还停在切走前的那个会话，
+        // 切回来就是空的/别人的记录——这正是"切走再切回看不到刚回答的内容"。
+        set({ messages: [...cached] })
+        return
+      }
       set(s => ({ messages: msgs, bySession: { ...s.bySession, [id]: msgs } }))
     } catch { /* 服务端暂不可用，保留内存过渡态 */ }
     finally { set({ switching: false }) }
