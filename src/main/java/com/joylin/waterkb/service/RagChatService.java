@@ -1,6 +1,7 @@
 package com.joylin.waterkb.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.config.RagProperties;
 import com.joylin.waterkb.mapper.ConversationTreeStore;
 import com.joylin.waterkb.model.TreeNode;
@@ -101,10 +102,20 @@ public class RagChatService {
         final long startAt = System.currentTimeMillis();
         final AtomicReference<Usage> usageRef = new AtomicReference<>();
 
+        // ===== 阶段 0：先取历史，用于消解「需要/继续/展开」这类简短确认 =====
+        // 用户答「需要」时若直接拿这两个字去检索，知识库必然检索不到，模型便答非所问。
+        // 必须先用上一轮的核心议题改写检索词，并把「用户在确认上一轮提议」注入 prompt。
+        String history = historyChainText(sessionId, parentId);
+        boolean bareConfirm = ConversationContextResolver.isBareConfirmation(question);
+        String retrievalQuery = bareConfirm ? ConversationContextResolver.rewriteQuery(question, history) : question;
+        if (bareConfirm && !retrievalQuery.equals(question)) {
+            log.info("简短确认问题，检索词由「{}」改写为上一轮议题「{}」", question, retrievalQuery);
+        }
+
         // ===== 阶段 1：相似度检索 =====
         // ES 混合检索内部会先把问题交给 EmbeddingModel 向量化，再跑 BM25+kNN+RRF
         // 检索失败不阻塞问答：降级为无上下文模式（模型只靠自身知识 + 工具）
-        final List<Document> hits = retrieve(question);
+        final List<Document> hits = retrieve(retrievalQuery);
 
         // ===== 阶段 2：拼装知识库上下文 =====
         // "有哪些文档"是元问题：语义检索只会命中少数最相关切片，回答会漏掉大部分文件。
@@ -116,17 +127,21 @@ public class RagChatService {
             context = hits.isEmpty() ? "（知识库中未检索到相关内容）" : formatContext(hits);
         }
 
-        // ===== 阶段 3：取指定分支的祖先链作为上下文 =====
+        // ===== 阶段 4：渲染外置 Prompt 模板 =====
         // parentId=null 走当前 head；传历史节点则从该点分叉，只带它的祖先链，
         // 兄弟分支的消息不会串进 Prompt——这是 fork 的语义基础。
-        String history = historyChainText(sessionId, parentId);
-
-        // ===== 阶段 4：渲染外置 Prompt 模板 =====
         String systemPrompt = promptLoader.render(props.getRagSystemPrompt(),
                 Map.of("context", context, "history", history));
         // 用户答「需要」确认上一轮的工具提议：模型不会自动把这种短句关联到工具调用，
         // 这里显式注入一条强指令，并在后端确定性执行工具——模型是否"听话"不再影响查询结果。
         systemPrompt = applyToolConfirmation(systemPrompt, question, history);
+        // 非水情场景的简短确认（如"上一轮问要不要生成代码，用户答需要"）：
+        // 补通用指令，让模型接着上一轮的议题回答，不要把"需要"当独立问题重新检索。
+        if (bareConfirm && !retrievalQuery.equals(question)) {
+            systemPrompt += "\n\n【多轮确认】用户刚才的「" + question + "」是在确认上一轮的提议，"
+                    + "上一轮议题是「" + retrievalQuery + "」。请基于【历史对话】紧接着完成上一轮答应做的事，"
+                    + "不要把它当成独立的新问题，也不要回答「知识库中未找到相关内容」。";
+        }
 
         // 前置 sources 事件：前端可展示"本次回答引用了哪些片段"
         String sourcesJson = toSourcesJson(hits);
