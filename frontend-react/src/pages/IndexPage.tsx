@@ -11,7 +11,8 @@ import { tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
-import { streamChat, uploadDocument } from '@/api'
+import { uploadDocument } from '@/api'
+import { useChatStream } from '@/hooks/useChatStream'
 import { normalizeMarkdown, normalizeTables, markSuggestions } from '@/lib/chatText'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
@@ -68,7 +69,6 @@ export default function IndexPage() {
   const [params] = useSearchParams()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [q, setQ] = useState('')
-  const [error, setError] = useState('')
   const [openCites, setOpenCites] = useState<Record<string, boolean>>({})
   const [uploadMsg, setUploadMsg] = useState<{ type: string; text: string } | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -180,20 +180,6 @@ export default function IndexPage() {
   }, [chat.currentId])
 
   // 草稿按会话隔离：切会话时存旧草稿、载新草稿
-  /** 防同一问题在 1.5 秒内被 Enter/点击重复触发，产生多条同名会话 */
-  const lastSendRef = useRef<{ q: string; at: number } | null>(null)
-  /** 回答中又输入的问题排队（支持多条），等本轮结束后按顺序自动提交 */
-  const queuedRef = useRef<Array<{ text: string; sid: string }>>([])
-  const [queuedList, setQueuedList] = useState<Array<{ text: string; sid: string }>>([])
-  function enqueue(text: string) {
-    // 记住排队时所在的会话：切到别的会话后，这条问题仍要回原会话发送
-    queuedRef.current = [...queuedRef.current, { text, sid: useChatStore.getState().currentId }]
-    setQueuedList([...queuedRef.current])
-  }
-  function dequeueAt(idx: number) {
-    queuedRef.current = queuedRef.current.filter((_, i) => i !== idx)
-    setQueuedList([...queuedRef.current])
-  }
   const prevSid = useRef('')
   useEffect(() => {
     const old = prevSid.current
@@ -217,163 +203,17 @@ export default function IndexPage() {
     el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
   }, [q, chat.currentId])
 
-  async function send(text?: string) {
-    const query = (text ?? q).trim()
-    // 页面刚挂载、初始化还没设 currentId 时先建空会话，避免消息挂到空 key 上被后续初始化冲掉
-    // 直接读 store 最新值：排队问题会在切回原会话后触发 send，不能用旧闭包里的 currentId
-    const state = useChatStore.getState()
-    const ownerId = state.currentId || state.newSession()
-    if (!query || useChatStore.getState().busyIds.has(ownerId)) return
-    // 后端 @Size(max=2000)：前端提前拦，避免发一半才报 400
-    if (query.length > 2000) { message.warning('问题长度不能超过 2000 字'); return }
-    const now = Date.now()
-    if (lastSendRef.current && lastSendRef.current.q === query && now - lastSendRef.current.at < 1500) return
-    lastSendRef.current = { q: query, at: now }
-    setQ('')
-    if (inputRef.current) inputRef.current.style.height = '38px' 
-    setError('')
-    try { localStorage.removeItem(`draft:${scope()}:${ownerId}`) } catch { /* 同上 */ }
-
-    chat.touchSession(ownerId, query.length > 18 ? query.slice(0, 18) + '…' : query, query)
-    const ac = new AbortController()
-    chat.setAborter(ownerId, ac)
-    setBusy(ownerId, true)
-
-    // 必须读 store 最新值：排队问题由 setTimeout 闭包触发，闭包的 chat.bySession 是发起时的旧快照，
-    // 用它拼 next 会把已经完成的上一轮问答覆盖掉（表现为"推荐问题回答消失，刷新才回来"）
-    const latest = useChatStore.getState()
-    const store = latest.bySession[ownerId] || latest.messages
-    const at = Date.now()
-    const um: ChatMessageExt = { role: 'user', content: query, sources: [], ts: at }
-    const ai: ChatMessageExt = { role: 'assistant', content: '', sources: [], streaming: true, ts: at }
-    const next = [...store, um, ai]
-    chat.cacheMessages(ownerId, next)
-    if (useChatStore.getState().currentId === ownerId) {
-      userScrolledUp.current = false   // 自己发的新问题，理应看到最新
-      setForce(x => x + 1); scrollBottom(true)
-    }
-
-    let finished = false
-    try {
-      // 网络中断后自动重试：后端每次从 question 重新生成，重试时清掉已收内容重来
-      const MAX_RETRY = 3
-      for (let attempt = 0; attempt <= MAX_RETRY && !finished; attempt++) {
-        if (attempt > 0) {
-          if (ac.signal.aborted) break
-          ai.content = ''
-          setError(`连接中断，正在重连（${attempt}/${MAX_RETRY}）…`)
-          // 等网络恢复再重连，最多等 15 秒
-          for (let w = 0; w < 30 && !navigator.onLine && !ac.signal.aborted; w++) await new Promise(r => setTimeout(r, 500))
-          await new Promise(r => setTimeout(r, 800))
-        }
-        const r = await fetch('/api/chat/stream', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: ownerId, question: query, modelId: modelId || undefined }), signal: ac.signal
-        })
-        if (!r.ok) {
-          // 客户端错误（400/401/403）不重试：重试也只会重复失败，直接把服务端提示给用户
-          let detail = '请求失败（HTTP ' + r.status + '）'
-          try {
-            const j = await r.json()
-            if (j?.message) detail = j.message
-          } catch { /* 响应不是 JSON 时用默认提示 */ }
-          const err = new Error(detail) as Error & { client?: boolean }
-          err.client = r.status >= 400 && r.status < 500
-          throw err
-        }
-        const reader = r.body!.getReader()
-        const dec = new TextDecoder()
-        let buf = ''
-        let broken = false
-        try {
-          while (true) {
-            const { done, value } = await reader.read()
-            if (done) break
-            buf = (buf + dec.decode(value, { stream: true })).replace(/\r\n/g, '\n')
-            let p: number
-            while ((p = buf.indexOf('\n\n')) !== -1) {
-              const block = buf.slice(0, p); buf = buf.slice(p + 2)
-              let ev = 'message'; const dataLines: string[] = []
-              for (const line of block.split('\n')) {
-                if (line.startsWith('event:')) ev = line.slice(6).trim()
-                else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
-              }
-              const data = dataLines.join('\n')
-              if (ev === 'sources') { try { ai.sources = JSON.parse(data) } catch { /* 忽略 */ } }
-              else if (ev === 'error') { ai.content = data; setError(data) }
-              else if (ev === 'message') ai.content += data
-              else if (ev === 'done') {
-                finished = true
-                // 回答卡片时间用「回答完成」的时刻，不是提问发出的时刻
-                ai.finishedAt = Date.now()
-                if (data.startsWith('{')) {
-                  try {
-                    const d = JSON.parse(data)
-                    // 模型异常/降级时没有真实回答，前置发出的引用片段不算数，清掉避免误导
-                    if (d?.degraded) ai.sources = []
-                    if (d?.usage) ai.usage = { durationMs: d.durationMs || 0, ...d.usage }
-                    if (d?.nodes && next.length >= 2) {
-                      next[next.length - 2].nodeId = d.nodes.questionId
-                      next[next.length - 1].nodeId = d.nodes.answerId
-                      next[next.length - 1].parentId = d.nodes.questionId
-                    }
-                  } catch { /* 兼容旧格式 */ }
-                }
-              }
-            }
-            if (useChatStore.getState().currentId === ownerId) { setForce(x => x + 1); scrollBottom() }
-            if (finished) break
-          }
-        } catch (err) {
-          // 客户端错误不重试，直接抛给外层显示具体原因
-          if ((err as { client?: boolean })?.client) throw err
-          // 网络层中断，进入下一次重试；用户主动停止则跳出
-          if (ac.signal.aborted || attempt >= MAX_RETRY) throw err
-          broken = true
-        }
-        if (!broken) break
-      }
-      if (!finished) setError('')
-    } catch (e: any) {
-      const aborted = ac.signal.aborted
-      if (!finished && !aborted && !ai.content) {
-        if ((e as { client?: boolean })?.client) {
-          // 客户端错误：显示服务端原始提示（如"问题长度不能超过 2000 字"）
-          ai.content = '（' + String(e?.message || '请求有误') + '）'
-          setError(String(e?.message || '请求有误'))
-        } else {
-          ai.content = '（回答生成失败，请稍后重试）'
-          setError('连接中断，请检查网络后重试')
-        }
-      } else if (aborted) {
-        message.info('已停止生成，已收到的部分保留')
-      }
-    } finally {
-      chat.removeAborter(ownerId)
-      setBusy(ownerId, false)
-      ai.streaming = false
-      chat.cacheMessages(ownerId, next)
-      if (useChatStore.getState().currentId === ownerId) setForce(x => x + 1)
-      const queued = queuedRef.current.shift()
-      queuedRef.current = [...queuedRef.current]
-      setQueuedList([...queuedRef.current])
-      if (queued) {
-        setTimeout(async () => {
-          if (queued.sid && useChatStore.getState().currentId !== queued.sid) {
-            await useChatStore.getState().switchSession(queued.sid)
-          }
-          await send(queued.text)
-        }, 200)
-      }
-    }
-  }
-
-  function setBusy(id: string, busy: boolean) {
-    const s = useChatStore.getState()
-    const ids = new Set(s.busyIds)
-    busy ? ids.add(id) : ids.delete(id)
-    useChatStore.setState({ busyIds: ids, sending: ids.has(s.currentId) })
-  }
+  // 流式发送全流程交给 hook：发送/重试/排队/错误。UI 副作用用回调交还组件。
+  const { send, enqueue, dequeueAt, queuedCount, queuedList, error } = useChatStream({
+    modelId,
+    onBeforeSend: () => {
+      setQ('')
+      if (inputRef.current) inputRef.current.style.height = '38px'
+    },
+    onUpdate: () => setForce(x => x + 1),
+    onScroll: scrollBottom,
+    onResetScrollLock: () => { userScrolledUp.current = false }
+  })
 
   function uploadFiles(files: FileList | File[] | null) {
     const list = Array.from(files || [])
@@ -567,8 +407,8 @@ export default function IndexPage() {
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !(e as any).isComposing) {
                 e.preventDefault()
-                if (busy) { const text = q.trim(); if (text) { enqueue(text); setQ(''); message.info(`已排队（第 ${queuedRef.current.length} 条），回答结束后依次发送`) } }
-                else void send()
+                if (busy) { const text = q.trim(); if (text) { enqueue(text); setQ(''); message.info(`已排队（第 ${queuedCount()} 条），回答结束后依次发送`) } }
+                else void send(q)
               }
             }} />
           {/* 接近上限才出现的字数计数：灰色→橙色→红色，不打扰短文本 */}
@@ -602,10 +442,10 @@ export default function IndexPage() {
                 if (!text) { message.info('当前正在回答，输入问题后可排队发送'); return }
                 enqueue(text)
                 setQ('')
-                message.info(`已排队（第 ${queuedRef.current.length} 条），回答结束后依次发送`)
+                message.info(`已排队（第 ${queuedCount()} 条），回答结束后依次发送`)
                 return
               }
-              void send()
+              void send(q)
             }}>{busy ? '排队' : <>发送 <span style={{ opacity: .75 }}>↵</span></>}</button>
           </div>
         </div>
