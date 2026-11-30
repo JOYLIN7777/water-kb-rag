@@ -1,0 +1,81 @@
+/**
+ * 问答文本纯函数：Markdown 规范化、推荐问题识别、时间戳归一化。
+ * 无 React / DOM 依赖，独立成模块便于单测。
+ */
+
+/** 模型偶尔输出「###一、标题」这类标题后不空格的 Markdown，只规范化行首标题，不动正文里的 #。 */
+export function normalizeMarkdown(text: string): string {
+  return String(text || '').replace(/^([ \t]*)(#{1,6})[ \t\u3000]*(?=\S)/gm, '$1$2 ')
+}
+
+/** 模型常把表格输出成空格对齐的纯文本，补成标准 Markdown 表格再交给 marked 渲染。 */
+export function normalizeTables(text: string): string {
+  const lines = String(text || '').split('\n')
+  const isRow = (s: string) => {
+    const t = s.trim()
+    if (!t || t.length > 200) return false
+    const parts = t.split(/\s{2,}/)
+    return parts.length >= 2 && parts.every(p => p.length > 0 && p.length < 40 && !/[。；，：]$/.test(p))
+  }
+  const out: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    if (isRow(lines[i])) {
+      const rows: string[][] = []
+      while (i < lines.length && isRow(lines[i])) { rows.push(lines[i].trim().split(/\s{2,}/).map(s => s.trim())); i++ }
+      const cols = rows[0].length
+      if (rows.length >= 2 && rows.every(r => r.length === cols)) {
+        out.push('| ' + rows[0].join(' | ') + ' |')
+        out.push('| ' + Array(cols).fill('---').join(' | ') + ' |')
+        rows.slice(1).forEach(r => out.push('| ' + r.join(' | ') + ' |'))
+      } else out.push(...rows.map(r => r.join('  ')))
+      continue
+    }
+    out.push(lines[i]); i++
+  }
+  return out.join('\n')
+}
+
+/** 只认「独立成行、以问号结尾的短问句」；说明文字/网址/引用片段一律不算推荐问题。 */
+export function isRealQuestion(txt: string): boolean {
+  const s = String(txt || '').trim()
+  if (s.length < 4 || s.length > 60) return false
+  if (!/[？?]$/.test(s)) return false
+  if (/https?:\/\/|www\.|片段\d|【片段|\([^)]{0,40}\)/.test(s)) return false
+  if ((s.match(/[，,]/g) || []).length >= 3) return false
+  return true
+}
+
+/** 把列表项/段落里的真实问句标记为蓝色可点击（ask-suggest）。 */
+export function markSuggestions(html: string): string {
+  let out = html.replace(/<li>([\s\S]*?)<\/li>/g, (m, inner) => {
+    const txt = String(inner).replace(/<[^>]+>/g, '').trim()
+    return isRealQuestion(txt) ? `<li class="ask-suggest">${inner}</li>` : m
+  })
+  out = out.replace(/<p>([\s\S]*?)<\/p>/g, (m, inner) => {
+    const parts = String(inner).split(/(<br\s*\/?>)/i)
+    const marked = parts.map(part => {
+      if (/^<br/i.test(part)) return part
+      const txt = part.replace(/<[^>]+>/g, '').trim()
+      const clean = txt.replace(/^[-–—•*·\d一二三四五六七八九十、.\s]+/, '')
+      if (!isRealQuestion(clean)) return part
+      return `<span class="ask-suggest" data-q="${clean.replace(/"/g, '&quot;')}">${part}</span>`
+    })
+    return '<p>' + marked.join('') + '</p>'
+  })
+  return out
+}
+
+/**
+ * 后端 history 返回的是 ISO 纳秒字符串（2026-11-26T10:56:55.233589571），
+ * Number() 会变 NaN、Date 也不认 9 位小数；统一截到毫秒再转时间戳。
+ */
+export function normalizeTs(v: unknown): number | undefined {
+  if (v == null) return undefined
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined
+  const s = String(v)
+  const m = s.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.(\d{1,9})(.*)$/)
+  const iso = m ? `${m[1]}.${m[2].slice(0, 3)}${m[3]}` : s
+  const t = Date.parse(iso)
+  return isNaN(t) ? undefined : t
+}

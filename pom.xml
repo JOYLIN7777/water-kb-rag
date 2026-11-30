@@ -176,6 +176,18 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>npm-test</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <skip>${skipFrontend}</skip>
+                            <executable>npm</executable>
+                            <!-- 前端单测纳入打包链路：vitest run，测试失败则打包失败 -->
+                            <arguments><argument>test</argument></arguments>
+                            <workingDirectory>${project.basedir}/frontend-react</workingDirectory>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>npm-build</id>
                         <phase>generate-resources</phase>
                         <goals><goal>exec</goal></goals>
