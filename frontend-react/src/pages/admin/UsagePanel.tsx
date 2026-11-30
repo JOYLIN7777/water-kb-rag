@@ -201,7 +201,9 @@ export default function UsagePanel() {
                           navigate('/index.html?sid=' + encodeURIComponent(r.sessionId!) + '&q=' + encodeURIComponent(q))
                         }}>
                         <td><span className="mono">{tsLocal(r.ts)}</span></td>
-                        <td className={q ? 'q' : 'q dim'} title={q}>{q ? (q.length > 46 ? q.slice(0, 46) + '…' : q) : '—'}</td>
+                        <td className={`q${canJump ? ' q-link' : q ? '' : ' dim'}`} title={canJump ? q + '（点击跳转会话）' : q}>
+                          {q ? (q.length > 46 ? q.slice(0, 46) + '…' : q) : '—'}{canJump && <span className="q-jump">↗</span>}
+                        </td>
                         <td><span className="mono" style={{ fontSize: 11 }}>{r.model || '—'}</span></td>
                         <td title={`输入 ${num(r.promptTokens)} / 输出 ${num(r.completionTokens)}`}>{num(r.totalTokens)}</td>
                         <td>{((r.durationMs || 0) / 1000).toFixed(1)}s</td>

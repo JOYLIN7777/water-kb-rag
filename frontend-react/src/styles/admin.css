@@ -416,6 +416,11 @@
   .field>label .req{color:#e0245e;margin-right:3px;font-weight:700}
   .usage-row-link{cursor:pointer}
   .usage-row-link:hover{background:var(--primary-soft)}
+  /* 可跳转行的提问：静止状态就能看出能点（蓝色 + 下划线 + 跳转箭头），不用靠 hover 猜 */
+  .usage-row-link td.q.q-link{color:var(--primary);text-decoration:underline;text-underline-offset:2px;font-weight:500}
+  .usage-row-link:hover td.q.q-link{text-decoration-thickness:2px}
+  .q-jump{display:inline-block;margin-left:6px;font-size:11px;color:var(--primary);opacity:.75}
+  .usage-row-link:hover .q-jump{opacity:1}
   /* 上传确认弹框：列出所选文件 */
   .upload-file-list{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:8px;
     margin:0 0 14px;background:#f8fafc;padding:4px 8px}

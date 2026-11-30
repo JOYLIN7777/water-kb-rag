@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.common.OcrQuality;
 import com.joylin.waterkb.config.RagProperties;
 import com.joylin.waterkb.vo.UploadResult;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
@@ -356,13 +357,22 @@ public class DocumentIngestService {
             images.sort(java.util.Comparator.comparing(p -> p.getFileName().toString()));
             StringBuilder sb = new StringBuilder();
             for (java.nio.file.Path img : images) {
-                String txt = run(dir, "tesseract", img.toString(), "stdout", "-l", "chi_sim+eng", "--psm", "6");
+                // --psm 11：稀疏文本模式，比 psm 6（统一文本块）更适合工程图 / 示意图上的零散标注
+                String txt = run(dir, "tesseract", img.toString(), "stdout", "-l", "chi_sim+eng", "--psm", "11");
                 if (txt != null && !txt.isBlank()) sb.append(txt).append('\n');
                 // 扫描件页数多时限制总量，避免一次上传卡死
                 if (sb.length() > 2_000_000) break;
             }
             log.info("OCR 完成：{}，识别 {} 页 / {} 字", fileName, images.size(), sb.length());
-            return sb.toString();
+            // 工程图 / 示意图 OCR 出来常是 "=" "ee" 这类噪声，入库会污染检索；判为垃圾就当无文本
+            String result = sb.toString();
+            if (OcrQuality.isGarbage(result)) {
+                String preview = result.trim().replace("\n", " ");
+                log.warn("OCR 结果判为噪声（可能是工程图/示意图，无可识别文字）：{}，内容：{}",
+                        fileName, preview.substring(0, Math.min(60, preview.length())));
+                return "";
+            }
+            return result;
         } catch (Exception e) {
             log.warn("OCR 失败：{}（{}）", fileName, e.getMessage());
             return "";

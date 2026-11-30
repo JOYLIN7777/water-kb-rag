@@ -80,11 +80,18 @@ describe('markSuggestions', () => {
     expect(out).not.toContain('class="ask-suggest">这是一段说明文字')
   })
 
-  it('段落里的问句不标记（「是否现在开始？」等确认句不再被误判为推荐问题）', () => {
+  it('段落里的普通问句不标记（「是否现在开始？」等确认句不再被误判）', () => {
     const html = '<p>请随时提出需求，是否现在开始？</p>'
     const out = markSuggestions(html)
     expect(out).toBe(html)
     expect(out).not.toContain('ask-suggest')
+  })
+
+  it('圆点列举的问句行仍可点击（不丢列表型推荐问题）', () => {
+    const html = '<p>• 如何编写符合规范的响应类？<br>• pom.xml 依赖是否兼容？</p>'
+    const out = markSuggestions(html)
+    expect(out).toContain('class="ask-suggest" data-q="如何编写符合规范的响应类？"')
+    expect(out).toContain('data-q="pom.xml 依赖是否兼容？"')
   })
 
   it('对没有问句的 HTML 原样返回', () => {
