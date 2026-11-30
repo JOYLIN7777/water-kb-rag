@@ -23,6 +23,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const inAdmin = ADMIN_PATHS.test(location.pathname)
+  // 历史会话的「选中」只表示正在查看该会话，只在问答页成立；
+  // 个人中心/设置等页面不高亮任何会话，否则看着像"在个人中心还选着某个会话"
+  const inChat = location.pathname.includes('index.html')
 
   useEffect(() => {
     if (!isLoggedIn()) { navigate('/login.html', { replace: true }); return }
@@ -217,7 +220,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             : sessions.map(s => {
               const short = String(s.id || '').startsWith('session-') ? s.id.slice(8, 14) : String(s.id || '').slice(0, 8)
               return (
-                <div key={s.id} className={`session-item${s.id === chat.currentId ? ' active' : ''}`}
+                <div key={s.id} className={`session-item${inChat && s.id === chat.currentId ? ' active' : ''}`}
                   data-sid={s.id} title={s.title || ''} onClick={() => pickSession(s.id)}>
                   <span className="session-name">{s.title || ('会话 ' + short)}</span>
                   <span className="session-time">{fmtTime(s.updatedAt)}</span>
