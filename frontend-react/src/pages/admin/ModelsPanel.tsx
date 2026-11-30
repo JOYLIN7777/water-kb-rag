@@ -5,6 +5,7 @@ import WbModal from '@/components/WbModal'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import '@/styles/admin.css'
+import { errMsg } from '@/lib/error'
 
 interface Model {
   id: number; name: string; type: string; baseUrl: string; model: string
@@ -28,7 +29,7 @@ export default function ModelsPanel() {
       const j = await http.get<Model[]>('/api/models')
       setModels(Array.isArray(j) ? j : [])
       setErr('')
-    } catch (e: any) { setErr(e?.message || '加载失败') }
+    } catch (e: unknown) { setErr(errMsg(e) || '加载失败') }
   }
   useEffect(() => { void load() }, [])
 
@@ -44,7 +45,7 @@ export default function ModelsPanel() {
       setForm({ ...EMPTY })
       message.success(j?.message || '配置已添加')
       await load()
-    } catch (e: any) { message.error('添加失败：' + (e?.message || '')) }
+    } catch (e: unknown) { message.error('添加失败：' + (errMsg(e) || '')) }
   }
 
   /** 列表行「编辑」：回填当前配置，Key 不回显明文（留空即保持原值） */
@@ -74,7 +75,7 @@ export default function ModelsPanel() {
       message.success('配置已更新')
       setEditing(null)
       await load()
-    } catch (e: any) { message.error('更新失败：' + (e?.message || '')) }
+    } catch (e: unknown) { message.error('更新失败：' + (errMsg(e) || '')) }
   }
 
   async function activate(id: number) {
@@ -82,7 +83,7 @@ export default function ModelsPanel() {
       const j = await http.post<{ message?: string }>('/api/models/' + id + '/activate')
       message.success((j?.message || '已激活') + '（已即时生效，无需重启）')
       await load()
-    } catch (e: any) { message.error('激活失败：' + (e?.message || '')) }
+    } catch (e: unknown) { message.error('激活失败：' + (errMsg(e) || '')) }
   }
 
   async function setDefaultModel(id: number) {
@@ -90,7 +91,7 @@ export default function ModelsPanel() {
       const j = await http.post<{ message?: string }>('/api/models/' + id + '/set-default')
       message.success(j?.message || '已设为全局默认')
       await load()
-    } catch (e: any) { message.error('设置默认失败：' + (e?.message || '')) }
+    } catch (e: unknown) { message.error('设置默认失败：' + (errMsg(e) || '')) }
   }
 
   async function deactivate(id: number) {
@@ -98,7 +99,7 @@ export default function ModelsPanel() {
       const j = await http.post<{ message?: string }>('/api/models/' + id + '/deactivate')
       message.success(j?.message || '已取消激活')
       await load()
-    } catch (e: any) { message.error('取消激活失败：' + (e?.message || '')) }
+    } catch (e: unknown) { message.error('取消激活失败：' + (errMsg(e) || '')) }
   }
 
   async function test(id: number) {
@@ -108,7 +109,7 @@ export default function ModelsPanel() {
       const ok = String(j.result || '').startsWith('OK')
       if (ok) { setTested(s => ({ ...s, [id]: true })); message.success(`${j.name}：${j.result}`) }
       else message.error(`${j.name}：${j.result}`)
-    } catch (e: any) { message.error('测试失败：' + (e?.message || '')) }
+    } catch (e: unknown) { message.error('测试失败：' + (errMsg(e) || '')) }
     finally { setTesting(null) }
   }
 
@@ -119,7 +120,7 @@ export default function ModelsPanel() {
     })
     if (!ok) return
     try { await http.delete('/api/models/' + m.id); message.success('配置已删除'); await load() }
-    catch (e: any) { message.error('删除失败：' + (e?.message || '')) }
+    catch (e: unknown) { message.error('删除失败：' + (errMsg(e) || '')) }
   }
 
   const chat = models.find(m => m.type === 'CHAT' && m.active)

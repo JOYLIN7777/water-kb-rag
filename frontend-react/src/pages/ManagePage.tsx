@@ -1,6 +1,5 @@
 /** 知识库文档管理：DOM/class 与旧版 manage.html 1:1，上传/分片/删除/分页全功能 */
 import { useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
 import UploadPicker from '@/components/UploadPicker'
 import ChunkPreview from '@/components/ChunkPreview'
 import { confirmDialog } from '@/lib/ui'
@@ -12,6 +11,7 @@ import { useTaskStore } from '@/store/task'
 import '@/styles/manage.css'
 import TopbarNav from '@/components/TopbarNav'
 import AdminEntry from '@/components/AdminEntry'
+import { errMsg } from '@/lib/error'
 
 interface DocItem {
   fileName: string
@@ -60,10 +60,10 @@ export default function ManagePage() {
   async function loadDocs() {
     try {
       const j = await http.get<DocItem[]>('/api/docs/list')
-      if (!Array.isArray(j)) throw new Error((j as any)?.message || '登录状态已失效，请重新登录后再试')
+      if (!Array.isArray(j)) throw new Error('登录状态已失效，请重新登录后再试')
       const sorted = j.slice().sort((a, b) => String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || '')))
       setDocs(sorted)
-    } catch (e: any) { showMsg('err', '加载失败：' + (e?.message || '')) }
+    } catch (e: unknown) { showMsg('err', '加载失败：' + (errMsg(e) || '')) }
   }
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export default function ManagePage() {
       if (j.deletedChunks === undefined) throw new Error(j.message || '删除失败')
       showMsg('ok', `已删除「${d.displayName || d.fileName}」（${j.deletedChunks} 个切片）`)
       await loadDocs()
-    } catch (e: any) { showMsg('err', '✗ 删除失败：' + (e?.message || '')) }
+    } catch (e: unknown) { showMsg('err', '✗ 删除失败：' + (errMsg(e) || '')) }
   }
 
 
@@ -159,7 +159,7 @@ export default function ManagePage() {
         ok++; totalChunks += j.chunks
         const secs = ((Date.now() - started) / 1000).toFixed(1)
         showMsg('', `[${i + 1}/${list.length}] ✓ ${f.name}：${j.chunks} 片（${j.chars} 字，${secs} 秒）`)
-      } catch (e: any) { fail++; showMsg('err', `[${i + 1}/${list.length}] ✗ ${f.name}：${e?.message || ''}`) }
+      } catch (e: unknown) { fail++; showMsg('err', `[${i + 1}/${list.length}] ✗ ${f.name}：${errMsg(e) || ''}`) }
     }
     showMsg(fail ? 'err' : 'ok', `完成：成功 ${ok} 份 / 失败 ${fail} 份，共 ${totalChunks} 个切片，已可提问`)
     await loadDocs()

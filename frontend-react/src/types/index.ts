@@ -88,10 +88,39 @@ export interface DocItem {
 
 export interface SessionItem { id: string; title: string; updatedAt?: number }
 
+/** 单次模型调用用量：后端 done 事件的 usage 字段 */
+export interface UsageInfo {
+  promptTokens?: number
+  completionTokens?: number
+  totalTokens?: number
+  model?: string
+  durationMs?: number
+  [key: string]: unknown
+}
+
+/** 引用片段：检索命中的原文位置 */
+export interface CiteSource {
+  fileName?: string
+  chunkIndex?: number
+  preview?: string
+  [key: string]: unknown
+}
+
+/** 后端 chat/history 返回的单条消息 */
+export interface HistoryMessage {
+  role: string
+  content: string
+  sources?: CiteSource[]
+  usage?: UsageInfo
+  id?: string
+  parentId?: string
+  ts?: string | number
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
-  sources?: unknown[]
+  sources?: CiteSource[]
   streaming?: boolean
   id?: string
 }

@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify'
 import { message, Select } from 'antd'
 import UploadPicker from '@/components/UploadPicker'
 import { useSearchParams } from 'react-router-dom'
-import { useChatStore, type ChatMessageExt } from '@/store/chat'
+import { useChatStore } from '@/store/chat'
 import { useAuthStore } from '@/store/auth'
 import { tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
@@ -16,6 +16,8 @@ import { useChatStream } from '@/hooks/useChatStream'
 import { normalizeMarkdown, normalizeTables, markSuggestions } from '@/lib/chatText'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
+import { errMsg } from '@/lib/error'
+import type { UsageInfo, CiteSource } from '@/types'
 
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
 
@@ -39,21 +41,21 @@ function fmtInt(n?: number): string {
 }
 
 /** 本次调用的消耗：主显示"合计 token + 耗时"，明细放 title 悬浮提示（对齐旧版 usageInner） */
-function usageInner(u: Record<string, any>) {
+function usageInner(u: UsageInfo) {
   const sec = (u.durationMs || 0) / 1000
   const d = sec >= 10 ? Math.round(sec) + 's' : sec.toFixed(1) + 's'
   const total = u.totalTokens ?? (Number(u.promptTokens || 0) + Number(u.completionTokens || 0))
   return <>本次消耗<b>{fmtInt(total)}</b> tokens，耗时{d}</>
 }
 
-function usageTip(u: Record<string, any>): string {
+function usageTip(u: UsageInfo): string {
   const sec = (u.durationMs || 0) / 1000
   return '本次调用消耗：输入 ' + fmtInt(u.promptTokens) + ' tokens / 输出 ' + fmtInt(u.completionTokens)
     + ' tokens，合计 ' + fmtInt(u.totalTokens ?? (Number(u.promptTokens || 0) + Number(u.completionTokens || 0)))
     + ' tokens · 模型 ' + (u.model || '-') + ' · 耗时 ' + sec.toFixed(2) + ' 秒'
 }
 
-function groupCites(src: any[]): CiteGroup[] {
+function groupCites(src: CiteSource[]): CiteGroup[] {
   const map = new Map<string, CiteGroup['segs']>()
   for (const s of src || []) {
     const name = s.fileName || '(未知文档)'
@@ -71,7 +73,7 @@ export default function IndexPage() {
   const [q, setQ] = useState('')
   const [openCites, setOpenCites] = useState<Record<string, boolean>>({})
   const [uploadMsg, setUploadMsg] = useState<{ type: string; text: string } | null>(null)
-  const [uploading, setUploading] = useState(false)
+  const [, setUploading] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerFiles, setPickerFiles] = useState<File[]>([])
   const [supportedExts, setSupportedExts] = useState<string[]>([])
@@ -93,8 +95,8 @@ export default function IndexPage() {
         '/api/docs/chunks?fileName=' + encodeURIComponent(fileName))
       const c = (j?.chunks || []).find(x => Number(x.chunkIndex) === Number(index))
       setChunkDetail({ fileName, index, content: c?.content || '未找到该片段的原文' })
-    } catch (e: any) {
-      setChunkDetail({ fileName, index, content: '读取失败：' + (e?.message || '') })
+    } catch (e: unknown) {
+      setChunkDetail({ fileName, index, content: '读取失败：' + (errMsg(e) || '') })
     }
   }
   const fileInput = useRef<HTMLInputElement>(null)
@@ -232,7 +234,7 @@ export default function IndexPage() {
     for (let i = 0; i < list.length; i++) {
       setUploadMsg({ type: '', text: `[${i + 1}/${list.length}] 正在解析 ${list[i].name} …` })
       try { await uploadDocument(list[i], undefined, ok); success++ }
-      catch (e: any) { message.error(`${list[i].name}：${e?.message || ''}`) }
+      catch (e: unknown) { message.error(`${list[i].name}：${errMsg(e) || ''}`) }
     }
     setUploadMsg(null)
     setUploading(false)
@@ -405,7 +407,7 @@ export default function IndexPage() {
               el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
             }}
             onKeyDown={e => {
-              if (e.key === 'Enter' && !e.shiftKey && !(e as any).isComposing) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 if (busy) { const text = q.trim(); if (text) { enqueue(text); setQ(''); message.info(`已排队（第 ${queuedCount()} 条），回答结束后依次发送`) } }
                 else void send(q)
