@@ -365,12 +365,6 @@ export default function IndexPage() {
                       fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
-                  {!m.streaming && (m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).length > 0 &&
-                    <div className="followup-zone">
-                      <span className="followup-label">你可以继续问</span>
-                      {(m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).map((q, qi) =>
-                        <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
-                    </div>}
                   {!m.streaming && <div className="cite-zone">
                     {!!m.sources?.length && <>
                       <div className="cite-row">
@@ -397,6 +391,13 @@ export default function IndexPage() {
                       ))}
                     </>}
                   </div>}
+                  {/* 推荐追问放最下面：引用是回答依据紧跟正文，追问是下一步引导，作收尾 */}
+                  {!m.streaming && (m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).length > 0 &&
+                    <div className="followup-zone">
+                      <span className="followup-label">你可以继续问</span>
+                      {(m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).map((q, qi) =>
+                        <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
+                    </div>}
                 </div>
               </div>
             ))}
