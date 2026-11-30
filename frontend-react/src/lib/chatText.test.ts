@@ -4,7 +4,8 @@ import {
   normalizeTables,
   isRealQuestion,
   markSuggestions,
-  normalizeTs
+  normalizeTs,
+  shouldKeepCached
 } from './chatText'
 
 describe('normalizeMarkdown', () => {
@@ -104,5 +105,19 @@ describe('normalizeTs', () => {
     expect(normalizeTs(undefined)).toBeUndefined()
     expect(normalizeTs(NaN)).toBeUndefined()
     expect(normalizeTs('not a date')).toBeUndefined()
+  })
+})
+
+describe('shouldKeepCached', () => {
+  it('内存比服务端多消息时保留内存态（流式未落库，切走再切回不能丢）', () => {
+    expect(shouldKeepCached(4, 2)).toBe(true)
+  })
+
+  it('条数持平（回答已完成落库）允许服务端覆盖', () => {
+    expect(shouldKeepCached(4, 4)).toBe(false)
+  })
+
+  it('服务端更新（其他设备发消息）用服务端覆盖', () => {
+    expect(shouldKeepCached(2, 4)).toBe(false)
   })
 })
