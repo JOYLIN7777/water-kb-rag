@@ -12,9 +12,9 @@
     </parent>
 
     <groupId>com.joylin</groupId>
-    <artifactId>water-rag-demo</artifactId>
+    <artifactId>water-kb-rag</artifactId>
     <version>1.0.0</version>
-    <name>water-rag-demo</name>
+    <name>water-kb-rag</name>
     <description>水利知识库智能问答系统（RAG）- Spring Boot 3.4 + Spring AI + pgvector</description>
 
     <properties>
