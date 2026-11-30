@@ -59,7 +59,9 @@ export function uploadDocument(
     form.append('file', file)
     if (includeSubtree) form.append('includeSubtree', 'true')
     // XHR 不经过 fetch 的鉴权补丁，必须自己带 token，否则后端返回 Login required
-    const doUpload = (retried: boolean) => {
+    // 并发上传时后端 embedding 可能触发 DashScope 限流（429），退避重试最多 2 次
+    const MAX_RETRY = 2
+    const doUpload = (attempt: number) => {
       const xhr = new XMLHttpRequest()
       xhr.open('POST', '/api/docs/upload')
       const token = getAccess()
@@ -73,19 +75,25 @@ export function uploadDocument(
           catch { reject(new AppError('服务返回了无法识别的结果')) }
           return
         }
-        // 令牌过期：静默续期后重试一次
-        if (xhr.status === 401 && !retried && await ensureFresh()) {
-          doUpload(true)
+        // 令牌过期：静默续期后重试一次（不占用限流重试次数）
+        if (xhr.status === 401 && attempt === 0 && await ensureFresh()) {
+          doUpload(attempt + 1)
           return
         }
-        let m = '上传失败，请稍后重试'
+        // 429/503 限流或服务端临时不可用：指数退避后重试
+        if ((xhr.status === 429 || xhr.status === 503) && attempt < MAX_RETRY) {
+          await new Promise(r => setTimeout(r, 800 * (attempt + 1)))
+          doUpload(attempt + 1)
+          return
+        }
+        let m = xhr.status === 429 ? '服务繁忙，请稍后重试' : '上传失败，请稍后重试'
         try { m = (JSON.parse(xhr.responseText).message as string) || m } catch { /* 非JSON */ }
         reject(new AppError(m, xhr.status))
       }
       xhr.onerror = () => reject(new AppError('网络连接失败'))
       xhr.send(form)
     }
-    doUpload(false)
+    doUpload(0)
   })
 }
 

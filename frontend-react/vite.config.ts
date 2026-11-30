@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig({
+  // 缓存放项目内：本机系统 temp 目录有权限限制，vitest 写 SSR 缓存会 EPERM 导致测试文件收集不全
+  cacheDir: './.vitest-cache',
   plugins: [react()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) }

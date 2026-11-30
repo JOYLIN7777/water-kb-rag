@@ -5,6 +5,7 @@ import ChunkPreview from '@/components/ChunkPreview'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import { uploadDocument } from '@/api'
+import { mapWithConcurrency } from '@/lib/concurrent'
 import { getUser } from '@/api/auth'
 import { useAuthStore } from '@/store/auth'
 import { useTaskStore } from '@/store/task'
@@ -149,19 +150,22 @@ export default function ManagePage() {
   async function doUpload(list: File[], subtree: boolean) {
     setScopeOpen(false)
     setPendingFiles([])
+    const startedAll = Date.now()
+    // 限流并发上传：默认 3 个同时在传，避免串行等待；同时防止并发过高触发 embedding 限流
+    const results = await mapWithConcurrency(list, 3, async f => uploadDocument(f, undefined, subtree),
+      (i, total, f) => showMsg('', `[${i + 1}/${total}] 开始解析 ${f.name} …`))
     let ok = 0, fail = 0, totalChunks = 0
-    for (let i = 0; i < list.length; i++) {
-      const f = list[i]
-      showMsg('', `[${i + 1}/${list.length}] 正在解析 ${f.name} …`)
-      const started = Date.now()
-      try {
-        const j = await uploadDocument(f, undefined, subtree)
-        ok++; totalChunks += j.chunks
-        const secs = ((Date.now() - started) / 1000).toFixed(1)
-        showMsg('', `[${i + 1}/${list.length}] ✓ ${f.name}：${j.chunks} 片（${j.chars} 字，${secs} 秒）`)
-      } catch (e: unknown) { fail++; showMsg('err', `[${i + 1}/${list.length}] ✗ ${f.name}：${errMsg(e) || ''}`) }
-    }
-    showMsg(fail ? 'err' : 'ok', `完成：成功 ${ok} 份 / 失败 ${fail} 份，共 ${totalChunks} 个切片，已可提问`)
+    results.forEach((r, i) => {
+      if (r.ok && r.value) {
+        ok++; totalChunks += r.value.chunks
+        showMsg('', `[${i + 1}/${list.length}] ✓ ${r.item.name}：${r.value.chunks} 片（${r.value.chars} 字）`)
+      } else {
+        fail++
+        showMsg('err', `[${i + 1}/${list.length}] ✗ ${r.item.name}：${errMsg(r.error) || ''}`)
+      }
+    })
+    const secs = ((Date.now() - startedAll) / 1000).toFixed(1)
+    showMsg(fail ? 'err' : 'ok', `完成：成功 ${ok} 份 / 失败 ${fail} 份，共 ${totalChunks} 个切片，耗时 ${secs} 秒，已可提问`)
     await loadDocs()
   }
 

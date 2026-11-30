@@ -11,6 +11,7 @@ import {
   stripFollowUpBlock,
   parseFollowUps
 } from './chatText'
+import { mapWithConcurrency } from './concurrent'
 
 describe('normalizeMarkdown', () => {
   it('给标题后不空格的 Markdown 补空格', () => {
@@ -185,5 +186,56 @@ describe('推荐追问标记块', () => {
   it('没有标记块时不误判正文问句', () => {
     expect(parseFollowUps('是否现在开始？')).toEqual([])
     expect(stripFollowUpBlock('是否现在开始？')).toBe('是否现在开始？')
+  })
+})
+
+const tick = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+describe('mapWithConcurrency', () => {
+  it('结果按输入顺序返回', async () => {
+    const got = await mapWithConcurrency([10, 5, 1], 3, async n => {
+      await tick(n)
+      return n * 2
+    })
+    expect(got.map(r => r.value)).toEqual([20, 10, 2])
+    expect(got.every(r => r.ok)).toBe(true)
+  })
+
+  it('并发不超过 limit', async () => {
+    let inFlight = 0, peak = 0
+    await mapWithConcurrency([1, 2, 3, 4, 5, 6], 2, async () => {
+      inFlight++
+      peak = Math.max(peak, inFlight)
+      await tick(10)
+      inFlight--
+      return true
+    })
+    expect(peak).toBeLessThanOrEqual(2)
+    expect(peak).toBe(2)
+  })
+
+  it('并发确实比串行快', async () => {
+    const started = Date.now()
+    await mapWithConcurrency([1, 2, 3, 4], 4, async () => { await tick(30); return true })
+    const elapsed = Date.now() - started
+    expect(elapsed).toBeLessThan(100) // 串行会是 120ms
+  })
+
+  it('单项失败不影响其它任务', async () => {
+    const got = await mapWithConcurrency([1, 2, 3], 2, async n => {
+      if (n === 2) throw new Error('fail')
+      return n
+    })
+    expect(got[0].ok).toBe(true)
+    expect(got[1].ok).toBe(false)
+    expect(got[2].ok).toBe(true)
+    expect((got[1].error as Error).message).toBe('fail')
+  })
+
+  it('onStart 收到每个任务的序号', async () => {
+    const started: number[] = []
+    await mapWithConcurrency(['a', 'b', 'c'], 2, async () => true,
+      (i, total) => { started.push(i); expect(total).toBe(3) })
+    expect(started.sort()).toEqual([0, 1, 2])
   })
 })
