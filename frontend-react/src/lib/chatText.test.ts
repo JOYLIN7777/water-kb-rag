@@ -9,7 +9,8 @@ import {
   queuedForSession,
   finishedAtFrom,
   stripFollowUpBlock,
-  parseFollowUps
+  parseFollowUps,
+  escapeBareUrls
 } from './chatText'
 import { mapWithConcurrency } from './concurrent'
 
@@ -237,5 +238,30 @@ describe('mapWithConcurrency', () => {
     await mapWithConcurrency(['a', 'b', 'c'], 2, async () => true,
       (i, total) => { started.push(i); expect(total).toBe(3) })
     expect(started.sort()).toEqual([0, 1, 2])
+  })
+})
+
+describe('escapeBareUrls', () => {
+  it('裸域名转显式链接，不让marked吞并后面中文', () => {
+    const out = escapeBareUrls('官网（www.mwr.gov.cn）、广西（slt.gxzf.gov.cn）或其他公告')
+    expect(out).toContain('[www.mwr.gov.cn](http://www.mwr.gov.cn)')
+    expect(out).toContain('[slt.gxzf.gov.cn](http://slt.gxzf.gov.cn)')
+  })
+
+  it('不误伤版本号、日期、数值', () => {
+    expect(escapeBareUrls('版本 v1.2.3，2026.11.30，水位 123.45 米')).toBe('版本 v1.2.3，2026.11.30，水位 123.45 米')
+  })
+})
+
+describe('markSuggestions 成组裸问句', () => {
+  it('<br>分隔的多条裸问句都标记为可点击', () => {
+    const html = '<p>水利部文件要求的期限是多久？<br>广西水利厅是否发布过整改通告？<br>全国系统能否公布名单？</p>'
+    const out = markSuggestions(html)
+    expect((out.match(/ask-suggest/g) || []).length).toBe(3)
+  })
+
+  it('孤立的确认问句仍不标记', () => {
+    const out = markSuggestions('<p>请随时提出需求，是否现在开始？</p>')
+    expect(out).not.toContain('ask-suggest')
   })
 })

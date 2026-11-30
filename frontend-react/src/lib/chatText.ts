@@ -37,6 +37,20 @@ export function normalizeMarkdown(text: string): string {
   return String(text || '').replace(/^([ \t]*)(#{1,6})[ \t\u3000]*(?=\S)/gm, '$1$2 ')
 }
 
+/**
+ * 把裸域名转成显式 Markdown 链接，防止 marked 的 autolink 把后面整段中文吞进链接。
+ * 实测：marked 遇到「www.mwr.gov.cn）、广西水利厅官网（slt.gxzf.gov.cn）或其他…」
+ * 会生成一个横跨整段的 <a>，把无关正文全染成蓝色链接。显式 [text](url) 可精确界定边界。
+ */
+export function escapeBareUrls(text: string): string {
+  // 匹配 www.xxx 或裸域名 xxx.gov.cn（末段是 2+ 字母的顶级域），前面需是空白/左括号
+  const bare = /(^|[\s（(【「])((?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g
+  return String(text || '').replace(bare, (m, pre, domain) => {
+    const url = domain.startsWith('www.') ? 'http://' + domain : 'http://' + domain
+    return `${pre}[${domain}](${url})`
+  })
+}
+
 /** 模型常把表格输出成空格对齐的纯文本，补成标准 Markdown 表格再交给 marked 渲染。 */
 export function normalizeTables(text: string): string {
   const lines = String(text || '').split('\n')
@@ -87,18 +101,30 @@ export function markSuggestions(html: string): string {
     const txt = String(inner).replace(/<[^>]+>/g, '').trim()
     return isRealQuestion(txt) ? `<li class="ask-suggest" data-q="${txt.replace(/"/g, '&quot;')}">${inner}</li>` : m
   })
-  // 处理 <p> 内用 <br> 分隔的圆点列举行：只给「以列举符号开头且是问句」的行加标记
+  // 处理 <p> 内 <br> 分隔的行：两类可点击
+  //   ①圆点/数字列举的问句行（单条即可）
+  //   ②成组出现的纯问句行（一组≥2 条都是问句）——模型常把推荐追问写成裸问句换行，
+  //     而"是否现在开始？"这类孤立确认句不会成组，仍不被误标。
   out = out.replace(/<p>([\s\S]*?)<\/p>/g, (m: string, inner: string) => {
     if (!/<br\s*\/?>/i.test(inner)) return m
     const parts = inner.split(/(<br\s*\/?>)/i)
-    const marked = parts.map(part => {
-      if (/^<br/i.test(part)) return part
+    const lineParts = parts.map((part, idx) => {
+      if (/^<br/i.test(part)) return { part, idx, q: null as string | null, listed: false }
       const txt = part.replace(/<[^>]+>/g, '').trim()
       const m2 = txt.match(/^[•·▪◦\-*]\s*(.+)$/) || txt.match(/^\d+[.、]\s*(.+)$/)
-      if (!m2) return part
-      const q = m2[1].trim()
-      if (!isRealQuestion(q)) return part
-      return `<span class="ask-suggest" data-q="${q.replace(/"/g, '&quot;')}">${part}</span>`
+      const q = m2 ? m2[1].trim() : txt
+      const listed = !!m2
+      return { part, idx, q: isRealQuestion(q) ? q : null, listed }
+    })
+    // 统计成组问句：同一段里≥2 条问句行（至少一条带列举符号，或全是裸问句）
+    const qCount = lineParts.filter(x => x.q && !x.listed).length
+    const hasGroup = qCount >= 2
+    const marked = lineParts.map(x => {
+      if (!x.q) return x.part
+      if (x.listed || hasGroup) {
+        return `<span class="ask-suggest" data-q="${x.q.replace(/"/g, '&quot;')}">${x.part}</span>`
+      }
+      return x.part
     })
     return '<p>' + marked.join('') + '</p>'
   })
