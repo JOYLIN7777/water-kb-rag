@@ -1,0 +1,185 @@
+/**
+ * 问答流式发送 hook：承载发送、断线重试、排队、错误处理全流程。
+ * UI 副作用（清空输入、滚动、重渲染）通过 options 回调交还组件，hook 只管数据流。
+ * 所有 state 读取均走 useChatStore.getState()，避免 setTimeout/排队闭包拿到旧快照。
+ */
+import { useRef, useState } from 'react'
+import { message } from 'antd'
+import { streamChat } from '@/api'
+import { AppError } from '@/types'
+import { scope } from '@/api/auth'
+import { useChatStore, type ChatMessageExt } from '@/store/chat'
+
+export interface QueuedQuestion { text: string; sid: string }
+
+export interface UseChatStreamOptions {
+  /** 本次回答选用的模型 id，null 表示服务端默认 */
+  modelId: number | null
+  /** 发送前由组件清空输入框、重置高度 */
+  onBeforeSend: () => void
+  /** 流式增量/完成时触发组件重渲染 */
+  onUpdate: () => void
+  /** 滚动到底部；force=true 时忽略用户上滚状态 */
+  onScroll: (force?: boolean) => void
+  /** 新提问发出时由组件解除"用户上滚锁定" */
+  onResetScrollLock: () => void
+}
+
+const MAX_RETRY = 3
+
+export function useChatStream(opts: UseChatStreamOptions) {
+  const { modelId, onBeforeSend, onUpdate, onScroll, onResetScrollLock } = opts
+  const [error, setError] = useState('')
+  const [queuedList, setQueuedList] = useState<QueuedQuestion[]>([])
+  const queuedRef = useRef<QueuedQuestion[]>([])
+  const lastSendRef = useRef<{ q: string; at: number } | null>(null)
+
+  function setBusy(id: string, busy: boolean) {
+    const s = useChatStore.getState()
+    const ids = new Set(s.busyIds)
+    busy ? ids.add(id) : ids.delete(id)
+    useChatStore.setState({ busyIds: ids, sending: ids.has(s.currentId) })
+  }
+
+  function enqueue(text: string) {
+    queuedRef.current = [...queuedRef.current, { text, sid: useChatStore.getState().currentId }]
+    setQueuedList([...queuedRef.current])
+  }
+
+  function dequeueAt(idx: number) {
+    queuedRef.current = queuedRef.current.filter((_, i) => i !== idx)
+    setQueuedList([...queuedRef.current])
+  }
+
+  function queuedCount() {
+    return queuedRef.current.length
+  }
+
+  async function send(text?: string) {
+    const query = (text ?? '').trim()
+    const state = useChatStore.getState()
+    const ownerId = state.currentId || state.newSession()
+    if (!query || useChatStore.getState().busyIds.has(ownerId)) return
+    // 后端 @Size(max=2000)：前端提前拦，避免发一半才报 400
+    if (query.length > 2000) { message.warning('问题长度不能超过 2000 字'); return }
+    const now = Date.now()
+    if (lastSendRef.current && lastSendRef.current.q === query && now - lastSendRef.current.at < 1500) return
+    lastSendRef.current = { q: query, at: now }
+    onBeforeSend()
+    setError('')
+    try { localStorage.removeItem(`draft:${scope()}:${ownerId}`) } catch { /* 隐私模式 */ }
+
+    const chat = useChatStore.getState()
+    chat.touchSession(ownerId, query.length > 18 ? query.slice(0, 18) + '…' : query, query)
+    const ac = new AbortController()
+    chat.setAborter(ownerId, ac)
+    setBusy(ownerId, true)
+
+    // 必须读 store 最新值：排队问题由 setTimeout 闭包触发，闭包的 bySession 是旧快照，
+    // 用它拼 next 会把已完成的上一轮问答覆盖掉（"推荐问题回答消失，刷新才回来"）
+    const latest = useChatStore.getState()
+    const store = latest.bySession[ownerId] || latest.messages
+    const at = Date.now()
+    const um: ChatMessageExt = { role: 'user', content: query, sources: [], ts: at }
+    const ai: ChatMessageExt = { role: 'assistant', content: '', sources: [], streaming: true, ts: at }
+    const next = [...store, um, ai]
+    chat.cacheMessages(ownerId, next)
+    if (useChatStore.getState().currentId === ownerId) {
+      onResetScrollLock()
+      onUpdate()
+      onScroll(true)
+    }
+
+    let finished = false
+    try {
+      // 网络中断后自动重试：后端每次从 question 重新生成，重试时清掉已收内容重来
+      for (let attempt = 0; attempt <= MAX_RETRY && !finished; attempt++) {
+        if (attempt > 0) {
+          if (ac.signal.aborted) break
+          ai.content = ''
+          setError(`连接中断，正在重连（${attempt}/${MAX_RETRY}）…`)
+          // 等网络恢复再重连，最多等 15 秒
+          for (let w = 0; w < 30 && !navigator.onLine && !ac.signal.aborted; w++) {
+            await new Promise(r => setTimeout(r, 500))
+          }
+          await new Promise(r => setTimeout(r, 800))
+        }
+        let broken = false
+        try {
+          await streamChat(ownerId, query, (ev, data) => {
+            if (ev === 'sources') { try { ai.sources = JSON.parse(data) } catch { /* 忽略 */ } }
+            else if (ev === 'error') { ai.content = data; setError(data) }
+            else if (ev === 'message') ai.content += data
+            else if (ev === 'done') {
+              finished = true
+              // 回答卡片时间用「回答完成」时刻，不是提问发出时刻
+              ai.finishedAt = Date.now()
+              if (data.startsWith('{')) {
+                try {
+                  const d = JSON.parse(data) as {
+                    degraded?: boolean
+                    durationMs?: number
+                    usage?: Record<string, unknown>
+                    nodes?: { questionId: string; answerId: string }
+                  }
+                  // 模型异常/降级时没有真实回答，前置发出的引用片段不算数，清掉避免误导
+                  if (d?.degraded) ai.sources = []
+                  if (d?.usage) ai.usage = { durationMs: d.durationMs || 0, ...d.usage }
+                  if (d?.nodes && next.length >= 2) {
+                    next[next.length - 2].nodeId = d.nodes.questionId
+                    next[next.length - 1].nodeId = d.nodes.answerId
+                    next[next.length - 1].parentId = d.nodes.questionId
+                  }
+                } catch { /* 兼容旧格式 */ }
+              }
+            }
+          }, ac.signal, modelId)
+          if (useChatStore.getState().currentId === ownerId) { onUpdate(); onScroll() }
+        } catch (err) {
+          // 客户端错误（4xx）不重试：重试也只会重复失败
+          const client = err instanceof AppError && err.status != null && err.status >= 400 && err.status < 500
+          if (client) throw err
+          // 网络层中断进入下一次重试；用户主动停止则跳出
+          if (ac.signal.aborted || attempt >= MAX_RETRY) throw err
+          broken = true
+        }
+        if (!broken) break
+      }
+      if (!finished) setError('')
+    } catch (e: unknown) {
+      const aborted = ac.signal.aborted
+      if (!finished && !aborted && !ai.content) {
+        const client = e instanceof AppError && e.status != null && e.status >= 400 && e.status < 500
+        if (client) {
+          // 客户端错误：显示服务端原始提示（如"问题长度不能超过 2000 字"）
+          ai.content = '（' + (e as Error).message + '）'
+          setError((e as Error).message)
+        } else {
+          ai.content = '（回答生成失败，请稍后重试）'
+          setError('连接中断，请检查网络后重试')
+        }
+      } else if (aborted) {
+        message.info('已停止生成，已收到的部分保留')
+      }
+    } finally {
+      chat.removeAborter(ownerId)
+      setBusy(ownerId, false)
+      ai.streaming = false
+      chat.cacheMessages(ownerId, next)
+      if (useChatStore.getState().currentId === ownerId) onUpdate()
+      const queued = queuedRef.current.shift()
+      queuedRef.current = [...queuedRef.current]
+      setQueuedList([...queuedRef.current])
+      if (queued) {
+        setTimeout(async () => {
+          if (queued.sid && useChatStore.getState().currentId !== queued.sid) {
+            await useChatStore.getState().switchSession(queued.sid)
+          }
+          await send(queued.text)
+        }, 200)
+      }
+    }
+  }
+
+  return { send, enqueue, dequeueAt, queuedCount, queuedList, error, setError }
+}
