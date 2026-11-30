@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 public class ProductionConfigGuard {
 
     private static final Logger log = LoggerFactory.getLogger(ProductionConfigGuard.class);
-    private static final String DEMO_JWT_SECRET = "water-rag-demo-dev-secret-change-in-prod";
+    private static final String DEMO_JWT_SECRET = "water-kb-rag-dev-secret-change-in-prod";
     private static final String DEMO_DB_PASSWORD = "rag123";
     private static final String DEMO_AUTH_USERS = "Admin@123456";
 

@@ -23,7 +23,7 @@ RUN apt-get update -qq && \
     rm -rf /var/lib/apt/lists/*
 
 # jar 名与 pom.xml 的 artifactId/version 对应
-COPY target/water-rag-demo-1.0.0.jar /app/app.jar
+COPY target/water-kb-rag-1.0.0.jar /app/app.jar
 
 # 时区设为上海，避免日志时间与本地差 8 小时
 ENV TZ=Asia/Shanghai

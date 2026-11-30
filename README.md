@@ -188,7 +188,7 @@ curl -X POST "http://localhost:18080/api/chat/tool/water?station=云溪水库"
 ## 项目结构
 
 ```
-water-rag-demo
+water-kb-rag
 ├── Dockerfile                          # 应用镜像（pg 基础镜像 + apt JRE，见"快速启动"说明）
 ├── .dockerignore                       # 构建上下文裁剪
 ├── docker-compose.yml                  # pgvector + app 编排（Redis 为可选 profile）
