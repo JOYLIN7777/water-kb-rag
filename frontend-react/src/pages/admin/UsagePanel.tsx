@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import WbModal from '@/components/WbModal'
 import { num, tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
+import { useAuthStore } from '@/store/auth'
 import { getUser } from '@/api/auth'
 import '@/styles/admin.css'
 import { errMsg } from '@/lib/error'
@@ -22,6 +23,8 @@ interface Record0 {
 
 export default function UsagePanel() {
   const navigate = useNavigate()
+  // 从服务端权限视图取当前账号（sessionStorage 可能残留旧账号，导致跳转判定全错）
+  const authUser = useAuthStore(state => state.user)
   const [sum, setSum] = useState<Summary | null>(null)
   const [scopeLabel, setScopeLabel] = useState('')
   const [, setHint] = useState('')
@@ -191,7 +194,9 @@ export default function UsagePanel() {
                     {records.map((r, i) => {
                       const q = String(r.question || '').trim()
                       // 会话属于别的账号就不能跳：前端拦一道，后端也会按用户隔离会话
-                      const mine = String(r.user || '').toLowerCase() === String(getUser()?.user || '').toLowerCase()
+                      // 两个来源任一匹配即可：权限视图异步加载时先用 sessionStorage 兜底
+                      const me = authUser?.user || getUser()?.user || ''
+                      const mine = !!me && String(r.user || '').toLowerCase() === String(me).toLowerCase()
                       const canJump = !!r.sessionId && mine
                       return <tr key={i} className={canJump ? 'usage-row-link' : ''}
                         title={canJump ? '点击跳转到该会话' : mine ? '历史记录未保存会话ID' : '该提问属于其它账号，不能跳转'}
