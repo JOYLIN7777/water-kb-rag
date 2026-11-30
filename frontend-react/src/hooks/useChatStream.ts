@@ -34,6 +34,17 @@ export function useChatStream(opts: UseChatStreamOptions) {
   const [queuedList, setQueuedList] = useState<QueuedQuestion[]>([])
   const queuedRef = useRef<QueuedQuestion[]>([])
   const lastSendRef = useRef<{ q: string; at: number } | null>(null)
+  const rafRef = useRef<number | null>(null)
+
+  /** 流式刷新：每帧最多重渲染一次，既保持逐字效果又不让高频 token 打爆 React */
+  function scheduleUpdate() {
+    if (rafRef.current != null) return
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null
+      onUpdate()
+      onScroll()
+    })
+  }
 
   function setBusy(id: string, busy: boolean) {
     const s = useChatStore.getState()
@@ -108,6 +119,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
         let broken = false
         try {
           await streamChat(ownerId, query, (ev, data) => {
+            if (useChatStore.getState().currentId === ownerId) scheduleUpdate()
             if (ev === 'sources') { try { ai.sources = JSON.parse(data) } catch { /* 忽略 */ } }
             else if (ev === 'error') { ai.content = data; ai.sources = []; setError(data) }
             else if (ev === 'message') ai.content += data
@@ -171,6 +183,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
         message.info('已停止生成，已收到的部分保留')
       }
     } finally {
+      if (rafRef.current != null) { cancelAnimationFrame(rafRef.current); rafRef.current = null }
       chat.removeAborter(ownerId)
       setBusy(ownerId, false)
       ai.streaming = false
