@@ -5,7 +5,8 @@ import {
   isRealQuestion,
   markSuggestions,
   normalizeTs,
-  shouldKeepCached
+  shouldKeepCached,
+  queuedForSession
 } from './chatText'
 
 describe('normalizeMarkdown', () => {
@@ -119,5 +120,23 @@ describe('shouldKeepCached', () => {
 
   it('服务端更新（其他设备发消息）用服务端覆盖', () => {
     expect(shouldKeepCached(2, 4)).toBe(false)
+  })
+})
+
+describe('queuedForSession', () => {
+  const list = [
+    { sid: 'A', text: '问题A1' },
+    { sid: 'B', text: '问题B1' },
+    { sid: 'A', text: '问题A2' }
+  ]
+
+  it('只返回当前会话的排队项，且保留全局下标', () => {
+    const got = queuedForSession(list, 'A')
+    expect(got.map(x => x.item.text)).toEqual(['问题A1', '问题A2'])
+    expect(got.map(x => x.i)).toEqual([0, 2])
+  })
+
+  it('新会话没有排队项时返回空（不会串台显示别的会话的排队）', () => {
+    expect(queuedForSession(list, 'C')).toEqual([])
   })
 })

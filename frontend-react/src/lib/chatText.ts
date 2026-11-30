@@ -66,6 +66,14 @@ export function markSuggestions(html: string): string {
   return out
 }
 
+/** 排队项（只依赖 sid 字段，避免与 hook 内部类型循环依赖） */
+export interface QueuedLike { sid: string; text: string }
+
+/** 只取某个会话的排队项，带上全局下标供删除 */
+export function queuedForSession<T extends QueuedLike>(list: T[], sid: string): Array<{ item: T; i: number }> {
+  return list.map((item, i) => ({ item, i })).filter(x => x.item.sid === sid)
+}
+
 /**
  * 切回会话时是否保留内存态而非服务端历史。
  * 内存条数多于服务端 = 有尚未落库的流式消息（提问+部分回答），

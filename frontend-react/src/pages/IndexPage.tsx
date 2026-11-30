@@ -13,7 +13,7 @@ import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
 import { uploadDocument } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
-import { normalizeMarkdown, normalizeTables, markSuggestions } from '@/lib/chatText'
+import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession } from '@/lib/chatText'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
 import { errMsg } from '@/lib/error'
@@ -206,7 +206,7 @@ export default function IndexPage() {
   }, [q, chat.currentId])
 
   // 流式发送全流程交给 hook：发送/重试/排队/错误。UI 副作用用回调交还组件。
-  const { send, enqueue, dequeueAt, queuedCount, queuedList, error } = useChatStream({
+  const { send, enqueue, dequeueAt, queuedList, error } = useChatStream({
     modelId,
     onBeforeSend: () => {
       setQ('')
@@ -248,7 +248,11 @@ export default function IndexPage() {
   const modelNames = ['默认模型', ...chatModels.map(m => m.name)]
   const modelLabelWidth = Math.max(...modelNames.map(n => [...n].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 14 : 8), 0)), 120)
   const dropdownWidth = Math.min(Math.max(modelLabelWidth + 44, 180), 460)
-  const busy = chat.sending
+  // busy 必须按「当前会话」实时派生：新建会话后 currentId 变了，
+  // 旧会话仍在回答不该让新会话也显示排队/停止（sending 是全局标志会串台）
+  const busy = chat.busyIds.has(chat.currentId)
+  // 排队只针对当前会话：过滤出本会话的条目，带上全局下标供删除
+  const myQueued = queuedForSession(queuedList, chat.currentId)
   void force  // 流式重渲染触发器
 
   return (
@@ -380,20 +384,20 @@ export default function IndexPage() {
       <div className="composer-wrap">
         <div className={`error-bar${error ? ' show' : ''}`}>{error}</div>
         <div className="composer">
-          {queuedList.length > 0 && <div className="queue-bar">
+          {myQueued.length > 0 && <div className="queue-bar">
             <span className="queue-label">待发送</span>
-            {queuedList.map((item, idx) => <span className="queue-chip" key={idx}>
+            {myQueued.map(({ item, i }, idx) => <span className="queue-chip" key={i}>
               <span className="queue-main" title="点击撤回这条问题到输入框重新编辑"
                 onClick={() => {
                   setQ(item.text)
-                  dequeueAt(idx)
+                  dequeueAt(i)
                   setTimeout(() => inputRef.current?.focus(), 50)
                 }}>
                 <span className="queue-no">{idx + 1}</span>
                 <span className="queue-text">{item.text}</span>
                 <span className="queue-undo">↩</span>
               </span>
-              <button className="queue-del" title="直接删除这条排队" onClick={() => dequeueAt(idx)}>×</button>
+              <button className="queue-del" title="直接删除这条排队" onClick={() => dequeueAt(i)}>×</button>
             </span>)}
           </div>}
           <textarea id="question" rows={1} placeholder="输入你的问题，Enter 发送，Shift+Enter 换行"
@@ -409,7 +413,7 @@ export default function IndexPage() {
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                if (busy) { const text = q.trim(); if (text) { enqueue(text); setQ(''); message.info(`已排队（第 ${queuedCount()} 条），回答结束后依次发送`) } }
+                if (busy) { const text = q.trim(); if (text) { enqueue(text); setQ(''); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) } }
                 else void send(q)
               }
             }} />
@@ -444,7 +448,7 @@ export default function IndexPage() {
                 if (!text) { message.info('当前正在回答，输入问题后可排队发送'); return }
                 enqueue(text)
                 setQ('')
-                message.info(`已排队（第 ${queuedCount()} 条），回答结束后依次发送`)
+                message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`)
                 return
               }
               void send(q)

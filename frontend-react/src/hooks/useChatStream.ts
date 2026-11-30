@@ -169,10 +169,13 @@ export function useChatStream(opts: UseChatStreamOptions) {
       ai.streaming = false
       chat.cacheMessages(ownerId, next)
       if (useChatStore.getState().currentId === ownerId) onUpdate()
-      const queued = queuedRef.current.shift()
-      queuedRef.current = [...queuedRef.current]
-      setQueuedList([...queuedRef.current])
-      if (queued) {
+      // 只消费「本会话」的队首，不能取全局队首：否则会话A回答完会误发会话B排队的问题。
+      // 排队问题本就记了 sid，回答结束后切回它所属的会话再发送。
+      const qi = queuedRef.current.findIndex(q => q.sid === ownerId)
+      if (qi >= 0) {
+        const queued = queuedRef.current[qi]
+        queuedRef.current = queuedRef.current.filter((_, i) => i !== qi)
+        setQueuedList([...queuedRef.current])
         setTimeout(async () => {
           if (queued.sid && useChatStore.getState().currentId !== queued.sid) {
             await useChatStore.getState().switchSession(queued.sid)
