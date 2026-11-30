@@ -151,21 +151,32 @@ export default function ManagePage() {
     setScopeOpen(false)
     setPendingFiles([])
     const startedAll = Date.now()
+    let lastProgress = 0
+    // 大批量时进度按时间节流：80000 次 setState 会把页面卡死，每 500ms 最多刷一次
+    const progress = (i: number, total: number, text: string, type = '') => {
+      const now = Date.now()
+      if (total > 100 && now - lastProgress < 500 && i < total - 1) return
+      lastProgress = now
+      showMsg(type, `[${i + 1}/${total}] ${text}`)
+    }
     // 限流并发上传：默认 3 个同时在传，避免串行等待；同时防止并发过高触发 embedding 限流
     const results = await mapWithConcurrency(list, 3, async f => uploadDocument(f, undefined, subtree),
-      (i, total, f) => showMsg('', `[${i + 1}/${total}] 开始解析 ${f.name} …`))
+      (i, total, f) => progress(i, total, `开始解析 ${f.name} …`))
     let ok = 0, fail = 0, totalChunks = 0
+    const failures: string[] = []
     results.forEach((r, i) => {
       if (r.ok && r.value) {
         ok++; totalChunks += r.value.chunks
-        showMsg('', `[${i + 1}/${list.length}] ✓ ${r.item.name}：${r.value.chunks} 片（${r.value.chars} 字）`)
+        progress(i, list.length, `✓ ${r.item.name}：${r.value.chunks} 片（${r.value.chars} 字）`)
       } else {
         fail++
-        showMsg('err', `[${i + 1}/${list.length}] ✗ ${r.item.name}：${errMsg(r.error) || ''}`)
+        if (failures.length < 20) failures.push(`${r.item.name}：${errMsg(r.error) || ''}`)
       }
     })
     const secs = ((Date.now() - startedAll) / 1000).toFixed(1)
-    showMsg(fail ? 'err' : 'ok', `完成：成功 ${ok} 份 / 失败 ${fail} 份，共 ${totalChunks} 个切片，耗时 ${secs} 秒，已可提问`)
+    // 失败明细不要逐个弹（80000 条会卡死），汇总时列出前 20 条
+    const failDetail = failures.length ? `；失败示例：${failures.slice(0, 5).join('；')}${failures.length > 5 ? ' 等' : ''}` : ''
+    showMsg(fail ? 'err' : 'ok', `完成：成功 ${ok} 份 / 失败 ${fail} 份，共 ${totalChunks} 个切片，耗时 ${secs} 秒，已可提问${failDetail}`)
     await loadDocs()
   }
 
