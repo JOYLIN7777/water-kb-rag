@@ -23,3 +23,5 @@ frontend-react/dist/
 *.tsbuildinfo
 target/login-rsa-private.b64
 target/static-final-backup/
+frontend-react/.vitest-cache/
+frontend-react/.vitest-tmp/
