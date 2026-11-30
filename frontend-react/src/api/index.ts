@@ -5,17 +5,19 @@ import { AppError } from '@/types'
 
 export interface StreamEvent { event: string; data: string }
 
-/** SSE 流式问答：fetch + ReadableStream 解析（对齐旧版 sendOrStop） */
+/** SSE 流式问答：fetch + ReadableStream 解析（对齐旧版 sendOrStop）。
+ *  modelId 可选：传入则本次回答用指定模型，不传用服务端默认模型。 */
 export async function streamChat(
   sessionId: string,
   question: string,
   onEvent: (event: string, data: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  modelId?: number | null
 ): Promise<void> {
   const r = await fetch('/api/chat/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId, question }),
+    body: JSON.stringify({ sessionId, question, modelId: modelId || undefined }),
     signal
   })
   if (!r.ok) {
