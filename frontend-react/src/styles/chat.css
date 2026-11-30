@@ -152,6 +152,11 @@
   .cite-seg:last-child{border-bottom:0}
   .cite-seg-no{display:inline-block;font-size:10.5px;color:#3568d4;background:#e8f0ff;border-radius:8px;padding:1px 7px;margin-right:8px}
   .cite-preview.open{display:block}
+  /* 推荐追问：模型专用标记块渲染的可点击卡片，不靠正则猜正文问句 */
+  .followup-zone{border-top:1px solid #f1f4f9;padding:12px 22px 14px;background:#f7faff;display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+  .followup-label{font-size:11px;color:#8a95a8;flex:0 0 auto;margin-right:2px}
+  .followup-chip{border:1px solid #c9d8ff;background:#fff;color:#25469b;border-radius:14px;padding:5px 12px;font-size:11.5px;cursor:pointer;transition:all .15s}
+  .followup-chip:hover{background:var(--primary);border-color:var(--primary);color:#fff}
   .cursor{display:inline-block;width:7px;height:15px;background:var(--primary);vertical-align:text-bottom;margin-left:2px;animation:blink 1s steps(2) infinite}
   @keyframes blink{50%{opacity:0}}
 

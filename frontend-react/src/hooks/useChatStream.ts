@@ -9,6 +9,7 @@ import { streamChat } from '@/api'
 import { AppError } from '@/types'
 import { scope } from '@/api/auth'
 import { useChatStore, type ChatMessageExt } from '@/store/chat'
+import { stripFollowUpBlock } from '@/lib/chatText'
 
 export interface QueuedQuestion { text: string; sid: string }
 
@@ -122,11 +123,17 @@ export function useChatStream(opts: UseChatStreamOptions) {
                     durationMs?: number
                     usage?: Record<string, unknown>
                     nodes?: { questionId: string; answerId: string }
+                    suggestions?: string[]
                   }
                   // 模型异常/降级时没有真实回答，前置发出的引用片段不算数，清掉避免误导。
                   // 另加兜底：吞掉异常文案的分支可能没带 degraded 标志，按内容识别。
                   if (d?.degraded || d?.error || ai.content.includes('【模型异常】')) ai.sources = []
                   if (d?.usage) ai.usage = { durationMs: d.durationMs || 0, ...d.usage }
+                  // 推荐追问：用模型专用标记块的内容，剥掉正文里的标记文字避免显示原文标记
+                  if (Array.isArray(d?.suggestions) && d.suggestions.length) {
+                    ai.suggestions = d.suggestions
+                    ai.content = stripFollowUpBlock(ai.content)
+                  }
                   if (d?.nodes && next.length >= 2) {
                     next[next.length - 2].nodeId = d.nodes.questionId
                     next[next.length - 1].nodeId = d.nodes.answerId

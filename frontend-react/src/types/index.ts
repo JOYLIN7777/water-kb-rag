@@ -123,4 +123,6 @@ export interface ChatMessage {
   sources?: CiteSource[]
   streaming?: boolean
   id?: string
+  /** 模型按专用标记块输出的推荐追问（不靠正则猜正文问句） */
+  suggestions?: string[]
 }

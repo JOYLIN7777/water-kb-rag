@@ -13,7 +13,7 @@ import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
 import { uploadDocument } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
-import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession } from '@/lib/chatText'
+import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps } from '@/lib/chatText'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
 import { errMsg } from '@/lib/error'
@@ -22,7 +22,8 @@ import type { UsageInfo, CiteSource } from '@/types'
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
 
 function renderMarkdown(text: string): string {
-  const html = marked.parse(normalizeTables(normalizeMarkdown(text)), { breaks: true }) as string
+  // 先剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
+  const html = marked.parse(normalizeTables(normalizeMarkdown(stripFollowUpBlock(text))), { breaks: true }) as string
   return DOMPurify.sanitize(markSuggestions(html))
 }
 
@@ -253,6 +254,18 @@ export default function IndexPage() {
   const busy = chat.busyIds.has(chat.currentId)
   // 排队只针对当前会话：过滤出本会话的条目，带上全局下标供删除
   const myQueued = queuedForSession(queuedList, chat.currentId)
+  /** 点推荐问题：填入输入框并聚焦，不直接发送（用户可先修改） */
+  function fillQuestion(q: string) {
+    if (!q) return
+    setQ(q)
+    const el = inputRef.current
+    if (el) {
+      el.focus()
+      el.style.height = 'auto'
+      el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
+    }
+    message.info('已填入输入框，确认后即可发送')
+  }
   void force  // 流式重渲染触发器
 
   return (
@@ -326,13 +339,15 @@ export default function IndexPage() {
                     onClick={e => {
                       const el = (e.target as HTMLElement).closest('.ask-suggest') as HTMLElement | null
                       if (!el) return
-                      const q = el.getAttribute('data-q') || String(el.textContent || '').trim()
-                      if (!q) return
-                      setQ(q)
-                      document.getElementById('question')?.focus()
-                      message.info('已填入输入框，确认后即可发送')
+                      fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
+                  {!m.streaming && (m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).length > 0 &&
+                    <div className="followup-zone">
+                      <span className="followup-label">你可以继续问</span>
+                      {(m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).map((q, qi) =>
+                        <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
+                    </div>}
                   {!m.streaming && <div className="cite-zone">
                     {!!m.sources?.length && <>
                       <div className="cite-row">

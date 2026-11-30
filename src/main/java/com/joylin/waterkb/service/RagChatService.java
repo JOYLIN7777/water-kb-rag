@@ -192,13 +192,19 @@ public class RagChatService {
                 usage.put("durationMs", durationMs);
             }
 
+            // 推荐追问走专用标记块：解析出正文与问题列表，落库只存干净正文，
+            // 切回历史时再由前端按同一标记渲染可点击问题（不靠正则猜问句）。
+            FollowUps followUps = degraded[0]
+                    ? new FollowUps(answerBuf.toString(), List.of())
+                    : extractFollowUps(answerBuf.toString());
+
             Map<String, Object> nodes = null;
             try {
                 // 降级/熔断分支没有真实调用模型，检索片段只是"碰巧命中"而非本次回答依据，
                 // 落库成引用会误导用户（截图里模型异常却挂着一堆来源）。异常时一律不落引用。
                 List<Document> sourcesToSave = degraded[0] ? List.of() : hits;
                 nodes = appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question,
-                        answerBuf.toString(), sourcesToSave, usage);
+                        followUps.body(), sourcesToSave, usage);
             } catch (Exception e) {
                 log.error("对话历史落库失败（不影响本次回答）", e);
             }
@@ -209,6 +215,7 @@ public class RagChatService {
             // 回传本轮两个节点的 id 与父节点：前端「从这里再问」要靠它定位父节点，
             // 否则刚问完的那一轮在页面上没有 id，只能等下次刷新会话才拿得到。
             if (nodes != null) done.put("nodes", nodes);
+            if (!degraded[0] && !followUps.questions().isEmpty()) done.put("suggestions", followUps.questions());
             if (degraded[0]) {
                 // 熔断/降级分支没有真实请求模型，不记用量、也不回消耗值
                 // （回 0 会让用户误以为这次调用免费，属于数据失真）
@@ -669,6 +676,36 @@ public class RagChatService {
         String t = text.replace("\n", " ").trim();
         return t.length() > max ? t.substring(0, max) + "…" : t;
     }
+
+    /**
+     * 从回答正文里剥离模型按 prompt 约定输出的「推荐追问」标记块。
+     * 不靠正则猜正文问句（"是否现在开始？"这类确认句会被误判），只认专用标记，准确率确定。
+     */
+    private FollowUps extractFollowUps(String answer) {
+        if (answer == null || !answer.contains(FOLLOWUP_BEGIN)) return new FollowUps(answer == null ? "" : answer, List.of());
+        int begin = answer.lastIndexOf(FOLLOWUP_BEGIN);
+        int end = answer.indexOf(FOLLOWUP_END, begin + FOLLOWUP_BEGIN.length());
+        if (end < 0) return new FollowUps(answer, List.of());
+        String body = (answer.substring(0, begin) + answer.substring(end + FOLLOWUP_END.length())).trim();
+        String block = answer.substring(begin + FOLLOWUP_BEGIN.length(), end);
+        List<String> questions = new ArrayList<>();
+        for (String line : block.split("\\R")) {
+            String q = stripBullet(line.trim());
+            if (q.isEmpty()) continue;
+            if (!q.endsWith("？") && !q.endsWith("?")) q = q + "？";
+            if (q.length() <= 60) questions.add(q);
+            if (questions.size() >= 3) break;
+        }
+        return new FollowUps(body, questions);
+    }
+
+    private String stripBullet(String line) {
+        return line.replaceFirst("^[-–—•*·\\d一二三四五六七八九十、.\\s]+", "").trim();
+    }
+
+    private record FollowUps(String body, List<String> questions) {}
+    private static final String FOLLOWUP_BEGIN = "【推荐追问】";
+    private static final String FOLLOWUP_END = "【推荐追问结束】";
 
     private ServerSentEvent<String> sse(String event, String data) {
         return ServerSentEvent.builder(data).event(event).build();

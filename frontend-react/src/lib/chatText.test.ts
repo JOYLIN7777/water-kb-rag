@@ -7,7 +7,9 @@ import {
   normalizeTs,
   shouldKeepCached,
   queuedForSession,
-  finishedAtFrom
+  finishedAtFrom,
+  stripFollowUpBlock,
+  parseFollowUps
 } from './chatText'
 
 describe('normalizeMarkdown', () => {
@@ -74,14 +76,15 @@ describe('markSuggestions', () => {
   it('给列表里的真实问句加 ask-suggest 类', () => {
     const html = '<ul><li>汛限水位是多少？</li><li>这是一段说明文字</li></ul>'
     const out = markSuggestions(html)
-    expect(out).toContain('<li class="ask-suggest">汛限水位是多少？</li>')
+    expect(out).toContain('class="ask-suggest" data-q="汛限水位是多少？"')
     expect(out).not.toContain('class="ask-suggest">这是一段说明文字')
   })
 
-  it('给段落里的问句加 data-q，供点击填入输入框', () => {
-    const html = '<p>闸门如何开启？</p>'
+  it('段落里的问句不标记（「是否现在开始？」等确认句不再被误判为推荐问题）', () => {
+    const html = '<p>请随时提出需求，是否现在开始？</p>'
     const out = markSuggestions(html)
-    expect(out).toContain('data-q="闸门如何开启？"')
+    expect(out).toBe(html)
+    expect(out).not.toContain('ask-suggest')
   })
 
   it('对没有问句的 HTML 原样返回', () => {
@@ -156,5 +159,24 @@ describe('finishedAtFrom', () => {
     expect(finishedAtFrom(undefined, 100)).toBeUndefined()
     expect(finishedAtFrom(NaN, 100)).toBeUndefined()
     expect(finishedAtFrom(1000, -5)).toBe(1000)
+  })
+})
+
+describe('推荐追问标记块', () => {
+  const text = '正文回答内容。\n【推荐追问】\n汛限水位是多少？\n闸门如何开启？\n【推荐追问结束】'
+
+  it('解析出标记块里的推荐问题', () => {
+    expect(parseFollowUps(text)).toEqual(['汛限水位是多少？', '闸门如何开启？'])
+  })
+
+  it('剥离标记块后正文干净，不含标记文字', () => {
+    const body = stripFollowUpBlock(text)
+    expect(body).toBe('正文回答内容。')
+    expect(body).not.toContain('推荐追问')
+  })
+
+  it('没有标记块时不误判正文问句', () => {
+    expect(parseFollowUps('是否现在开始？')).toEqual([])
+    expect(stripFollowUpBlock('是否现在开始？')).toBe('是否现在开始？')
   })
 })

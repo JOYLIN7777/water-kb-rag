@@ -3,6 +3,35 @@
  * 无 React / DOM 依赖，独立成模块便于单测。
  */
 
+/** 推荐追问专用标记（与后端 prompt / RagChatService 一致） */
+export const FOLLOWUP_BEGIN = '【推荐追问】'
+export const FOLLOWUP_END = '【推荐追问结束】'
+
+/** 剥掉正文里的推荐追问标记块，避免把标记文字渲染给用户 */
+export function stripFollowUpBlock(text: string): string {
+  const s = String(text || '')
+  const begin = s.lastIndexOf(FOLLOWUP_BEGIN)
+  if (begin < 0) return s
+  const end = s.indexOf(FOLLOWUP_END, begin + FOLLOWUP_BEGIN.length)
+  if (end < 0) return s.slice(0, begin) + s.slice(begin + FOLLOWUP_BEGIN.length)
+  return (s.slice(0, begin) + s.slice(end + FOLLOWUP_END.length)).trim()
+}
+
+/** 从标记块解析推荐问题；只认专用标记，不猜正文问句 */
+export function parseFollowUps(text: string): string[] {
+  const s = String(text || '')
+  const begin = s.lastIndexOf(FOLLOWUP_BEGIN)
+  if (begin < 0) return []
+  const end = s.indexOf(FOLLOWUP_END, begin + FOLLOWUP_BEGIN.length)
+  if (end < 0) return []
+  return s.slice(begin + FOLLOWUP_BEGIN.length, end)
+    .split('\n')
+    .map(l => l.trim().replace(/^[-–—•*·\d一二三四五六七八九十、.\s]+/, '').trim())
+    .filter(l => l && l.length <= 60)
+    .slice(0, 3)
+    .map(q => /[？?]$/.test(q) ? q : q + '？')
+}
+
 /** 模型偶尔输出「###一、标题」这类标题后不空格的 Markdown，只规范化行首标题，不动正文里的 #。 */
 export function normalizeMarkdown(text: string): string {
   return String(text || '').replace(/^([ \t]*)(#{1,6})[ \t\u3000]*(?=\S)/gm, '$1$2 ')
@@ -46,24 +75,16 @@ export function isRealQuestion(txt: string): boolean {
   return true
 }
 
-/** 把列表项/段落里的真实问句标记为蓝色可点击（ask-suggest）。 */
+/**
+ * 把列表项里的推荐问句标记为蓝色可点击（ask-suggest）。
+ * 只处理 <li>：正文段落里的问句（如确认性的"是否现在开始？"）一律不猜——
+ * 这是之前误判的根源。更准确的推荐问题走模型专用标记块（见 renderFollowUps）。
+ */
 export function markSuggestions(html: string): string {
-  let out = html.replace(/<li>([\s\S]*?)<\/li>/g, (m, inner) => {
+  return html.replace(/<li>([\s\S]*?)<\/li>/g, (m, inner) => {
     const txt = String(inner).replace(/<[^>]+>/g, '').trim()
-    return isRealQuestion(txt) ? `<li class="ask-suggest">${inner}</li>` : m
+    return isRealQuestion(txt) ? `<li class="ask-suggest" data-q="${txt.replace(/"/g, '&quot;')}">${inner}</li>` : m
   })
-  out = out.replace(/<p>([\s\S]*?)<\/p>/g, (m, inner) => {
-    const parts = String(inner).split(/(<br\s*\/?>)/i)
-    const marked = parts.map(part => {
-      if (/^<br/i.test(part)) return part
-      const txt = part.replace(/<[^>]+>/g, '').trim()
-      const clean = txt.replace(/^[-–—•*·\d一二三四五六七八九十、.\s]+/, '')
-      if (!isRealQuestion(clean)) return part
-      return `<span class="ask-suggest" data-q="${clean.replace(/"/g, '&quot;')}">${part}</span>`
-    })
-    return '<p>' + marked.join('') + '</p>'
-  })
-  return out
 }
 
 /**
