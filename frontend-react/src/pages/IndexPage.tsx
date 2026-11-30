@@ -14,6 +14,7 @@ import WbModal from '@/components/WbModal'
 import { uploadDocument } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
 import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps } from '@/lib/chatText'
+import { mapWithConcurrency } from '@/lib/concurrent'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
 import { errMsg } from '@/lib/error'
@@ -230,16 +231,17 @@ export default function IndexPage() {
     setPickerOpen(false)
     setPickerFiles([])
     setUploading(true)
-    const ok = subtree
-    let success = 0
-    for (let i = 0; i < list.length; i++) {
-      setUploadMsg({ type: '', text: `[${i + 1}/${list.length}] 正在解析 ${list[i].name} …` })
-      try { await uploadDocument(list[i], undefined, ok); success++ }
-      catch (e: unknown) { message.error(`${list[i].name}：${errMsg(e) || ''}`) }
-    }
+    const startedAll = Date.now()
+    // 限流并发上传（默认 3 个），与文档管理页一致
+    const results = await mapWithConcurrency(list, 3, async f => uploadDocument(f, undefined, subtree),
+      (i, total, f) => setUploadMsg({ type: '', text: `[${i + 1}/${total}] 开始解析 ${f.name} …` }))
+    const success = results.filter(r => r.ok).length
+    const failed = results.filter(r => !r.ok)
+    failed.forEach(r => message.error(`${r.item.name}：${errMsg(r.error) || ''}`))
     setUploadMsg(null)
     setUploading(false)
-    if (success) message.success(`完成：成功 ${success} 份，已可提问`)
+    const secs = ((Date.now() - startedAll) / 1000).toFixed(1)
+    if (success) message.success(`完成：成功 ${success} 份${failed.length ? `，失败 ${failed.length} 份` : ''}，耗时 ${secs} 秒，已可提问`)
   }
 
   const msgs = chat.messages
