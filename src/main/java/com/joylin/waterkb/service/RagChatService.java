@@ -194,8 +194,11 @@ public class RagChatService {
 
             Map<String, Object> nodes = null;
             try {
+                // 降级/熔断分支没有真实调用模型，检索片段只是"碰巧命中"而非本次回答依据，
+                // 落库成引用会误导用户（截图里模型异常却挂着一堆来源）。异常时一律不落引用。
+                List<Document> sourcesToSave = degraded[0] ? List.of() : hits;
                 nodes = appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question,
-                        answerBuf.toString(), hits, usage);
+                        answerBuf.toString(), sourcesToSave, usage);
             } catch (Exception e) {
                 log.error("对话历史落库失败（不影响本次回答）", e);
             }
@@ -241,7 +244,8 @@ public class RagChatService {
                             String text = partial.isBlank()
                                     ? "（回答生成异常）"
                                     : partial + "（回答生成异常，以上为异常前已收到的部分）";
-                            appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question, text, hits, null);
+                            // 异常路径没有可靠回答，不落引用，避免"生成失败却挂着来源"
+                            appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question, text, List.of(), null);
                         } catch (Exception e) {
                             log.warn("异常后的部分落库失败：{}", e.getMessage());
                         }

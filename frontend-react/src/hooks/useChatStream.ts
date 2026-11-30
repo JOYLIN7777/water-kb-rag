@@ -108,7 +108,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
         try {
           await streamChat(ownerId, query, (ev, data) => {
             if (ev === 'sources') { try { ai.sources = JSON.parse(data) } catch { /* 忽略 */ } }
-            else if (ev === 'error') { ai.content = data; setError(data) }
+            else if (ev === 'error') { ai.content = data; ai.sources = []; setError(data) }
             else if (ev === 'message') ai.content += data
             else if (ev === 'done') {
               finished = true
@@ -118,12 +118,14 @@ export function useChatStream(opts: UseChatStreamOptions) {
                 try {
                   const d = JSON.parse(data) as {
                     degraded?: boolean
+                    error?: boolean
                     durationMs?: number
                     usage?: Record<string, unknown>
                     nodes?: { questionId: string; answerId: string }
                   }
-                  // 模型异常/降级时没有真实回答，前置发出的引用片段不算数，清掉避免误导
-                  if (d?.degraded) ai.sources = []
+                  // 模型异常/降级时没有真实回答，前置发出的引用片段不算数，清掉避免误导。
+                  // 另加兜底：吞掉异常文案的分支可能没带 degraded 标志，按内容识别。
+                  if (d?.degraded || d?.error || ai.content.includes('【模型异常】')) ai.sources = []
                   if (d?.usage) ai.usage = { durationMs: d.durationMs || 0, ...d.usage }
                   if (d?.nodes && next.length >= 2) {
                     next[next.length - 2].nodeId = d.nodes.questionId
