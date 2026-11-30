@@ -1,7 +1,7 @@
 /** 问答会话状态：多会话消息隔离，对齐旧版 storeOf(id)/cacheMessages */
 import { create } from 'zustand'
 import { chatApi } from '@/api'
-import { normalizeTs, shouldKeepCached } from '@/lib/chatText'
+import { normalizeTs, shouldKeepCached, finishedAtFrom } from '@/lib/chatText'
 import type { SessionItem, ChatMessage, UsageInfo } from '@/types'
 
 export interface ChatMessageExt extends ChatMessage {
@@ -97,14 +97,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ currentId: id, switching: true })
     try {
       const list = await chatApi.history(id)
-      const msgs: ChatMessageExt[] = (list || []).map((m, i) => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: m.content || '', sources: m.sources,
-        usage: m.usage || undefined,
-        nodeId: m.id, parentId: m.parentId,
-        ts: normalizeTs(m.ts),
-        id: `${id}-${i}`
-      }))
+      const msgs: ChatMessageExt[] = (list || []).map((m, i) => {
+        const ts = normalizeTs(m.ts)
+        return {
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: m.content || '', sources: m.sources,
+          usage: m.usage || undefined,
+          nodeId: m.id, parentId: m.parentId,
+          ts,
+          // 回答完成时刻 = 开始时间 + 本次耗时：切会话/刷新后用它恢复卡片时间
+          finishedAt: m.role === 'assistant' ? finishedAtFrom(ts, m.usage?.durationMs) : undefined,
+          id: `${id}-${i}`
+        }
+      })
       // 切走再切回的保护：内存里若比服务端多消息，说明有尚未落库的流式回答
       // （提问+部分回答已在内存，服务端 done 前还没写库）。此时若用服务端旧历史覆盖，
       // 刚在回答的那轮就会消失。条数追平（回答完成已落库）后才允许服务端覆盖。
