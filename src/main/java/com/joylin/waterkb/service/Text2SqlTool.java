@@ -32,6 +32,7 @@ public class Text2SqlTool {
     private final SqlGuard sqlGuard;
     private final ToolPermissionRegistry permissions;
     private final AuditService audit;
+    private final SqlRuntimeConfig runtimeConfig;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /** 注入给模型的水文库表结构（配置），如：st_hdm_r(stcd,level,flow,ts) 站点水位流量 */
@@ -39,12 +40,13 @@ public class Text2SqlTool {
     private String schema;
 
     public Text2SqlTool(ModelRegistry modelRegistry, WaterDataProvider provider, SqlGuard sqlGuard,
-                        ToolPermissionRegistry permissions, AuditService audit) {
+                        ToolPermissionRegistry permissions, AuditService audit, SqlRuntimeConfig runtimeConfig) {
         this.modelRegistry = modelRegistry;
         this.provider = provider;
         this.sqlGuard = sqlGuard;
         this.permissions = permissions;
         this.audit = audit;
+        this.runtimeConfig = runtimeConfig;
     }
 
     @Tool(description = "根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），" +
@@ -65,8 +67,11 @@ public class Text2SqlTool {
 
         try {
             // 1) 让模型据表结构生成一条 SELECT SQL（裸 ChatClient，不带工具，避免递归）
+            // 表结构：后台配置优先，环境变量兜底
+            String effectiveSchema = runtimeConfig != null && !runtimeConfig.schemaText().isBlank()
+                    ? runtimeConfig.schemaText() : schema;
             String prompt = "你是水文数据库SQL生成器。只输出一条 SELECT SQL，不要任何解释、不要 markdown 代码块。\n"
-                    + "可用表结构：\n" + (schema == null || schema.isBlank() ? "（未配置表结构）" : schema) + "\n"
+                    + "可用表结构：\n" + (effectiveSchema == null || effectiveSchema.isBlank() ? "（未配置表结构）" : effectiveSchema) + "\n"
                     + "规则：只查 SELECT；必须带 WHERE 站点条件（若问题含站点）；按时间倒序取最新；加 LIMIT。\n"
                     + "用户问题：" + question;
             ChatModel model = modelRegistry.currentChatModel();

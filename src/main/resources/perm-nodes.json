@@ -281,6 +281,27 @@
       "order": 2221
     },
     {
+      "code": "sqltool:read",
+      "name": "SQL工具与数据源",
+      "type": "menu",
+      "module": "系统管理",
+      "desc": "配置固定SQL工具与数据源",
+      "parent": "console.biz:root",
+      "route": "/sql-tools.html",
+      "order": 223,
+      "icon": "⌘"
+    },
+    {
+      "code": "sqltool:write",
+      "name": "修改SQL工具",
+      "type": "btn",
+      "module": "系统管理",
+      "desc": "增删改固定SQL工具与数据源配置",
+      "parent": "sqltool:read",
+      "route": "",
+      "order": 2231
+    },
+    {
       "code": "usage:read",
       "name": "用量统计",
       "type": "menu",
