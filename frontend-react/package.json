@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "水利知识库智能问答系统 - React 19 + TypeScript + Ant Design + Vite",
+  "description": "水利知识库智能问答系统 - React 18 + TypeScript + Ant Design + Vite",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

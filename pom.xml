@@ -182,7 +182,8 @@
                         <configuration>
                             <skip>${skipFrontend}</skip>
                             <executable>npm</executable>
-                            <arguments><argument>run</argument><argument>build:fast</argument></arguments>
+                            <!-- 用 build（tsc -b && vite build）而非 build:fast：让 strict 类型检查真正卡住打包，避免带类型错误上线 -->
+                            <arguments><argument>run</argument><argument>build</argument></arguments>
                             <workingDirectory>${project.basedir}/frontend-react</workingDirectory>
                         </configuration>
                     </execution>
