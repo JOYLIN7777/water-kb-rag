@@ -240,19 +240,29 @@ export default function IndexPage() {
       lastProgress = now
       setUploadMsg({ type: '', text: `[${i + 1}/${total}] ${text}` })
     }
-    // 限流并发上传（默认 3 个），与文档管理页一致
-    const results = await mapWithConcurrency(list, 3, async f => uploadDocument(f, undefined, subtree),
-      (i, total, f) => progress(i, total, `开始解析 ${f.name} …`))
-    const success = results.filter(r => r.ok).length
-    const failed = results.filter(r => !r.ok)
+    // 分批喂入 + 限流并发（3 个），与文档管理页一致；80000 文件不会一次性建几万个 Promise
+    const BATCH = 300
+    let success = 0
+    const failedNames: string[] = []
+    for (let base = 0; base < list.length; base += BATCH) {
+      const batch = list.slice(base, base + BATCH)
+      const results = await mapWithConcurrency(batch, 3, async f => uploadDocument(f, undefined, subtree),
+        (i, _total, f) => progress(base + i, list.length, `开始解析 ${f.name} …`), 20)
+      results.forEach(r => {
+        if (r.ok) success++
+        else if (failedNames.length < 20) failedNames.push(r.item.name)
+      })
+      await new Promise(r => setTimeout(r, 0))
+    }
+    const failCount = list.length - success
     setUploadMsg(null)
     setUploading(false)
     const secs = ((Date.now() - startedAll) / 1000).toFixed(1)
     // 失败不逐条弹窗：汇总时给前几条示例
-    const failTip = failed.length
-      ? `，失败 ${failed.length} 份（如 ${failed.slice(0, 3).map(r => r.item.name).join('、')}）`
+    const failTip = failCount
+      ? `，失败 ${failCount} 份（如 ${failedNames.slice(0, 3).join('、')}）`
       : ''
-    if (success || failed.length) message.success(`完成：成功 ${success} 份${failTip}，耗时 ${secs} 秒，已可提问`)
+    if (success || failCount) message.success(`完成：成功 ${success} 份${failTip}，耗时 ${secs} 秒，已可提问`)
   }
 
   const msgs = chat.messages

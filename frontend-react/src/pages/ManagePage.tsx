@@ -159,20 +159,28 @@ export default function ManagePage() {
       lastProgress = now
       showMsg(type, `[${i + 1}/${total}] ${text}`)
     }
-    // 限流并发上传：默认 3 个同时在传，避免串行等待；同时防止并发过高触发 embedding 限流
-    const results = await mapWithConcurrency(list, 3, async f => uploadDocument(f, undefined, subtree),
-      (i, total, f) => progress(i, total, `开始解析 ${f.name} …`))
+    // 分批喂入：80000 个文件一次性建 80000 个 Promise/结果对象会让页面假死。
+    // 每批 300 个、批间让出主线程，进度与内存都可控。
+    const BATCH = 300
     let ok = 0, fail = 0, totalChunks = 0
     const failures: string[] = []
-    results.forEach((r, i) => {
-      if (r.ok && r.value) {
-        ok++; totalChunks += r.value.chunks
-        progress(i, list.length, `✓ ${r.item.name}：${r.value.chunks} 片（${r.value.chars} 字）`)
-      } else {
-        fail++
-        if (failures.length < 20) failures.push(`${r.item.name}：${errMsg(r.error) || ''}`)
-      }
-    })
+    for (let base = 0; base < list.length; base += BATCH) {
+      const batch = list.slice(base, base + BATCH)
+      const results = await mapWithConcurrency(batch, 3, async f => uploadDocument(f, undefined, subtree),
+        (i, _total, f) => progress(base + i, list.length, `开始解析 ${f.name} …`), 20)
+      results.forEach((r, i) => {
+        const gi = base + i
+        if (r.ok && r.value) {
+          ok++; totalChunks += r.value.chunks
+          progress(gi, list.length, `✓ ${r.item.name}：${r.value.chunks} 片（${r.value.chars} 字）`)
+        } else {
+          fail++
+          if (failures.length < 20) failures.push(`${r.item.name}：${errMsg(r.error) || ''}`)
+        }
+      })
+      // 一批完成后让浏览器喘口气，避免长任务锁死主线程
+      await new Promise(r => setTimeout(r, 0))
+    }
     const secs = ((Date.now() - startedAll) / 1000).toFixed(1)
     // 失败明细不要逐个弹（80000 条会卡死），汇总时列出前 20 条
     const failDetail = failures.length ? `；失败示例：${failures.slice(0, 5).join('；')}${failures.length > 5 ? ' 等' : ''}` : ''
