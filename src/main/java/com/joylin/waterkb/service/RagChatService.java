@@ -343,25 +343,35 @@ public class RagChatService {
         }
         try {
             StringBuilder context = new StringBuilder();
-            context.append("知识库文档主题：\n");
+            context.append("知识库文档主题（仅列出能检索到真实内容的文档）：\n");
+            // 只把「确实能检索到片段」的文档名交给模型，避免推荐出只在文档清单里、
+            // 但没有可检索内容的文档（用户点进去会答"知识库中未找到相关内容"）。
+            int listed = 0;
             for (Map<String, Object> d : visibleDocuments()) {
                 String name = String.valueOf(d.getOrDefault("fileName", "")).trim();
-                if (!name.isEmpty() && !"null".equals(name)) {
-                    context.append("- ").append(name.replaceAll("\\.[^.]+$", "")).append("\n");
+                if (name.isEmpty() || "null".equals(name)) continue;
+                List<Document> probe = sampleChunks(name, 1);
+                if (probe.isEmpty()) continue;                       // 无片段：跳过
+                String probeName = String.valueOf(probe.get(0).getMetadata() == null ? ""
+                        : probe.get(0).getMetadata().getOrDefault("fileName", ""));
+                if (!probeName.isBlank() && !probeName.equals(name)) continue;  // 检索命中的是别的文档：跳过
+                context.append("- ").append(name.replaceAll("\\.[^.]+$", "")).append("\n");
+                String text = String.valueOf(probe.get(0).getText() == null ? "" : probe.get(0).getText())
+                        .replaceAll("\\s+", " ").trim();
+                if (!text.isEmpty()) {
+                    context.append("  内容：").append(text.length() > 120 ? text.substring(0, 120) : text).append("\n");
                 }
-                if (context.length() > 1200) break;
+                if (++listed >= 12 || context.length() > 2000) break;
             }
-            // 再附少量真实片段，让模型知道文档里具体讲什么（避免只看标题瞎编）
-            int n = 0;
+            // 再附少量种子片段，覆盖不同主题
             for (int i = 0; i < Math.min(3, seeds.length); i++) {
                 for (Document d : sampleChunks(seeds[i], 1)) {
                     String text = String.valueOf(d.getText() == null ? "" : d.getText()).replaceAll("\\s+", " ").trim();
                     if (text.isEmpty()) continue;
                     context.append("片段：").append(text.length() > 160 ? text.substring(0, 160) : text).append("\n");
-                    n++;
                 }
             }
-            if (context.length() < 40) return List.of();
+            if (listed == 0 || context.length() < 40) return List.of();
 
             // 推荐是辅助能力，用稳定可用的云端 CHAT；内网模型常不可达，别让它拖慢首页
             com.joylin.waterkb.model.ModelConfig c = modelConfigRepository.findAll().stream()
@@ -375,7 +385,7 @@ public class RagChatService {
             String prompt = "你是水利知识库的引导助手。下面是知识库真实文档的主题和片段。\n"
                     + "请提出 " + generateCount + " 个用户最可能关心的、面向文档整体内容的问题，帮助用户了解这个知识库能回答什么。\n"
                     + "严格要求：\n"
-                    + "1. 围绕文档主题提问题，不要引用片段里的具体数字、行号、小节号或半截句子；\n"
+                    + "1. 只能针对上面「列出了内容」的文档提问题，禁止提及没有给出内容的文档名；不要引用片段里的具体数字、行号、小节号或半截句子；\n"
                     + "2. 覆盖不同主题，问法多样（是什么/有哪些要求/怎么操作/什么条件下/为什么）；\n"
                     + "3. 每个问题 10-30 个字，通顺完整，以中文问号结尾；\n"
                     + "4. 只输出问题本身，每行一个，不要编号、不要解释。\n\n"
