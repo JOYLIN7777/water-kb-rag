@@ -245,6 +245,7 @@ export default function IndexPage() {
   const [ctxOverrides, setCtxOverrides] = useState<Record<number, number>>({})
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
   const [sliderDraft, setSliderDraft] = useState<number | null>(null)
+  const [retriedIds, setRetriedIds] = useState<Set<number>>(new Set())
 
   // 自绘模型浮层：点击浮层与触发器以外区域时自动收起
   useEffect(() => {
@@ -563,9 +564,9 @@ export default function IndexPage() {
                         <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
                     </div>}
                 </div>
-                {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 &&
+                {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 && !retriedIds.has(i) &&
                   <button type="button" className="retry-inline" title="重新生成本轮回答"
-                    onClick={() => void send(String(msgs[i - 1]?.content || ''))}>↻ 重试</button>}
+                    onClick={() => { setRetriedIds(prev => new Set(prev).add(i)); void send(String(msgs[i - 1]?.content || '')) }}>↻ 重试</button>}
               </div>
             ))}
           </div>

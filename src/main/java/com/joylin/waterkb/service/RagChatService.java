@@ -320,6 +320,16 @@ public class RagChatService {
                 .concatWith(persistThenDone.map(payload -> sse("done", payload)))
                 .onErrorResume(ex -> {
                     log.error("SSE 流异常，已安全收尾", ex);
+                    // 模型连接超时：把异常文案替换成用户能看懂的提示
+                    if (ex instanceof java.util.concurrent.TimeoutException ||
+                            String.valueOf(ex.getMessage()).contains("Did not observe any item")) {
+                        ModelConfig failed = healthy;
+                        if (failed != null && isInternalModel(failed)) {
+                            answerBuf.setLength(0);
+                            answerBuf.append("【模型不可达】内网模型 ").append(failed.getBaseUrl())
+                                    .append(" 连接超时，请检查内网连接或模型服务状态");
+                        }
+                    }
                     // 异常路径也必须落库：否则服务端没有这轮提问，前端只剩本地缓存，
                     // 一刷新就只剩空会话。与停止生成共用同一份兜底逻辑。
                     if (persisted.compareAndSet(false, true)) {
@@ -334,7 +344,11 @@ public class RagChatService {
                             log.warn("异常后的部分落库失败：{}", e.getMessage());
                         }
                     }
-                    return Flux.just(sse("done", "{\"done\":true,\"error\":true}"));
+                    // 把错误文案发给前端展示：否则用户只看到 sources 后就没了，不知道发生了什么
+                    String shown = answerBuf.toString();
+                    if (shown.isBlank()) shown = "（回答生成异常，请稍后重试）";
+                    return Flux.concat(Flux.just(sse("message", shown)),
+                            Flux.just(sse("done", "{\"done\":true,\"error\":true}")));
                 })
                 .doOnCancel(() -> {
                     if (!persisted.compareAndSet(false, true)) return;
@@ -484,6 +498,13 @@ public class RagChatService {
      * 用 chatResponse() 而非 content()：流式响应的 usage 元数据挂在最后一个
      * ChatResponse 上，只有完整对象流才能拿到输入/输出 Token 用于用量统计。
      */
+    /** 内网模型（非 DashScope 云服务）连通性差，用更短的超时快速失败 */
+    private static boolean isInternalModel(ModelConfig c) {
+        if (c == null || c.getBaseUrl() == null) return false;
+        String url = c.getBaseUrl().toLowerCase();
+        return !url.contains("dashscope") && !url.contains("openai.com");
+    }
+
     private Flux<String> buildTokens(String question, String systemPrompt, StringBuilder answerBuf,
                                      boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef, AtomicReference<int[]> ctxCharsRef,
                                      AtomicReference<Boolean> usedToolRef,
@@ -549,7 +570,9 @@ public class RagChatService {
                 })
                 .stream()
                 .chatResponse()
-                .timeout(Duration.ofSeconds(props.getStreamTimeoutSeconds()))
+                // 内网模型不可达时要快速失败：云模型给足 60 秒生成长回答，
+                // 内网模型 10 秒没吐第一个字就判定不可达，让前端立刻看到明确提示。
+                .timeout(Duration.ofSeconds(isInternalModel(chosen) ? 10 : props.getStreamTimeoutSeconds()))
                 .doOnNext(resp -> {
                     if (resp.getResult() != null && resp.getResult().getOutput() != null
                             && resp.getResult().getOutput().getText() != null) {
@@ -569,7 +592,11 @@ public class RagChatService {
                     if (chosen != null && chosen.getId() != null) modelRegistry.markFailure(chosen.getId());
                     degraded[0] = true;
                     log.error("模型调用失败：{}", ex.getMessage());
-                    String fallback = modelErrorMessage("模型服务异常，本次回答生成失败，请稍后重试");
+                    boolean timedOut = ex instanceof java.util.concurrent.TimeoutException
+                            || String.valueOf(ex.getMessage()).contains("Did not observe any item");
+                    String fallback = timedOut && isInternalModel(chosen)
+                            ? modelErrorMessage("内网模型不可达，请检查内网连接或模型服务状态")
+                            : modelErrorMessage("模型服务异常，本次回答生成失败，请稍后重试");
                     answerBuf.setLength(0);
                     answerBuf.append(fallback);
                     return Flux.just(fallback);
