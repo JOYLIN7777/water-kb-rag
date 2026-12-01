@@ -21,7 +21,8 @@ public interface UsageMapper {
     /**
      * 逐次明细：tenant/user 为空则不过滤
      */
-    List<Map<String, Object>> records(@Param("start") Timestamp start, @Param("tenant") String tenant,
+    List<Map<String, Object>> records(@Param("start") Timestamp start, @Param("end") Timestamp end,
+                                      @Param("tenant") String tenant,
                                       @Param("user") String user, @Param("limit") int limit);
 
     /**

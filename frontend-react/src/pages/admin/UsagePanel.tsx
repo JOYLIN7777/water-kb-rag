@@ -33,6 +33,9 @@ export default function UsagePanel() {
   const [records, setRecords] = useState<Record0[]>([])
   const [recent, setRecent] = useState<Record0[]>([])
   const [loading, setLoading] = useState(false)
+  // 明细筛选：月份(YYYY-MM) + 具体日期(YYYY-MM-DD)，date 优先
+  const [filterMonth, setFilterMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [filterDate, setFilterDate] = useState('')
 
   async function load() {
     try {
@@ -52,12 +55,19 @@ export default function UsagePanel() {
     }
   }
   useEffect(() => { void load() }, [])
+  // 筛选条件变化时，若明细弹框开着就重新查询
+  useEffect(() => {
+    if (drill) void openDrill(drill)
+  }, [filterMonth, filterDate])  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function openDrill(scope: 'today' | 'month') {
     if (!sum?.localDrill) return
     setDrill(scope); setRecords([]); setLoading(true)
     try {
-      const j = await http.get<{ records?: Record0[] }>(`/api/usage/records?scope=${encodeURIComponent(scope)}&limit=500`)
+      const params = new URLSearchParams({ scope, limit: '500' })
+      if (filterDate) params.set('date', filterDate)
+      else if (filterMonth) params.set('month', filterMonth)
+      const j = await http.get<{ records?: Record0[] }>(`/api/usage/records?${params.toString()}`)
       setRecords(Array.isArray(j?.records) ? j.records : [])
     } catch (e: unknown) {
       setHint('明细读取失败：' + (errMsg(e) || ''))
@@ -176,6 +186,11 @@ export default function UsagePanel() {
 
       <WbModal size="chunk" title={`${label}每一次消耗`} open={!!drill} okText="关闭" cancelText={null}
         onOk={() => setDrill(null)} onCancel={() => setDrill(null)}>
+        <div className="usage-filter">
+          <label>月份 <input type="month" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterDate('') }} /></label>
+          <label>日期 <input type="date" value={filterDate} onChange={e => setFilterDate(e.target.value)} /></label>
+          <span className="hint">日期优先于月份；留空则按所选月份</span>
+        </div>
         {loading
           ? <div className="empty-inline">正在读取明细…</div>
           : <>

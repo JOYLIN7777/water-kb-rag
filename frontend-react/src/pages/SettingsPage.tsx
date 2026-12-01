@@ -44,11 +44,15 @@ export default function SettingsPage() {
     const v = Number(localStorage.getItem('wrk_ctx_window') || 128000)
     return Number.isFinite(v) && v > 0 ? v : 128000
   })
-  function changeCtxWindow(v: string) {
+  /** 输入框显示 128K / 1M 形式，内部存 token 数 */
+  const ctxUnit = ctxWindow >= 1000000 ? 'M' : 'K'
+  const ctxShown = ctxUnit === 'M' ? String(ctxWindow / 1000000) : String(Math.round(ctxWindow / 1000))
+  function changeCtxWindow(v: string, unit: string) {
     const n = Number(v)
     if (!Number.isFinite(n) || n <= 0) return
-    localStorage.setItem('wrk_ctx_window', String(n))
-    setCtxWindow(n)
+    const tokens = unit === 'M' ? Math.round(n * 1000000) : Math.round(n * 1000)
+    localStorage.setItem('wrk_ctx_window', String(tokens))
+    setCtxWindow(tokens)
   }
 
   return (
@@ -84,11 +88,16 @@ export default function SettingsPage() {
               <span className="pref-text"><b>{p.label}</b><span className="sub">{p.desc}</span></span>
               <input type="checkbox" checked={!!prefs[p.key]} onChange={() => togglePref(p.key)} />
             </label>)}
-            <label className="pref-row">
-              <span className="pref-text"><b>上下文窗口大小</b><span className="sub">问答页「上下文」浮窗按此值计算占用比例，单位 tokens。</span></span>
-              <input type="number" min={1000} max={2000000} step={1000} value={ctxWindow}
-                onChange={e => changeCtxWindow(e.target.value)} style={{ width: 120 }} />
-            </label>
+            <div className="pref-row">
+              <span className="pref-text"><b>上下文窗口大小</b><span className="sub">问答页「上下文」圆环按此值计算占用比例。</span></span>
+              <span className="ctx-window-input">
+                <input type="number" min={1} max={2000} step={1} value={ctxShown}
+                  onChange={e => changeCtxWindow(e.target.value, ctxUnit)} />
+                <select value={ctxUnit} onChange={e => changeCtxWindow(ctxShown, e.target.value)}>
+                  <option value="K">K</option><option value="M">M</option>
+                </select>
+              </span>
+            </div>
           </div>
         </div>
 

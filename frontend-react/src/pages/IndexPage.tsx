@@ -83,7 +83,16 @@ export default function IndexPage() {
   const [citeModal, setCiteModal] = useState<CiteSource[] | null>(null)
   /** 上下文用量浮窗 */
   const [ctxOpen, setCtxOpen] = useState(false)
-  /** 当前点开的引用片段：回答结束后也能看到选中态 */
+  const ctxRef = useRef<HTMLSpanElement>(null)
+  // 点弹框外部收起
+  useEffect(() => {
+    if (!ctxOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (ctxRef.current && !ctxRef.current.contains(e.target as Node)) setCtxOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [ctxOpen])
   /** 多个可用 CHAT 模型时可按次选择（类似 WorkBuddy），选择保存在本机 */
   const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean }>>([])
   const [modelId, setModelId] = useState<number | null>(() => {
@@ -436,7 +445,7 @@ export default function IndexPage() {
             </>}
             <span className="model-pick-slot">
               {/* 上下文用量圆环：紧贴模型选择左侧 */}
-              <span className="ctx-ring-wrap" onClick={() => setCtxOpen(v => !v)}
+              <span ref={ctxRef} className="ctx-ring-wrap" onClick={() => setCtxOpen(v => !v)}
                 title={`上下文已用 ${ctxPct}%`}>
                 <svg viewBox="0 0 36 36" className="ctx-ring">
                   <circle className="ctx-ring-bg" cx="18" cy="18" r="15" />
