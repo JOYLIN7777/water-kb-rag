@@ -1,4 +1,4 @@
-/** 后台-SQL工具与数据源：固定SQL工具(增删改+启停+预检) + 数据源配置(mock/jdbc/http) + 表名白名单勾选 */
+/** 后台-SQL工具与数据源：SQL查询模板(增删改+启停+预检) + 数据源配置(mock/jdbc/http) + 表名白名单勾选 */
 import { useEffect, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
@@ -85,7 +85,7 @@ export default function SqlToolsPanel() {
   }
 
   async function remove(t: SqlTool) {
-    if (!await confirmDialog({ title: `确定删除固定 SQL 工具「${t.name}」？`, danger: true })) return
+    if (!await confirmDialog({ title: `确定删除 SQL 查询模板「${t.name}」？`, danger: true })) return
     try { await http.delete(`/api/sql-tools/${t.id}`); message.success('已删除'); await load() }
     catch (e: unknown) { message.error(errMsg(e) || '删除失败') }
   }
@@ -133,17 +133,17 @@ export default function SqlToolsPanel() {
     <div className="page-head"><h1 className="page-title">SQL工具与数据源</h1>
       <p className="page-desc">配置固定 SQL 查询工具与水文数据源，让问答助手能查询真实水位、流量等实测与预报数据。</p></div>
     <div className="intro">
-      固定 SQL 工具在问答时<b>优先于</b>通用 Text2SQL 调用，SQL 模板用 <code>${'{param}'}</code> 占位，保存前自动做只读校验。
+      SQL 查询模板在问答时<b>优先于</b>通用 Text2SQL 调用，SQL 模板用 <code>${'{param}'}</code> 占位，保存前自动做只读校验。
       所有查询均受后端安全闸门约束：仅允许 SELECT、表名白名单、强制行数上限，连库账号请使用只读账号。
     </div>
     {err && <div className="msg err show">{err}</div>}
 
     <div className="grid sqltools-grid">
       <div className="card">
-        <div className="card-head"><h3>固定 SQL 工具</h3>
-          <button className="primary-btn" onClick={openCreate}>＋ 新增工具</button></div>
+        <div className="card-head"><h3>SQL 查询模板</h3>
+          <button className="primary-btn" onClick={openCreate}>＋ 新增模板</button></div>
         {tools.length === 0
-          ? <div className="hint">暂无固定 SQL 工具，点「新增工具」创建一个，例如按站点查询最新水位。</div>
+          ? <div className="hint">暂无 SQL 查询模板，点「新增模板」创建一个，例如按站点查询最新水位。</div>
           : <table className="data-table">
             <thead><tr><th>名称</th><th>说明</th><th>参数</th><th>SQL 模板</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>{tools.map(t => <tr key={t.id}>
@@ -254,7 +254,7 @@ export default function SqlToolsPanel() {
       </div>
     </div>
 
-    <WbModal open={open} title={editing ? '编辑固定 SQL 工具' : '新增固定 SQL 工具'}
+    <WbModal open={open} title={editing ? '编辑 SQL 查询模板' : '新增 SQL 查询模板'}
       okText="保存" cancelText="取消" onCancel={() => setOpen(false)} onOk={() => void save()}>
       <div className="row">
         <div className="field"><label><span className="req">*</span>工具名称</label>

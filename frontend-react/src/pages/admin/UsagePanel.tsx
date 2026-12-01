@@ -40,6 +40,7 @@ export default function UsagePanel() {
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [total, setTotal] = useState(0)
+  const [showDetail, setShowDetail] = useState(false)
 
   const statsParams = () => {
     const params = new URLSearchParams({ scope: 'month', limit: '500' })
@@ -138,11 +139,14 @@ export default function UsagePanel() {
 
   return (
     <>
-      <div className="page-head"><h1 className="page-title">用量统计</h1>
-        <p className="page-desc">查看模型调用次数与用量；点消耗数字可查看每次调用对应的提问。
-          {scopeLabel && <b style={{ color: 'var(--primary)', marginLeft: 8 }}>当前统计范围：{scopeLabel}</b>}</p></div>
+      <div className="page-head"><h1 className="page-title">{showDetail ? '调用明细' : '用量统计'}</h1>
+        <p className="page-desc">{showDetail
+          ? '查看每次模型调用的提问、消耗与耗时，支持按月份或日期筛选与分页。'
+          : '查看模型调用次数与用量；点消耗数字可查看每次调用对应的提问。'}
+          {scopeLabel && <b style={{ color: 'var(--primary)', marginLeft: 8 }}>当前统计范围：{scopeLabel}</b>}</p>
+        {showDetail && <button className="btn btn-sm" onClick={() => setShowDetail(false)}>‹ 返回用量统计</button>}</div>
       {err && <div className="msg err show">{err}</div>}
-      <div className="stats" id="uStats">
+      {!showDetail && <><div className="stats" id="uStats">
         {card('todayReq')}{card('todayTok')}{card('monthReq')}{card('monthTok')}
       </div>
 
@@ -167,8 +171,9 @@ export default function UsagePanel() {
           <div className="hint">统计自最近 {allRecent.length} 条真实调用记录，不含模型官方汇总。</div>
         </div>
       </div>
+      </>}
 
-      <div className="card">
+      {showDetail && <div className="card">
         <div className="card-head"><h3>调用明细</h3>
           <span className="usage-filter">
             <label>月份 <input type="month" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterDate('') }} /></label>
@@ -199,9 +204,15 @@ export default function UsagePanel() {
             <option value={10}>10</option><option value={20}>20</option><option value={50}>50</option>
           </select></label>
         </div>
-      </div>
+      </div>}
 
-      <div className="card">
+      {!showDetail && <div className="card usage-entry" onClick={() => setShowDetail(true)} role="button" tabIndex={0}
+        onKeyDown={e => { if (e.key === 'Enter') setShowDetail(true) }}>
+        <div><b>调用明细</b><span>查看每次调用的提问、模型、Token 消耗与耗时，支持月份/日期筛选与分页</span></div>
+        <span className="entry-arrow">查看明细 ›</span>
+      </div>}
+
+      {!showDetail && <div className="card">
         <div className="card-head"><h3>按模型查看</h3>
           <button className="btn btn-sm" onClick={() => void load()}>刷新</button></div>
         <div className="scroll">
@@ -221,7 +232,7 @@ export default function UsagePanel() {
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
 
       <WbModal size="chunk" title={`${label}每一次消耗`} open={!!drill} okText="关闭" cancelText={null}
         onOk={() => setDrill(null)} onCancel={() => setDrill(null)}>
