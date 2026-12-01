@@ -487,7 +487,7 @@ export default function IndexPage() {
               </span>
               <Select className="model-pick" value={modelId || 0} title="选择本次回答使用的对话模型"
                 disabled={chatModels.length === 0} variant="borderless" size="small"
-                placement="topRight" open={modelOpen} onOpenChange={setModelOpen}
+                placement="topRight" open={modelOpen} onOpenChange={v => { setModelOpen(v); if (!v) { setHoverModel(null); setCtxLevel3(false) } }}
                 dropdownStyle={{ padding: 0, background: 'transparent', boxShadow: 'none' }}
                 dropdownMatchSelectWidth={false}
                 popupClassName="model-pick-dropdown"
@@ -496,7 +496,7 @@ export default function IndexPage() {
                   <div className="model-menu-list">
                     {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000 }, ...chatModels].map(m =>
                       <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
-                        onMouseEnter={() => { setHoverModel(m); setCtxLevel3(false) }}
+                        onMouseMove={() => { if (hoverModel?.id !== m.id) { setHoverModel(m); setCtxLevel3(false) } }}
                         onClick={() => {
                           setModelId(m.id || null)
                           localStorage.setItem('wrk_chat_model', m.id ? String(m.id) : '')
@@ -512,10 +512,10 @@ export default function IndexPage() {
                   </div>
                 </div>}
               />
-                  {hoverModel && modelOpen && <div className="model-detail-float">
+                  {hoverModel && modelOpen && <div className="model-detail-float" onMouseLeave={() => setCtxLevel3(false)}>
                   <div className="model-menu-detail">
                     <b>{hoverModel.name}</b>
-                    <div className="model-detail-row" onClick={e => { e.stopPropagation(); setCtxLevel3(true) }}>
+                    <div className="model-detail-row" onMouseEnter={() => setCtxLevel3(true)}>
                       <span>上下文窗口</span>
                       <span className="model-detail-value">
                         {formatWindow(hoverModel.contextWindow || 128000)} ›
@@ -523,7 +523,6 @@ export default function IndexPage() {
                     </div>
                     {ctxLevel3
                       ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
-                        <div className="model-ctx-back" onClick={() => setCtxLevel3(false)}>‹ 返回</div>
                         {(() => { try { const p: number[] = JSON.parse(hoverModel.contextWindows || "[]"); return p.length ? p : CONTEXT_WINDOW_OPTIONS } catch { return CONTEXT_WINDOW_OPTIONS } })().map(n =>
                           <div key={n} className={'model-ctx-option' + ((hoverModel.contextWindow || 0) === n ? ' on' : '')}
                             onClick={() => {
