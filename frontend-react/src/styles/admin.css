@@ -540,3 +540,16 @@
   .model-dist-head .cnt{font-size:11.5px;color:var(--primary);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
   .model-dist .dist-bar{max-width:none;margin-top:6px}
   .model-dist-tokens{margin-top:5px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* 调用明细表：固定列宽，长问题单行截断，不再撑破表格 */
+  .usage-list-table{table-layout:fixed;width:100%}
+  .usage-list-table th,.usage-list-table td{padding:9px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .usage-list-table th:nth-child(1),.usage-list-table td.cell-time{width:132px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+  .usage-list-table th:nth-child(2),.usage-list-table td:nth-child(2){width:72px}
+  .usage-list-table th:nth-child(3){width:auto}
+  .usage-list-table td.cell-q{color:var(--ink-2);cursor:help}
+  .usage-list-table th:nth-child(4),.usage-list-table td:nth-child(4){width:150px}
+  .usage-list-table th:nth-child(5),.usage-list-table td:nth-child(5){width:78px;text-align:right;font-variant-numeric:tabular-nums}
+  .usage-list-table th:nth-child(6),.usage-list-table td:nth-child(6){width:64px;text-align:right;font-variant-numeric:tabular-nums}
+  .usage-pager{flex-wrap:wrap;gap:8px;padding-top:14px;border-top:1px solid #f1f4f9}
+  .usage-pager label{padding-left:6px}

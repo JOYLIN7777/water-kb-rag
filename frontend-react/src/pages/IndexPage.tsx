@@ -139,6 +139,8 @@ export default function IndexPage() {
     }
   }
   const fileInput = useRef<HTMLInputElement>(null)
+  const imageInput = useRef<HTMLInputElement>(null)
+  const [attachImages, setAttachImages] = useState<string[]>([])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [force, setForce] = useState(0)   // 触发重渲染（流式增量）
   const [initializing, setInitializing] = useState(true)  // 刷新时先不渲染欢迎页，避免闪一下
@@ -321,6 +323,35 @@ export default function IndexPage() {
   // 排队只针对当前会话：过滤出本会话的条目，带上全局下标供删除
   const myQueued = queuedForSession(queuedList, chat.currentId)
   /** 点推荐问题：填入输入框并聚焦，不直接发送（用户可先修改） */
+  /** 选图：压缩到最长边 1280px、JPEG 0.8，转 data URL，最多 4 张 */
+  function pickImages(files: FileList | null) {
+    if (!files?.length) return
+    const list = Array.from(files).filter(f => f.type.startsWith('image/'))
+    if (!list.length) { message.warning('请选择图片文件'); return }
+    const room = 4 - attachImages.length
+    if (room <= 0) { message.warning('最多附带 4 张图片'); return }
+    Promise.all(list.slice(0, room).map(f => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onerror = () => reject(new Error('读取图片失败'))
+      reader.onload = () => {
+        const img = new Image()
+        img.onerror = () => reject(new Error('图片格式不支持'))
+        img.onload = () => {
+          const scale = Math.min(1, 1280 / Math.max(img.width, img.height))
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.round(img.width * scale)
+          canvas.height = Math.round(img.height * scale)
+          canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
+          resolve(canvas.toDataURL('image/jpeg', 0.8))
+        }
+        img.src = String(reader.result || '')
+      }
+      reader.readAsDataURL(f)
+    }))).then(encoded => {
+      setAttachImages(prev => [...prev, ...encoded].slice(0, 4))
+    }).catch(e => message.error('图片处理失败：' + (e instanceof Error ? e.message : '')))
+  }
+
   function fillQuestion(q: string) {
     if (!q) return
     setQ(q)
@@ -360,7 +391,10 @@ export default function IndexPage() {
               <div className="msg-group user" key={i}>
                 {m.branchSeal && <div className="branch-seal"><span>↳ 接着这一轮换了个问法 · 以下为新分支（上面的原对话保留）</span></div>}
                 <div className="user-ask">
-                  <div className="user-bubble">{m.content}</div>
+                  <div className="user-bubble">{m.content}
+                  {!!m.images?.length && <div className="user-images">{m.images.map((src, i) =>
+                    <img src={src} alt={'附图' + (i + 1)} key={i} />)}</div>}
+                </div>
                   <div className="ask-meta">
                     <span className="ask-time">{fullTime(m.ts)}</span>
                     <button className="ask-copy" type="button" title="复制这条提问"
@@ -466,15 +500,25 @@ export default function IndexPage() {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 if (busy) { const text = q.trim(); if (text) { enqueue(text); setQ(''); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) } }
-                else void send(q)
+                else void send(q, attachImages.length ? attachImages : undefined)
+                setAttachImages([])
               }
             }} />
           {/* 接近上限才出现的字数计数：灰色→橙色→红色，不打扰短文本 */}
           {q.length > 1600 && <span className={'char-count' + (q.length > 2000 ? ' over' : q.length > 1900 ? ' warn' : '')}>
             {q.length}/2000
           </span>}
+          {attachImages.length > 0 && <div className="attach-preview">
+            {attachImages.map((src, i) => <span className="attach-thumb" key={i}>
+              <img src={src} alt={'附图' + (i + 1)} />
+              <button onClick={() => setAttachImages(prev => prev.filter((_, j) => j !== i))} title="移除">×</button>
+            </span>)}
+          </div>}
           <div className="composer-bar">
             <span className="composer-tool" title="基于知识库检索作答"><span style={{ color: 'var(--primary)' }}>◈</span> 知识库问答</span>
+            <button className="composer-tool" onClick={() => imageInput.current?.click()} title="附带图片一起提问（最多4张）">▧ 附图</button>
+            <input ref={imageInput} type="file" accept="image/*" multiple hidden
+              onChange={e => { pickImages(e.target.files); e.target.value = '' }} />
             {auth.has('doc:write_chat') && <>
               <button className="composer-tool" onClick={() => fileInput.current?.click()} title="上传文档到知识库">⇪ 上传文档</button>
               <input ref={fileInput} type="file" multiple hidden onChange={e => { void uploadFiles(e.target.files); e.target.value = '' }} />
@@ -576,7 +620,8 @@ export default function IndexPage() {
                 message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`)
                 return
               }
-              void send(q)
+              void send(q, attachImages.length ? attachImages : undefined)
+                setAttachImages([])
             }}>{busy ? '排队' : <>发送 <span style={{ opacity: .75 }}>↵</span></>}</button>
           </div>
         </div>

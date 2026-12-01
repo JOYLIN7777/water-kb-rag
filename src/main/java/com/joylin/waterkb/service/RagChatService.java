@@ -122,6 +122,11 @@ public class RagChatService {
      *
      */
     public Flux<ServerSentEvent<String>> chatStream(String sessionId, String question, String parentId, Long modelId) {
+        return chatStream(sessionId, question, parentId, modelId, List.of());
+    }
+
+    public Flux<ServerSentEvent<String>> chatStream(String sessionId, String question, String parentId, Long modelId,
+                                                    List<String> images) {
         // 同步捕获身份快照：SSE 的 doFinally 在 Reactor 异步线程执行，
         // 那时 Filter 已 clear ThreadLocal，直接读会拿到 anonymous/default（多租户串台）。
         final String tenantAtStart = UserContext.get().tenantId();
@@ -192,7 +197,7 @@ public class RagChatService {
             tokens = Flux.just(fallback);
         } else {
             // 每次调用动态取当前激活的 Chat 模型（含 Tool Calling 工具注册）
-            tokens = buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef, modelId, healthy);
+            tokens = buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef, modelId, healthy, images);
         }
 
         // 统一收尾：先落库（同步、可观测），再发 done。所有分支（正常/熔断/降级）都经过这里。
@@ -446,7 +451,7 @@ public class RagChatService {
      */
     private Flux<String> buildTokens(String question, String systemPrompt, StringBuilder answerBuf,
                                      boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef,
-                                     Long modelId, ModelConfig healthy) {
+                                     Long modelId, ModelConfig healthy, List<String> images) {
         ChatClient chatClient;
         ModelConfig chosen = healthy;
         try {
@@ -469,9 +474,13 @@ public class RagChatService {
             answerBuf.append(fallback);
             return Flux.just(fallback);
         }
+        List<org.springframework.ai.content.Media> media = imageMedia(images);
         return chatClient.prompt()
                 .system(systemPrompt)
-                .user(question)
+                .user(u -> {
+                    u.text(question);
+                    if (!media.isEmpty()) u.media(media.toArray(new org.springframework.ai.content.Media[0]));
+                })
                 .stream()
                 .chatResponse()
                 .timeout(Duration.ofSeconds(props.getStreamTimeoutSeconds()))
@@ -776,6 +785,36 @@ public class RagChatService {
             out.add("相关制度对这类问题有哪些具体规定？");
         }
         return out;
+    }
+
+    /**
+     * 构造用户消息：有图片时走多模态（文本 + Media），无图片时退化为纯文本。
+     * 图片为前端传来的 data URL（data:image/png;base64,xxx），限制 4 张、单张 5MB。
+     */
+    private List<org.springframework.ai.content.Media> imageMedia(List<String> images) {
+        List<org.springframework.ai.content.Media> media = new ArrayList<>();
+        if (images == null || images.isEmpty()) return media;
+        int limit = Math.min(images.size(), 4);
+        for (int i = 0; i < limit; i++) {
+            String dataUrl = images.get(i);
+            if (dataUrl == null || !dataUrl.startsWith("data:image/")) continue;
+            int comma = dataUrl.indexOf(',');
+            if (comma < 0) continue;
+            String mime = dataUrl.substring(5, dataUrl.indexOf(';'));
+            try {
+                byte[] bytes = java.util.Base64.getDecoder().decode(dataUrl.substring(comma + 1));
+                if (bytes.length > 5 * 1024 * 1024) {
+                    log.warn("图片超过 5MB，已跳过：第 {} 张", i + 1);
+                    continue;
+                }
+                media.add(new org.springframework.ai.content.Media(
+                        org.springframework.util.MimeTypeUtils.parseMimeType(mime),
+                        new org.springframework.core.io.ByteArrayResource(bytes)));
+            } catch (Exception e) {
+                log.warn("图片解析失败，已跳过：第 {} 张", i + 1);
+            }
+        }
+        return media;
     }
 
     private FollowUps extractFollowUps(String answer) {

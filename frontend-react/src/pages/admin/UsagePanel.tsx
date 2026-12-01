@@ -199,15 +199,15 @@ export default function UsagePanel() {
             <span className="hint">日期优先于月份 · 共 {num(total)} 条</span>
           </span>
         </div>
-        <table className="data-table">
+        <table className="data-table usage-list-table">
           <thead><tr><th>时间</th><th>账号</th><th>问题</th><th>模型</th><th>Token</th><th>耗时</th></tr></thead>
           <tbody>
             {recent.length === 0
               ? <tr><td colSpan={6} className="empty-inline">所选条件下没有调用记录</td></tr>
               : recent.map((r, i) => <tr key={i}>
-                <td className="rq-time">{tsLocal(r.ts)}</td>
+                <td className="cell-time">{tsLocal(r.ts)}</td>
                 <td>{String(r.user || '-')}</td>
-                <td className="rq-q" title={String(r.question)}>{String(r.question || '-')}</td>
+                <td className="cell-q" title={String(r.question)}>{String(r.question || '-')}</td>
                 <td>{String(r.model || '-')}</td>
                 <td>{num(r.totalTokens)}</td>
                 <td>{Number(r.durationMs || 0) / 1000}s</td>

@@ -77,7 +77,7 @@ public class ChatController {
                         .data("所选对话模型不可用（已禁用或未激活），请联系管理员在「模型设置」中启用。")
                         .build());
             }
-            return ragChatService.chatStream(req.sessionId(), req.question(), req.parentId(), req.modelId());
+            return ragChatService.chatStream(req.sessionId(), req.question(), req.parentId(), req.modelId(), req.images());
         });
     }
 
