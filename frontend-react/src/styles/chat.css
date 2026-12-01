@@ -353,12 +353,23 @@
 .quick-refresh{border:0;background:none;color:var(--primary);font-size:11.5px;cursor:pointer;padding:0 2px;margin-left:2px}
 .quick-refresh:hover{text-decoration:underline}
 
-/* 分析依据折叠面板：默认收起，参考深度思考样式 */
-.ai-analysis{margin:10px 22px 4px;border-left:2px solid #dbe7fb;background:#f8faff;border-radius:0 8px 8px 0}
-.ai-analysis summary{cursor:pointer;padding:7px 12px;font-size:11.5px;color:var(--muted);list-style:none;user-select:none}
+/* 分析依据：轻量折叠，默认收起，不抢正文视觉 */
+.ai-analysis{margin:6px 0 0}
+.ai-analysis summary{cursor:pointer;padding:4px 0;font-size:11px;color:#a8b2c2;list-style:none;user-select:none;display:inline-flex;align-items:center;gap:4px}
 .ai-analysis summary::-webkit-details-marker{display:none}
-.ai-analysis summary::before{content:'›';display:inline-block;margin-right:6px;transition:transform .15s}
+.ai-analysis summary::before{content:'›';font-size:12px;transition:transform .15s}
 .ai-analysis[open] summary::before{transform:rotate(90deg)}
-.ai-analysis summary span{color:#a8b2c2}
-.ai-analysis-body{padding:0 12px 10px;font-size:12px;line-height:1.75;color:var(--ink-2)}
-.ai-analysis-body p{margin:4px 0}
+.ai-analysis summary span{color:#c3cbd8}
+.ai-analysis-body{padding:6px 0 2px 14px;border-left:1px solid #eef1f6;font-size:11.5px;line-height:1.7;color:var(--muted)}
+.ai-analysis-body p{margin:3px 0}
+
+/* 模型弹框三级：上下文窗口档位列表 */
+.model-detail-row{cursor:pointer}
+.model-detail-row:hover{color:var(--primary)}
+.model-detail-value{display:inline-flex;align-items:center;gap:4px;color:var(--primary)}
+.model-ctx-level3{margin-top:10px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.model-ctx-back{padding:6px 10px;font-size:11.5px;color:var(--muted);cursor:pointer;border-bottom:1px solid var(--line)}
+.model-ctx-back:hover{background:#f6f9ff;color:var(--primary)}
+.model-ctx-option{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;font-size:12px;color:var(--ink-2);cursor:pointer}
+.model-ctx-option:hover{background:#f6f9ff}
+.model-ctx-option.on{background:var(--primary-soft);color:var(--primary)}
