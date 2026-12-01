@@ -178,6 +178,17 @@ public class ModelController {
      * 连通性测试：真实调用模型端点，返回耗时与错误
 
      */
+    /**
+     * 新增前的连通性测试：用表单临时配置直连模型，不落库。
+     */
+    @PostMapping("/test")
+    @RequirePermission(Permission.MODEL_WRITE)
+    public Map<String, Object> testDraft(@RequestBody ModelConfig body) {
+        validate(body);
+        String result = registry.test(body);
+        return Map.of("name", body.getName(), "type", body.getType(), "result", result == null ? "测试失败" : result);
+    }
+
     @PostMapping("/{id}/test")
     @RequirePermission(Permission.MODEL_WRITE)
     public Map<String, Object> test(@PathVariable long id) {

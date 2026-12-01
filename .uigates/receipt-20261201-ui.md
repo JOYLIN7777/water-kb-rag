@@ -1,0 +1,14 @@
+# UI-GATES Receipt
+- intent: .uigates/intent-20261201-ui.md
+- action: 用自绘fixed浮层替换antd Select dropdownRender；新增草稿测试接口与按钮；三页布局CSS调整
+- resource: frontend-react/src/{pages/IndexPage.tsx,pages/admin/ModelsPanel.tsx,api/index.ts,styles/chat.css,styles/admin.css}, src/main/java/.../ModelController.java
+- risk: low-medium（输入区交互改动）
+- expected: 选256K后第一层立即显示256K；三级卡四角圆角；新增模型可测试
+- verification:
+  - `node target/verify-window-sync.mjs` → WINDOW_SYNC: PASS
+  - firstBefore/firstAfter 均含 "内网-Qwen3.5-397B256K"
+  - options "32K|64K|128K|256K✓"，detailName "内网-Qwen3.5-397B"
+  - mvn package BUILD SUCCESS（93后端+40前端），smoke 11/11
+- actual: 通过
+- delta: 无
+- lesson: antd Select 的 dropdownRender 会缓存闭包状态，导致依赖 state 的自定义列表无法显示最新值；反复修补 state 无效，必须自绘浮层。以后凡是 dropdownRender 里放了需要实时刷新的自定义内容，一律自绘。

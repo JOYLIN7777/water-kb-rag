@@ -144,7 +144,8 @@ export const modelApi = {
     http.put(`/api/models/${id}/context-window`, { contextWindow }),
   remove: (id: number) => http.delete(`/api/models/${id}`),
   activate: (id: number) => http.post(`/api/models/${id}/activate`),
-  test: (id: number) => http.post(`/api/models/${id}/test`)
+  test: (id: number) => http.post(`/api/models/${id}/test`),
+  testDraft: (body: unknown) => http.post('/api/models/test', body)
 }
 
 export const adminApi = {
