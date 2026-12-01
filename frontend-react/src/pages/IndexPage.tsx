@@ -99,6 +99,7 @@ export default function IndexPage() {
   const [hoverModel, setHoverModel] = useState<{ id: number; name: string; contextWindow?: number; contextWindows?: string } | null>(null)
   // 三级菜单：点击模型详情里的「上下文窗口」后展开档位列表
   const [ctxLevel3, setCtxLevel3] = useState(false)
+  const [detailPos, setDetailPos] = useState<{ left: number; top: number } | null>(null)
   const ctxRef = useRef<HTMLSpanElement>(null)
   // 点弹框外部收起
   useEffect(() => {
@@ -487,7 +488,15 @@ export default function IndexPage() {
               </span>
               <Select className="model-pick" value={modelId || 0} title="选择本次回答使用的对话模型"
                 disabled={chatModels.length === 0} variant="borderless" size="small"
-                placement="topRight" open={modelOpen} onOpenChange={v => { setModelOpen(v); if (!v) { setHoverModel(null); setCtxLevel3(false) } }}
+                placement="topRight" open={modelOpen} onOpenChange={v => {
+                  setModelOpen(v)
+                  if (!v) { setHoverModel(null); setCtxLevel3(false); setDetailPos(null); return }
+                  // 列表挂载后测量其右边缘，详情卡紧贴，无缝隙
+                  requestAnimationFrame(() => {
+                    const el = document.querySelector('.model-menu') as HTMLElement | null
+                    if (el) { const r = el.getBoundingClientRect(); setDetailPos({ left: r.right - 1, top: r.top }) }
+                  })
+                }}
                 dropdownStyle={{ padding: 0, background: 'transparent', boxShadow: 'none' }}
                 dropdownMatchSelectWidth={false}
                 popupClassName="model-pick-dropdown"
@@ -512,7 +521,7 @@ export default function IndexPage() {
                   </div>
                 </div>}
               />
-                  {hoverModel && modelOpen && <div className="model-detail-float" onMouseLeave={() => setCtxLevel3(false)}>
+                  {hoverModel && modelOpen && <div className="model-detail-float" style={detailPos ? { left: detailPos.left, top: detailPos.top } : undefined}>
                   <div className="model-menu-detail">
                     <b>{hoverModel.name}</b>
                     <div className="model-detail-row" onMouseEnter={() => setCtxLevel3(true)}>
