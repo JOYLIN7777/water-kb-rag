@@ -138,7 +138,7 @@ export default function SqlToolsPanel() {
     </div>
     {err && <div className="msg err show">{err}</div>}
 
-    <div className="grid">
+    <div className="grid sqltools-grid">
       <div className="card">
         <div className="card-head"><h3>固定 SQL 工具</h3>
           <button className="primary-btn" onClick={openCreate}>＋ 新增工具</button></div>

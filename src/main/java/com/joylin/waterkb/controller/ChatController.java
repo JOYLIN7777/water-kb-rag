@@ -212,6 +212,7 @@ public class ChatController {
             m.put("active", c.isActive());
             m.put("isDefault", c.isDefault());
             m.put("contextWindow", c.getContextWindow());
+            m.put("contextWindows", c.getContextWindows());
             out.add(m);
         }
         return out;

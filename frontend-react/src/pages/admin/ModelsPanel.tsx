@@ -10,10 +10,10 @@ import { errMsg } from '@/lib/error'
 
 interface Model {
   id: number; name: string; type: string; baseUrl: string; model: string
-  apiKey?: string; dimensions?: number | null; contextWindow?: number | null; enabled?: boolean; active?: boolean; isDefault?: boolean
+  apiKey?: string; dimensions?: number | null; contextWindow?: number | null; contextWindows?: string | null; enabled?: boolean; active?: boolean; isDefault?: boolean
 }
 
-const EMPTY = { name: '', type: 'CHAT', baseUrl: '', model: '', apiKey: '', dimensions: '', contextWindow: '128000' }
+const EMPTY = { name: '', type: 'CHAT', baseUrl: '', model: '', apiKey: '', dimensions: '', contextWindow: '128000', contextWindows: '[128000]' }
 const EDIT_EMPTY = { ...EMPTY, enabled: true }
 
 export default function ModelsPanel() {
@@ -39,6 +39,7 @@ export default function ModelsPanel() {
       name: form.name.trim(), type: form.type, baseUrl: form.baseUrl.trim(), model: form.model.trim(),
       apiKey: form.apiKey.trim(), dimensions: form.type === 'EMBEDDING' ? Number(form.dimensions || 0) : null,
       contextWindow: form.type === 'CHAT' ? Number(form.contextWindow || 128000) : null,
+      contextWindows: form.type === 'CHAT' ? (form.contextWindows || '[128000]') : null,
       enabled: true, active: false
     }
     if (!body.name || !body.baseUrl || !body.model) { message.error('名称、服务地址、模型名都要填写'); return }
@@ -62,7 +63,9 @@ export default function ModelsPanel() {
     setEditForm({
       name: m.name, type: m.type, baseUrl: m.baseUrl, model: m.model,
       apiKey: '', dimensions: m.dimensions ? String(m.dimensions) : '',
-      contextWindow: m.contextWindow ? String(m.contextWindow) : '128000', enabled: m.enabled !== false
+      contextWindow: m.contextWindow ? String(m.contextWindow) : '128000',
+      contextWindows: m.contextWindows || (m.contextWindow ? '[' + m.contextWindow + ']' : '[128000]'),
+      enabled: m.enabled !== false
     })
   }
 
@@ -80,6 +83,7 @@ export default function ModelsPanel() {
         model: editForm.model.trim(), apiKey: editForm.apiKey.trim(),
         dimensions: editForm.type === 'EMBEDDING' ? Number(editForm.dimensions) : null,
         contextWindow: editForm.type === 'CHAT' ? Number(editForm.contextWindow || 128000) : null,
+        contextWindows: editForm.type === 'CHAT' ? (editForm.contextWindows || '[128000]') : null,
         enabled: editForm.enabled
       })
       message.success('配置已更新')
@@ -179,10 +183,20 @@ export default function ModelsPanel() {
                 onChange={e => setForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
           {form.type === 'CHAT' &&
             <div className="field"><label>上下文窗口（tokens）</label>
-              <select value={form.contextWindow || '128000'} onChange={e => setForm(f => ({ ...f, contextWindow: e.target.value }))}>
-                {CONTEXT_WINDOW_OPTIONS.map(n => <option key={n} value={n}>{formatWindow(n)}</option>)}
-              </select>
-              <span className="form-hint">与问答页模型弹框中的上下文窗口选择同步。</span></div>}
+              <div className="ctx-multi-pick">
+                {CONTEXT_WINDOW_OPTIONS.map(n => {
+                  const picked: number[] = (() => { try { return JSON.parse(form.contextWindows || '[128000]') } catch { return [128000] } })()
+                  const on = picked.includes(n)
+                  return <label key={n} className={'ctx-pick' + (on ? ' on' : '')}>
+                    <input type="checkbox" checked={on} onChange={() => {
+                      const next = on ? picked.filter(x => x !== n) : [...picked, n].sort((a, b) => a - b)
+                      setForm(f => ({ ...f, contextWindows: JSON.stringify(next.length ? next : [128000]),
+                        contextWindow: String(next.length ? next[0] : 128000) }))
+                    }} />{formatWindow(n)}
+                  </label>
+                })}
+              </div>
+              <span className="form-hint">可多选；问答页模型弹框只列出勾选的档位。</span></div>}
           <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
           <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。{hasActiveEmb && '当前已有激活的向量模型，如需新增请先到下方列表停用旧模型。'}</div>
         </div>
@@ -285,9 +299,19 @@ export default function ModelsPanel() {
               onChange={e => setEditForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
         {editForm.type === 'CHAT' &&
           <div className="field"><label>上下文窗口（tokens）</label>
-            <select value={editForm.contextWindow || '128000'} onChange={e => setEditForm(f => ({ ...f, contextWindow: e.target.value }))}>
-              {CONTEXT_WINDOW_OPTIONS.map(n => <option key={n} value={n}>{formatWindow(n)}</option>)}
-            </select></div>}
+            <div className="ctx-multi-pick">
+              {CONTEXT_WINDOW_OPTIONS.map(n => {
+                const picked: number[] = (() => { try { return JSON.parse(editForm.contextWindows || '[128000]') } catch { return [128000] } })()
+                const on = picked.includes(n)
+                return <label key={n} className={'ctx-pick' + (on ? ' on' : '')}>
+                  <input type="checkbox" checked={on} onChange={() => {
+                    const next = on ? picked.filter(x => x !== n) : [...picked, n].sort((a, b) => a - b)
+                    setEditForm(f => ({ ...f, contextWindows: JSON.stringify(next.length ? next : [128000]),
+                      contextWindow: String(next.length ? next[0] : 128000) }))
+                  }} />{formatWindow(n)}
+                </label>
+              })}
+            </div></div>}
         <div className="field status-field">
           <label className="field-check"><input type="checkbox" checked={editForm.enabled}
             onChange={e => setEditForm(f => ({ ...f, enabled: e.target.checked }))} />启用该配置</label>

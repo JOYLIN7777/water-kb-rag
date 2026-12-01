@@ -503,3 +503,16 @@
   .usage-pager label{display:inline-flex;align-items:center;gap:6px}
   .usage-pager select{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font-size:12px}
   .usage-filter .hint{margin:0}
+
+  /* SQL工具页：上下堆叠，给固定SQL表格足够宽度 */
+  .sqltools-grid{grid-template-columns:1fr}
+  .sqltools-grid .data-table{table-layout:auto}
+  .sqltools-grid .data-table th,.sqltools-grid .data-table td{white-space:nowrap}
+  .sqltools-grid .data-table td:nth-child(2),.sqltools-grid .data-table td:nth-child(4){white-space:normal;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+
+  /* 模型窗口多选档位 */
+  .ctx-multi-pick{display:flex;flex-wrap:wrap;gap:6px}
+  .ctx-pick{display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid var(--line);
+    border-radius:7px;font-size:12px;color:var(--ink-2);cursor:pointer;background:#fff}
+  .ctx-pick input{width:13px;height:13px;margin:0;accent-color:var(--primary);cursor:pointer}
+  .ctx-pick.on{border-color:var(--primary);background:var(--primary-soft);color:var(--primary)}

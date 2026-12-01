@@ -67,6 +67,9 @@ public class ModelConfig {
     /** 上下文窗口（tokens），问答页圆环按此算占用比例 */
     private Integer contextWindow = 128000;
 
+    /** 可选上下文窗口档位（JSON 数组字符串） */
+    private String contextWindows;
+
     /**
      * 启用标志。
      */
@@ -204,6 +207,8 @@ public class ModelConfig {
 
     public Integer getContextWindow() { return contextWindow; }
     public void setContextWindow(Integer contextWindow) { this.contextWindow = contextWindow; }
+    public String getContextWindows() { return contextWindows; }
+    public void setContextWindows(String contextWindows) { this.contextWindows = contextWindows; }
 
     /**
      * 获取启用标志。
