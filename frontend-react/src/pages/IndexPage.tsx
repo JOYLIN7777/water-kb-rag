@@ -89,9 +89,7 @@ function groupCites(src: CiteSource[]): CiteGroup[] {
 }
 
 /**
- * 复制提问：有图片时把文本 + 图片一起写进剪贴板。
- *  ClipboardItem 一个条目里可以同时放 text/plain 与 image/*，这是最稳的形式；
- *  多张图片则拆成多个条目。任何异常都降级为纯文本，并明确提示，绝不静默失败。
+ * data URL → Blob（atob 直接解码，避免 fetch 的跨域/MIME 丢失问题）
  */
 function dataUrlToBlob(dataUrl: string): Blob {
   const [head, b64] = dataUrl.split(',')
@@ -102,42 +100,82 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: mime })
 }
 
+/**
+ * 多张图拼成一张：Chrome 的 clipboard.write 一次只接受一个 ClipboardItem，
+ * 且同一 MIME 只能放一个值；把多张图横向拼接才能全部带走。
+ */
+async function mergeImagesToBlob(dataUrls: string[]): Promise<{ blob: Blob; type: string }> {
+  const blobs: Blob[] = []
+  for (const u of dataUrls) {
+    // 等图片 decode 完再画，否则 canvas 画出来是空的
+    await new Promise<void>((resolve, reject) => {
+      const probe = new Image()
+      probe.onload = () => resolve()
+      probe.onerror = () => reject(new Error('图片解码失败'))
+      probe.src = u
+    })
+    blobs.push(dataUrlToBlob(u))
+  }
+  const canvases = await Promise.all(blobs.map(b => new Promise<HTMLCanvasElement>((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      const c = document.createElement('canvas')
+      c.width = img.naturalWidth; c.height = img.naturalHeight
+      c.getContext('2d')!.drawImage(img, 0, 0)
+      resolve(c)
+    }
+    img.onerror = () => reject(new Error('图片加载失败'))
+    img.src = URL.createObjectURL(b)
+  })))
+  const totalW = canvases.reduce((s, c) => s + c.width, 0)
+  const maxH = Math.max(...canvases.map(c => c.height))
+  const merged = document.createElement('canvas')
+  merged.width = totalW; merged.height = maxH
+  const ctx = merged.getContext('2d')!
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, totalW, maxH)
+  let x = 0
+  for (const c of canvases) { ctx.drawImage(c, x, 0); x += c.width }
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    merged.toBlob(b => b ? resolve(b) : reject(new Error('图片合成失败')), 'image/png'))
+  return { blob, type: 'image/png' }
+}
+
+/**
+ * 复制提问：文字 + 图片一起写入剪贴板。
+ * Chrome 实测：clipboard.write 只接受单个 ClipboardItem（多个会报
+ * "Support for multiple ClipboardItems is not implemented"），
+ * 所以必须把 text/plain 和一张图片放进同一个 Item；多图先拼成一张。
+ */
 async function copyWithImages(text: string, images?: string[]) {
   const hasImages = !!images?.length
   try {
     if (hasImages && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-      const payload: Record<string, Blob> = { 'text/plain': new Blob([text], { type: 'text/plain' }) }
-      images!.forEach((src, i) => {
-        const blob = dataUrlToBlob(src)
-        payload[i === 0 ? blob.type : `image/${i}`] = blob
-      })
-      try {
-        // 第一条同时带文本 + 第一张图，后续图片各占一条
-        const single: Record<string, Blob> = { 'text/plain': payload['text/plain'] }
-        const firstType = Object.keys(payload).find(k => k.startsWith('image/'))!
-        single[firstType] = payload[firstType]
-        const items: ClipboardItem[] = [new ClipboardItem(single)]
-        for (const key of Object.keys(payload).filter(k => k.startsWith('image/') && k !== firstType)) {
-          items.push(new ClipboardItem({ [key]: payload[key] }))
-        }
-        await navigator.clipboard.write(items)
-      } catch {
-        // 部分浏览器不允许一条里混文本+图片，退化为「文本一条 + 图片各一条」
-        const items: ClipboardItem[] = [new ClipboardItem({ 'text/plain': payload['text/plain'] })]
-        for (const key of Object.keys(payload).filter(k => k.startsWith('image/'))) {
-          items.push(new ClipboardItem({ [key]: payload[key] }))
-        }
-        await navigator.clipboard.write(items)
+      let imgBlob: Blob
+      let imgType: string
+      if (images!.length === 1) {
+        const b = dataUrlToBlob(images![0])
+        imgBlob = b; imgType = b.type || 'image/png'
+      } else {
+        const merged = await mergeImagesToBlob(images!)
+        imgBlob = merged.blob; imgType = merged.type
       }
+      // 单个 ClipboardItem，同时放文字和图片（实测可行）
+      const item = new ClipboardItem({
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+        [imgType]: imgBlob
+      })
+      await navigator.clipboard.write([item])
       message.success(`提问和 ${images!.length} 张图片已复制`)
       return
     }
     await navigator.clipboard.writeText(text)
     message.success(hasImages ? '提问已复制（当前浏览器不支持复制图片）' : '提问已复制')
-  } catch {
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e)
+    console.warn('复制图片失败：', detail)
     try {
       await navigator.clipboard.writeText(text)
-      message.warning(hasImages ? '图片复制失败，已复制文字' : '提问已复制')
+      message.warning('图片复制失败（' + detail.slice(0, 60) + '），已复制文字')
     } catch {
       message.error('复制失败，请检查浏览器剪贴板权限')
     }
