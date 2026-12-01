@@ -425,3 +425,10 @@
 .ctx-slider i{display:block;height:100%;background:#0ea5e9;border-radius:4px}
 .ctx-slider em{position:absolute;right:0;top:-4px;width:16px;height:16px;border:2px solid #10b981;border-radius:50%;background:#fff}
 .ctx-note{font-size:11px;color:var(--muted)}
+
+/* 上下文窗口可拖动调节 */
+.ctx-slider-wrap{margin:6px 0 12px}
+.ctx-slider-wrap input[type=range]{width:100%;accent-color:#10b981;cursor:pointer}
+.ctx-slider-wrap input[type=range]:disabled{cursor:not-allowed;opacity:.5}
+.ctx-slider-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:2px}
+.ctx-slider-labels .on{color:var(--primary);font-weight:600}
