@@ -326,9 +326,13 @@ export default function IndexPage() {
     const fromModel = Number(activeModel?.contextWindow || 0)
     return Number.isFinite(fromModel) && fromModel > 0 ? fromModel : 128000
   })()
-  const ctxUsed = msgs.reduce((s, m) => s + Number(m.usage?.totalTokens
-    ?? (Number(m.usage?.promptTokens || 0) + Number(m.usage?.completionTokens || 0))), 0)
+  // 上下文占用 = 本轮实际送进模型的 promptTokens（不是累计消耗！），取最后一条有 usage 的回答
+  const lastUsage = [...msgs].reverse().find(m => m.role === 'assistant' && m.usage)?.usage
+  const ctxUsed = Number(lastUsage?.promptTokens || 0)
   const ctxPct = Math.min(100, Math.round(ctxUsed / ctxWindow * 100))
+  const ctxBreakdown = (lastUsage?.contextBreakdown || {}) as Record<string, number>
+  const ctxTotalCost = msgs.reduce((s, m) => s + Number(m.usage?.totalTokens
+    ?? (Number(m.usage?.promptTokens || 0) + Number(m.usage?.completionTokens || 0))), 0)
   const hasMessages = msgs.length > 0
   const userMsgs = msgs.filter(m => m.role === 'user')
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
@@ -550,11 +554,34 @@ export default function IndexPage() {
                 </svg>
                 {ctxOpen && <div className="ctx-ring-tip" onClick={e => e.stopPropagation()}>
                   <b>上下文用量 {ctxPct}%</b>
-                  <span>已用 {ctxUsed.toLocaleString()} / {ctxWindow.toLocaleString()} tokens</span>
-                  <span>剩余 {Math.max(0, ctxWindow - ctxUsed).toLocaleString()} tokens</span>
-                  <span>当前会话 {msgs.filter(m => m.role === 'user').length} 轮问答 · {msgs.filter(m => m.usage).length} 次调用</span>
-                  <span>当前窗口 {ctxWindow >= 1000000 ? (ctxWindow / 1000000) + 'M' : Math.round(ctxWindow / 1000) + 'K'}</span>
-                  <em>可在模型选择弹框中调整上下文窗口</em>
+                  <span className="ctx-used-line">已使用 {(ctxUsed / 1000).toFixed(1)}K / {(ctxWindow / 1000).toFixed(1)}K</span>
+                  <div className="ctx-bar" title="本轮请求各部分占比">
+                    {([
+                      ['system', '系统提示词', '#6366f1'],
+                      ['tools', '工具及子智能体', '#10b981'],
+                      ['history', '对话消息', '#f59e0b'],
+                      ['retrieval', '连接器及MCP', '#a855f7'],
+                      ['question', '当前问题', '#ec4899']
+                    ] as const).map(([key, label, color]) => {
+                      const pct = ctxUsed > 0 ? Math.round((Number(ctxBreakdown[key] || 0) / ctxUsed) * 1000) / 10 : 0
+                      return pct > 0 ? <i key={key} style={{ width: pct + '%', background: color }} title={`${label} ${pct}%`} /> : null
+                    })}
+                  </div>
+                  <div className="ctx-legend">
+                    {([
+                      ['system', '系统提示词', '#6366f1'],
+                      ['tools', '工具及子智能体', '#10b981'],
+                      ['history', '对话消息', '#f59e0b'],
+                      ['retrieval', '连接器及MCP', '#a855f7'],
+                      ['question', '当前问题', '#ec4899']
+                    ] as const).map(([key, label, color]) => {
+                      const pct = ctxUsed > 0 ? Math.round((Number(ctxBreakdown[key] || 0) / ctxUsed) * 1000) / 10 : 0
+                      return <div key={key}><i style={{ background: color }} /><span>{label}</span><b>{pct}%</b></div>
+                    })}
+                  </div>
+                  <div className="ctx-foot">{(ctxWindow / 1000).toFixed(0)}K 上下文 · {ctxWindow >= 200000 ? '超长' : '标准'}</div>
+                  <div className="ctx-slider"><i style={{ width: ctxPct + '%' }} /><em /></div>
+                  <span className="ctx-note">当前会话累计消耗 {ctxTotalCost.toLocaleString()} tokens（计费用，非占用）</span>
                 </div>}
               </span>
               <button type="button" className="model-pick" title="选择本次回答使用的对话模型"
