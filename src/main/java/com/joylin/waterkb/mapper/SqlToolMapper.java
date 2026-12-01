@@ -35,8 +35,11 @@ public interface SqlToolMapper {
     int delete(@Param("id") long id);
 
     /** 数据源配置：单行 */
-    @Select("SELECT source_type AS sourceType, config_json AS configJson, schema_text AS schemaText, "
-            + "allowed_tables AS allowedTables, max_rows AS maxRows FROM sql_datasource LIMIT 1")
+    // PostgreSQL 会把未加引号的别名折叠成小写，MyBatis 返回 Map 时 key 就是小写，
+    // 前端按驼峰读会拿到 undefined 并导致 .split 崩溃 → 别名必须加双引号保留驼峰
+    @Select("SELECT source_type AS \"sourceType\", config_json AS \"configJson\", "
+            + "schema_text AS \"schemaText\", allowed_tables AS \"allowedTables\", "
+            + "max_rows AS \"maxRows\" FROM sql_datasource LIMIT 1")
     Map<String, Object> findDatasource();
 
     @Insert("INSERT INTO sql_datasource(source_type, config_json, schema_text, allowed_tables, max_rows) "
