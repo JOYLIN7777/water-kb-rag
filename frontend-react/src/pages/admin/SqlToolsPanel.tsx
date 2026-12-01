@@ -173,9 +173,7 @@ export default function SqlToolsPanel() {
             </span>}
         </div>
         <div className="row">
-          <div className="field"><label>数据源类型
-            <span className="help-tip" title="jdbc：直连真实水文数据库，查询实测水位/流量；http：调用业务接口查询（需按约定实现查询与表清单接口）">?</span>
-          </label>
+          <div className="field"><label>数据源类型</label>
             <select disabled={!editDs} value={ds.sourceType} onChange={e => setDs({ ...ds, sourceType: e.target.value })}>
               <option value="jdbc">jdbc</option>
               <option value="http">http</option>
@@ -194,9 +192,7 @@ export default function SqlToolsPanel() {
             <div className="field"><label>用户名</label>
               <input disabled={!editDs} value={cfg.user || ''} placeholder="postgres"
                 onChange={e => setCfgField('user', e.target.value)} /></div>
-            <div className="field"><label>密码
-              <span className="field-note">****** 表示保持原值</span>
-            </label>
+            <div className="field"><label>密码</label>
               <input disabled={!editDs} type="password" value={cfg.password || ''} placeholder="输入新密码将覆盖原值"
                 onChange={e => setCfgField('password', e.target.value)} /></div>
           </div>
