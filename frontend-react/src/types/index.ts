@@ -125,4 +125,6 @@ export interface ChatMessage {
   id?: string
   /** 模型按专用标记块输出的推荐追问（不靠正则猜正文问句） */
   suggestions?: string[]
+  /** 本轮附带的图片 data URL（多模态问答，仅本地展示不落库） */
+  images?: string[]
 }

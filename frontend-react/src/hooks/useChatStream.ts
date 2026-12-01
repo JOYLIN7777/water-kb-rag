@@ -67,7 +67,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
     return queuedRef.current.length
   }
 
-  async function send(text?: string) {
+  async function send(text?: string, images?: string[]) {
     const query = (text ?? '').trim()
     const state = useChatStore.getState()
     const ownerId = state.currentId || state.newSession()
@@ -92,7 +92,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
     const latest = useChatStore.getState()
     const store = latest.bySession[ownerId] || latest.messages
     const at = Date.now()
-    const um: ChatMessageExt = { role: 'user', content: query, sources: [], ts: at }
+    const um: ChatMessageExt = { role: 'user', content: query, sources: [], ts: at, images }
     const ai: ChatMessageExt = { role: 'assistant', content: '', sources: [], streaming: true, ts: at }
     const next = [...store, um, ai]
     chat.cacheMessages(ownerId, next)
@@ -154,7 +154,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
                 } catch { /* 兼容旧格式 */ }
               }
             }
-          }, ac.signal, modelId)
+          }, ac.signal, modelId, images)
           if (useChatStore.getState().currentId === ownerId) { onUpdate(); onScroll() }
         } catch (err) {
           // 客户端错误（4xx）不重试：重试也只会重复失败

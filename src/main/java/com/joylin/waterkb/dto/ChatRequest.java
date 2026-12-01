@@ -18,5 +18,8 @@ public record ChatRequest(
 
         String parentId,
 
-        Long modelId) {
+        Long modelId,
+
+        /** 本轮附带图片的 data URL（image/jpeg、image/png 等），仅用于多模态问答，不落库 */
+        java.util.List<String> images) {
 }

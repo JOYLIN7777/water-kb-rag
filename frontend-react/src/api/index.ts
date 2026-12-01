@@ -12,12 +12,13 @@ export async function streamChat(
   question: string,
   onEvent: (event: string, data: string) => void,
   signal?: AbortSignal,
-  modelId?: number | null
+  modelId?: number | null,
+  images?: string[]
 ): Promise<void> {
   const r = await fetch('/api/chat/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId, question, modelId: modelId || undefined }),
+    body: JSON.stringify({ sessionId, question, modelId: modelId || undefined, images: images?.length ? images : undefined }),
     signal
   })
   if (!r.ok) {
