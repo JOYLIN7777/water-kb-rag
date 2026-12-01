@@ -15,6 +15,7 @@
         <result column="model_name" property="model"/>
         <result column="dimensions" property="dimensions"/>
         <result column="context_window" property="contextWindow"/>
+        <result column="context_windows" property="contextWindows"/>
         <result column="enabled" property="enabled"/>
         <result column="is_active" property="active"/>
         <result column="is_default" property="isDefault"/>
@@ -23,7 +24,7 @@
     </resultMap>
 
     <sql id="cols">id, name, type, base_url, api_key, model_name, dimensions,
-        enabled, is_active, is_default, context_window, created_at, updated_at</sql>
+        enabled, is_active, is_default, context_window, context_windows, created_at, updated_at</sql>
 
     <select id="findAll" resultMap="modelMap">
         SELECT <include refid="cols"/> FROM model_config ORDER BY id
@@ -66,13 +67,13 @@
     </update>
 
     <insert id="insert">
-        INSERT INTO model_config(name, type, base_url, api_key, model_name, dimensions, is_active, context_window)
-        VALUES (#{name}, #{type}, #{baseUrl}, #{apiKey}, #{model}, #{dimensions}, #{active}, #{contextWindow})
+        INSERT INTO model_config(name, type, base_url, api_key, model_name, dimensions, is_active, context_window, context_windows)
+        VALUES (#{name}, #{type}, #{baseUrl}, #{apiKey}, #{model}, #{dimensions}, #{active}, #{contextWindow}, #{contextWindows})
     </insert>
 
     <update id="update">
         UPDATE model_config SET name=#{name}, type=#{type}, base_url=#{baseUrl}, api_key=#{apiKey},
-            model_name=#{model}, dimensions=#{dimensions}, enabled=#{enabled}, context_window=#{contextWindow},
+            model_name=#{model}, dimensions=#{dimensions}, enabled=#{enabled}, context_window=#{contextWindow}, context_windows=#{contextWindows},
             updated_at=CURRENT_TIMESTAMP
         WHERE id=#{id}
     </update>
