@@ -132,6 +132,8 @@ public class RagChatService {
         final AtomicReference<Usage> usageRef = new AtomicReference<>();
         // 本轮上下文各部分的字符数，done 时按模型真实 promptTokens 占比拆成 token 分解
         final AtomicReference<int[]> ctxCharsRef = new AtomicReference<>(new int[5]);
+        // 本轮是否调用了真实数据工具：用了工具就等于答案来自数据库，不该再显示知识库引用片段
+        final AtomicReference<Boolean> usedToolRef = new AtomicReference<>(Boolean.FALSE);
 
         // ===== 阶段 0：先取历史，用于消解「需要/继续/展开」这类简短确认 =====
         // 用户答「需要」时若直接拿这两个字去检索，知识库必然检索不到，模型便答非所问。
@@ -207,7 +209,7 @@ public class RagChatService {
             tokens = Flux.just(fallback);
         } else {
             // 每次调用动态取当前激活的 Chat 模型（含 Tool Calling 工具注册）
-            tokens = buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef, ctxCharsRef, modelId, healthy, images);
+            tokens = buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef, ctxCharsRef, usedToolRef, modelId, healthy, images);
         }
 
         // 统一收尾：先落库（同步、可观测），再发 done。所有分支（正常/熔断/降级）都经过这里。
@@ -259,6 +261,7 @@ public class RagChatService {
                     }
                 }
                 usage.put("contextBreakdown", breakdown);
+                usage.put("usedTool", usedToolRef.get());
             }
 
             // 推荐追问走专用标记块：落库保留原始标记（含【推荐追问】块），
@@ -483,6 +486,7 @@ public class RagChatService {
      */
     private Flux<String> buildTokens(String question, String systemPrompt, StringBuilder answerBuf,
                                      boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef, AtomicReference<int[]> ctxCharsRef,
+                                     AtomicReference<Boolean> usedToolRef,
                                      Long modelId, ModelConfig healthy, List<String> images) {
         ChatClient chatClient;
         ModelConfig chosen = healthy;
@@ -496,10 +500,11 @@ public class RagChatService {
             // 用 FunctionToolCallback 包一层，先把调用方身份注入执行线程再调原方法。
             final com.joylin.waterkb.security.UserContext.CurrentUser principal =
                     com.joylin.waterkb.security.UserContext.get();
-            ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks(principal);
+            ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks(principal, usedToolRef);
             ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
                     (java.util.function.Function<java.util.Map<String, Object>, String>) args -> {
                         com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
+                        usedToolRef.set(Boolean.TRUE);
                         return text2SqlTool.queryHydrologyData(String.valueOf(args.getOrDefault("question", "")));
                     })
                     .description("根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），返回真实查询结果。"
