@@ -133,9 +133,9 @@ export default function UsagePanel() {
         <div className="card">
           <div className="card-head"><h3>调用效率</h3></div>
           <div className="usage-kpis">
-            <div><b>{num(recent.length)}</b><span>本月调用</span></div>
+            <div><b>{num(recent.length || Number(t.monthRequests || 0))}</b><span>本月调用</span></div>
             <div><b>{avgMs ? (avgMs / 1000).toFixed(1) + 's' : '—'}</b><span>平均耗时</span></div>
-            <div><b>{avgTokens ? num(avgTokens) : '—'}</b><span>平均 Token</span></div>
+            <div><b>{avgTokens ? num(avgTokens) : (t.monthTokens ? num(Number(t.monthTokens) / Math.max(1, Number(t.monthRequests || 1))) : '—')}</b><span>平均 Token</span></div>
           </div>
           <div className="hint">统计自最近 {recent.length} 条真实调用记录，不含模型官方汇总。</div>
         </div>

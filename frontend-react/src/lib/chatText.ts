@@ -11,10 +11,25 @@ export const FOLLOWUP_END = '【推荐追问结束】'
 export function stripFollowUpBlock(text: string): string {
   const s = String(text || '')
   const begin = s.lastIndexOf(FOLLOWUP_BEGIN)
-  if (begin < 0) return s
+  if (begin < 0) return stripPartialMarker(s)
   const end = s.indexOf(FOLLOWUP_END, begin + FOLLOWUP_BEGIN.length)
-  if (end < 0) return s.slice(0, begin) + s.slice(begin + FOLLOWUP_BEGIN.length)
+  // 结束标记还没流式到齐：正文只取标记块之前的部分，避免「【推荐追问结束」半成品闪出来
+  if (end < 0) return s.slice(0, begin).trim()
   return (s.slice(0, begin) + s.slice(end + FOLLOWUP_END.length)).trim()
+}
+
+/** 流式逐字到达时，隐藏尚未凑齐的追问标记前缀（如「【推荐追」），避免闪一堆无意义文本 */
+function stripPartialMarker(s: string): string {
+  // 只看结尾 2~7 字符：必须是以「【推」开头且是已知标记的真前缀才截，
+  // 正常正文里的「【片段3】」不受影响
+  for (let len = 2; len <= 7 && len <= s.length; len++) {
+    const tail = s.slice(s.length - len)
+    if (tail.startsWith('【推') &&
+        (FOLLOWUP_BEGIN.startsWith(tail) || FOLLOWUP_END.startsWith(tail))) {
+      return s.slice(0, s.length - len)
+    }
+  }
+  return s
 }
 
 /** 从标记块解析推荐问题；只认专用标记，不猜正文问句 */

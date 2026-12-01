@@ -81,6 +81,8 @@ export default function IndexPage() {
   const [chunkDetail, setChunkDetail] = useState<{ fileName: string; index: number; content: string } | null>(null)
   /** 点「N 文档 / M 片段」打开引用弹框，存该回答的全部引用 */
   const [citeModal, setCiteModal] = useState<CiteSource[] | null>(null)
+  /** 上下文用量浮窗 */
+  const [ctxOpen, setCtxOpen] = useState(false)
   /** 当前点开的引用片段：回答结束后也能看到选中态 */
   /** 多个可用 CHAT 模型时可按次选择（类似 WorkBuddy），选择保存在本机 */
   const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean }>>([])
@@ -266,6 +268,14 @@ export default function IndexPage() {
   }
 
   const msgs = chat.messages
+  // 上下文用量：当前会话累计 token / 上下文窗口（设置页可改，默认 128K）
+  const ctxWindow = (() => {
+    const v = Number(localStorage.getItem('wrk_ctx_window') || 128000)
+    return Number.isFinite(v) && v > 0 ? v : 128000
+  })()
+  const ctxUsed = msgs.reduce((s, m) => s + Number(m.usage?.totalTokens
+    ?? (Number(m.usage?.promptTokens || 0) + Number(m.usage?.completionTokens || 0))), 0)
+  const ctxPct = Math.min(100, Math.round(ctxUsed / ctxWindow * 100))
   const hasMessages = msgs.length > 0
   const userMsgs = msgs.filter(m => m.role === 'user')
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
@@ -295,7 +305,21 @@ export default function IndexPage() {
     <>
       <header className="topbar">
         <div className="topbar-left"><div className="topbar-title">知识库问答</div></div>
-        <div className="topbar-nav"><AdminEntry /></div>
+        <div className="topbar-nav">
+          <div className="ctx-wrap">
+            <button className="ctx-trigger" title="查看上下文用量"
+              onClick={() => setCtxOpen(v => !v)}>上下文 {ctxPct}%</button>
+            {ctxOpen && <div className="ctx-popover">
+              <div className="ctx-pop-head"><b>上下文用量</b>
+                <button className="ctx-close" onClick={() => setCtxOpen(false)}>×</button></div>
+              <div className="ctx-pct">{ctxPct}%</div>
+              <div className="ctx-bar"><span style={{ width: ctxPct + '%' }} /></div>
+              <div className="ctx-numbers">已用 {ctxUsed.toLocaleString()} / {ctxWindow.toLocaleString()} tokens</div>
+              <div className="ctx-note">按当前会话已完成回答的 token 累计估算；窗口大小可在「设置」中调整。</div>
+            </div>}
+          </div>
+          <AdminEntry />
+        </div>
       </header>
       <div className="scroll-area" id="scrollArea" ref={scrollRef} onScroll={onScrollArea}>
         {!hasMessages && !initializing && !chat.switching ? (
