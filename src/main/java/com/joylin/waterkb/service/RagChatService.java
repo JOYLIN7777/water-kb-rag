@@ -130,6 +130,8 @@ public class RagChatService {
         final String userAtStart = UserContext.get().userId();
         final long startAt = System.currentTimeMillis();
         final AtomicReference<Usage> usageRef = new AtomicReference<>();
+        // 本轮上下文各部分的字符数，done 时按模型真实 promptTokens 占比拆成 token 分解
+        final AtomicReference<int[]> ctxCharsRef = new AtomicReference<>(new int[5]);
 
         // ===== 阶段 0：先取历史，用于消解「需要/继续/展开」这类简短确认 =====
         // 用户答「需要」时若直接拿这两个字去检索，知识库必然检索不到，模型便答非所问。
@@ -178,6 +180,14 @@ public class RagChatService {
         // 前置 sources 事件：前端可展示"本次回答引用了哪些片段"
         String sourcesJson = toSourcesJson(hits);
 
+        // 统计本轮上下文构成字符数：系统提示词 / 对话历史 / 检索片段 / 当前问题 / 工具schema。
+        // 工具 schema 长度在 buildTokens 里才算得出，这里先给估算，done 时再精确覆盖。
+        int sysChars = systemPrompt == null ? 0 : systemPrompt.length();
+        int ctxChars = context == null ? 0 : context.length();
+        int hisChars = history == null ? 0 : history.length();
+        int qChars = question == null ? 0 : question.length();
+        ctxCharsRef.set(new int[]{sysChars - ctxChars - hisChars, hisChars, ctxChars, qChars, 0});
+
         // ===== 阶段 5：流式生成（超时 / 异常 → 熔断计数 + 降级） =====
         // 关键时序：历史落库必须在 done 事件【之前】完成。
         // 之前放在 doFinally 里，而 Reactor 的 concatWith 会先订阅并发出 done，
@@ -197,7 +207,7 @@ public class RagChatService {
             tokens = Flux.just(fallback);
         } else {
             // 每次调用动态取当前激活的 Chat 模型（含 Tool Calling 工具注册）
-            tokens = buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef, modelId, healthy, images);
+            tokens = buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef, ctxCharsRef, modelId, healthy, images);
         }
 
         // 统一收尾：先落库（同步、可观测），再发 done。所有分支（正常/熔断/降级）都经过这里。
@@ -237,6 +247,18 @@ public class RagChatService {
                 usage.put("totalTokens", totalTokens);
                 usage.put("model", model);
                 usage.put("durationMs", durationMs);
+                // 上下文构成分解：用真实 promptTokens 按字符占比拆分，总量与模型上报一致
+                int[] chars = ctxCharsRef.get();
+                long totalChars = 0;
+                for (int c : chars) totalChars += Math.max(0, c);
+                Map<String, Object> breakdown = new LinkedHashMap<>();
+                String[] keys = {"system", "history", "retrieval", "question", "tools"};
+                if (totalChars > 0) {
+                    for (int i = 0; i < keys.length; i++) {
+                        breakdown.put(keys[i], Math.round(promptTokens * Math.max(0, chars[i]) * 1.0 / totalChars));
+                    }
+                }
+                usage.put("contextBreakdown", breakdown);
             }
 
             // 推荐追问走专用标记块：落库保留原始标记（含【推荐追问】块），
@@ -460,7 +482,7 @@ public class RagChatService {
      * ChatResponse 上，只有完整对象流才能拿到输入/输出 Token 用于用量统计。
      */
     private Flux<String> buildTokens(String question, String systemPrompt, StringBuilder answerBuf,
-                                     boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef,
+                                     boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef, AtomicReference<int[]> ctxCharsRef,
                                      Long modelId, ModelConfig healthy, List<String> images) {
         ChatClient chatClient;
         ModelConfig chosen = healthy;
@@ -489,6 +511,16 @@ public class RagChatService {
             ToolCallback[] wrapped = { wrappedSql };
             ToolCallback[] all = java.util.stream.Stream.concat(java.util.Arrays.stream(wrapped),
                     java.util.Arrays.stream(fixedCallbacks)).toArray(ToolCallback[]::new);
+            // 工具 schema 也占上下文：把 description + inputSchema 的字符数计入分解
+            int toolsChars = 0;
+            for (ToolCallback cb : all) {
+                try {
+                    toolsChars += String.valueOf(cb.getToolDefinition().description()).length();
+                    toolsChars += String.valueOf(cb.getToolDefinition().inputSchema()).length();
+                } catch (Exception ignored) { }
+            }
+            int[] prev = ctxCharsRef.get();
+            ctxCharsRef.set(new int[]{prev[0], prev[1], prev[2], prev[3], toolsChars});
             chatClient = modelRegistry.chatClientFor(chosen, new Object[0], all);
         } catch (Exception ex) {
             breaker.recordFailure();
