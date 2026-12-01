@@ -215,11 +215,13 @@ public class RagChatService {
                 usage.put("durationMs", durationMs);
             }
 
-            // 推荐追问走专用标记块：解析出正文与问题列表，落库只存干净正文，
-            // 切回历史时再由前端按同一标记渲染可点击问题（不靠正则猜问句）。
+            // 推荐追问走专用标记块：落库保留原始标记（含【推荐追问】块），
+            // 前端渲染时 stripFollowUpBlock 剥正文、parseFollowUps 解析成可点击问题。
+            // 之前只存剥离后的正文，导致切回历史会话时追问全部丢失。
+            String answerForStore = answerBuf.toString();
             FollowUps followUps = degraded[0]
-                    ? new FollowUps(answerBuf.toString(), List.of())
-                    : extractFollowUps(answerBuf.toString());
+                    ? new FollowUps(answerForStore, List.of())
+                    : extractFollowUps(answerForStore);
 
             Map<String, Object> nodes = null;
             try {
@@ -227,7 +229,7 @@ public class RagChatService {
                 // 落库成引用会误导用户（截图里模型异常却挂着一堆来源）。异常时一律不落引用。
                 List<Document> sourcesToSave = degraded[0] ? List.of() : hits;
                 nodes = appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question,
-                        followUps.body(), sourcesToSave, usage);
+                        answerForStore, sourcesToSave, usage);
             } catch (Exception e) {
                 log.error("对话历史落库失败（不影响本次回答）", e);
             }

@@ -68,31 +68,68 @@ public class UsageRecorder {
         return records(scope, limit, null);
     }
 
+    /** admin：按月份(YYYY-MM)或具体日期(YYYY-MM-DD)过滤明细 */
+    public List<Map<String, Object>> recordsByPeriod(String scope, int limit, String month, String date) {
+        return records(scope, limit, null, null, month, date);
+    }
+
+    /** 部门：按月份/日期过滤本部门明细 */
+    public List<Map<String, Object>> recordsByTenant(String scope, int limit, String tenant, String month, String date) {
+        return records(scope, limit, tenant, null, month, date);
+    }
+
     /**
      * 只看某个账号的明细（非 admin 用）
      */
     public List<Map<String, Object>> recordsOfUser(String scope, int limit, String user) {
-        return records(scope, limit, null, user);
+        return records(scope, limit, null, user, null, null);
+    }
+
+    public List<Map<String, Object>> recordsOfUser(String scope, int limit, String user, String month, String date) {
+        return records(scope, limit, null, user, month, date);
     }
 
     /**
      * tenant 非空时只返回本部门明细；admin 传 null 看全库
      */
     public List<Map<String, Object>> records(String scope, int limit, String tenant) {
-        return records(scope, limit, tenant, null);
+        return records(scope, limit, tenant, null, null, null);
     }
 
     private List<Map<String, Object>> records(String scope, int limit, String tenant, String user) {
+        return records(scope, limit, tenant, user, null, null);
+    }
+
+    /** month=YYYY-MM / date=YYYY-MM-DD；date 优先于 month */
+    private List<Map<String, Object>> records(String scope, int limit, String tenant, String user,
+                                              String month, String date) {
         int cap = Math.min(Math.max(limit <= 0 ? 200 : limit, 1), 500);
         LocalDate today = LocalDate.now(ZONE);
         LocalDate from = "month".equalsIgnoreCase(scope) ? today.withDayOfMonth(1) : today;
-        java.sql.Timestamp start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+        java.sql.Timestamp start;
+        java.sql.Timestamp end = null;
+        try {
+            if (date != null && !date.isBlank()) {
+                LocalDate d = LocalDate.parse(date.trim());
+                start = java.sql.Timestamp.valueOf(d.atStartOfDay(ZONE).toLocalDateTime());
+                end = java.sql.Timestamp.valueOf(d.plusDays(1).atStartOfDay(ZONE).toLocalDateTime());
+            } else if (month != null && !month.isBlank()) {
+                java.time.YearMonth ym = java.time.YearMonth.parse(month.trim());
+                start = java.sql.Timestamp.valueOf(ym.atDay(1).atStartOfDay(ZONE).toLocalDateTime());
+                end = java.sql.Timestamp.valueOf(ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toLocalDateTime());
+            } else {
+                start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+            }
+        } catch (Exception e) {
+            // 非法日期参数退回当前 scope 口径，不让坏参数导致接口报错
+            start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+            end = null;
+        }
         boolean scoped = tenant != null && !tenant.isBlank();
         boolean byUser = user != null && !user.isBlank();
-        String where = "ts >= ?" + (scoped ? " AND tenant_id=?" : "") + (byUser ? " AND user_id=?" : "");
         List<Map<String, Object>> out = new ArrayList<>();
         try {
-            for (Map<String, Object> row : mapper.records(start, scoped ? tenant : null, byUser ? user : null, cap)) {
+            for (Map<String, Object> row : mapper.records(start, end, scoped ? tenant : null, byUser ? user : null, cap)) {
                 Map<String, Object> r = new LinkedHashMap<>();
                 java.sql.Timestamp ts = (java.sql.Timestamp) row.get("ts");
                 r.put("ts", ts == null ? null : ts.toLocalDateTime().toString());

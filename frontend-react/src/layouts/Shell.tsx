@@ -11,7 +11,7 @@ import { Icon } from '@/components/Icon'
 import { Avatar, fmtTime } from '@/components/Avatar'
 
 /** 后台页路径：命中即切后台侧栏（与旧版 renderAdminEntry 的 inAdmin 判定一致） */
-const ADMIN_PATHS = /admin\.html|admin-profile\.html|users\.html|org\.html|roles\.html|perms\.html|docs\.html|models\.html|usage\.html|loginlogs\.html|audit\.html/
+const ADMIN_PATHS = /admin\.html|admin-profile\.html|users\.html|org\.html|roles\.html|perms\.html|docs\.html|models\.html|sql-tools\.html|usage\.html|loginlogs\.html|audit\.html/
 /** 工作台图标：服务端下发的是字符图标，映射到本地 Icon 组件名；未命中的用默认 */
 const WORKBENCH_ICONS: Record<string, string> = {
   'index.html': 'chat', 'manage.html': 'doc', 'search.html': 'search'

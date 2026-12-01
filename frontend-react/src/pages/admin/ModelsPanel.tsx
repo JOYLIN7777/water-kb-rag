@@ -40,6 +40,12 @@ export default function ModelsPanel() {
       enabled: true, active: false
     }
     if (!body.name || !body.baseUrl || !body.model) { message.error('名称、服务地址、模型名都要填写'); return }
+    // 向量模型全局只能激活一个：已有激活项时禁止新增 EMBEDDING，避免保存后再激活时冲突
+    const hasActiveEmb = models.some(m => m.type === 'EMBEDDING' && m.active)
+    if (body.type === 'EMBEDDING' && hasActiveEmb) {
+      message.error('已有一个激活的向量模型，请先停用当前向量模型再新增')
+      return
+    }
     try {
       const j = await http.post<{ message?: string }>('/api/models', body)
       setForm({ ...EMPTY })
@@ -125,6 +131,7 @@ export default function ModelsPanel() {
 
   const chat = models.find(m => m.type === 'CHAT' && m.active)
   const emb = models.find(m => m.type === 'EMBEDDING' && m.active)
+  const hasActiveEmb = !!emb
 
   return (
     <>
@@ -145,7 +152,10 @@ export default function ModelsPanel() {
                 onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
             <div className="field"><label>类型</label>
               <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
-                <option value="CHAT">CHAT 对话</option><option value="EMBEDDING">EMBEDDING 向量</option>
+                <option value="CHAT">CHAT 对话</option>
+                <option value="EMBEDDING" disabled={hasActiveEmb}>
+                  EMBEDDING 向量{hasActiveEmb ? '（已有激活，请先停用）' : ''}
+                </option>
               </select></div>
           </div>
           <div className="field"><label><span className="req">*</span>服务地址</label>
@@ -164,7 +174,7 @@ export default function ModelsPanel() {
               <input type="number" value={form.dimensions} placeholder="1024"
                 onChange={e => setForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
           <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
-          <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。</div>
+          <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。{hasActiveEmb && '当前已有激活的向量模型，如需新增请先到下方列表停用旧模型。'}</div>
         </div>
 
         <div className="card">

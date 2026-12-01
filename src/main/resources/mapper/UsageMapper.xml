@@ -5,6 +5,7 @@
 
     <sql id="scopeFilter">
         ts &gt;= #{start}
+        <if test="_parameter.containsKey('end') and end != null"> AND ts &lt; #{end} </if>
         <if test="tenant != null and tenant != ''"> AND tenant_id = #{tenant} </if>
         <if test="user != null and user != ''"> AND user_id = #{user} </if>
     </sql>

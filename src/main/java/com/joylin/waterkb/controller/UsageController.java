@@ -126,12 +126,14 @@ public class UsageController {
      */
     @GetMapping("/records")
     public Map<String, Object> records(@RequestParam(defaultValue = "today") String scope,
-                                       @RequestParam(defaultValue = "200") int limit) {
+                                       @RequestParam(defaultValue = "200") int limit,
+                                       @RequestParam(required = false) String month,
+                                       @RequestParam(required = false) String date) {
         boolean admin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
         boolean dept = rolePermissions.permissionsOf(UserContext.get()).contains("usage:read");
-        List<Map<String, Object>> rows = admin ? recorder.records(scope, limit, null)
-                : dept ? recorder.records(scope, limit, UserContext.get().tenantId())
-                : recorder.recordsOfUser(scope, limit, UserContext.get().userId());
+        List<Map<String, Object>> rows = admin ? recorder.recordsByPeriod(scope, limit, month, date)
+                : dept ? recorder.recordsByTenant(scope, limit, UserContext.get().tenantId(), month, date)
+                : recorder.recordsOfUser(scope, limit, UserContext.get().userId(), month, date);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("scope", "month".equalsIgnoreCase(scope) ? "month" : "today");
         result.put("records", rows);
