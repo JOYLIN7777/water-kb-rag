@@ -395,3 +395,11 @@
 .model-pick:hover{background:#f6f9ff;color:var(--primary)}
 .model-pick:disabled{opacity:.5;cursor:not-allowed}
 .model-pick-caret{font-size:11px;color:var(--muted)}
+
+/* 图片点击放大 */
+.attach-thumb img,.user-images img{cursor:zoom-in}
+.img-lightbox{position:fixed;inset:0;z-index:3000;background:rgba(15,22,38,.82);
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;cursor:zoom-out}
+.img-lightbox img{max-width:88vw;max-height:84vh;object-fit:contain;border-radius:8px;
+  box-shadow:0 20px 60px rgba(0,0,0,.4);cursor:default}
+.img-lightbox-hint{color:rgba(255,255,255,.7);font-size:12px}
