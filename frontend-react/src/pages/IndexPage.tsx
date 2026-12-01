@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { message, Select } from 'antd'
+import { message } from 'antd'
 import UploadPicker from '@/components/UploadPicker'
 import { useSearchParams } from 'react-router-dom'
 import { useChatStore } from '@/store/chat'
@@ -140,6 +140,7 @@ export default function IndexPage() {
   }
   const fileInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const [attachImages, setAttachImages] = useState<string[]>([])
   const [ctxOverrides, setCtxOverrides] = useState<Record<number, number>>({})
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -542,42 +543,39 @@ export default function IndexPage() {
                   <em>可在模型选择弹框中调整上下文窗口</em>
                 </div>}
               </span>
-              <Select className="model-pick" value={modelId || 0} title="选择本次回答使用的对话模型"
-                disabled={chatModels.length === 0} variant="borderless" size="small"
-                placement="topRight" open={modelOpen} onOpenChange={v => {
-                  setModelOpen(v)
-                  if (!v) { setHoverModel(null); setCtxLevel3(false); setDetailPos(null); return }
-                  // 列表挂载后测量其右边缘，详情卡紧贴，无缝隙
+              <button type="button" className="model-pick" title="选择本次回答使用的对话模型"
+                disabled={chatModels.length === 0} ref={triggerRef}
+                onClick={() => {
+                  const next = !modelOpen
+                  setModelOpen(next)
+                  if (!next) { setHoverModel(null); setCtxLevel3(false); return }
                   requestAnimationFrame(() => {
-                    const el = document.querySelector('.model-menu') as HTMLElement | null
-                    if (el) { const r = el.getBoundingClientRect(); setDetailPos({ left: r.right - 1, top: r.top }) }
+                    const el = triggerRef.current
+                    if (el) { const r = el.getBoundingClientRect(); setDetailPos({ left: r.left, top: r.top - 4 }) }
                   })
-                }}
-                dropdownStyle={{ padding: 0, background: 'transparent', boxShadow: 'none' }}
-                dropdownMatchSelectWidth={false}
-                popupClassName="model-pick-dropdown"
-                options={[{ value: modelId || 0, label: activeModel?.name || '默认模型' }]}
-                dropdownRender={() => <div className="model-menu">
-                  <div className="model-menu-list">
-                    {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000 }, ...chatModels].map(m =>
-                      <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
-                        onMouseMove={() => { if (hoverModel?.id !== m.id) { setHoverModel(m); setCtxLevel3(false) } }}
-                        onClick={() => {
-                          setModelId(m.id || null)
-                          localStorage.setItem('wrk_chat_model', m.id ? String(m.id) : '')
-                          setModelOpen(false)
-                        }}>
-                        <span className="model-option-name">{m.name}</span>
-                        <span className="model-option-ctx">{m.contextWindow
-                          ? (Number(m.contextWindow) >= 1000000
-                              ? (Number(ctxOverrides[m.id] ?? m.contextWindow) / 1000000) + 'M'
-                              : Math.round(Number(ctxOverrides[m.id] ?? m.contextWindow) / 1000) + 'K')
-                          : ''}</span>
-                      </div>)}
-                  </div>
-                </div>}
-              />
-                  {hoverModel && modelOpen && <div className="model-detail-float" style={detailPos ? { left: detailPos.left, top: detailPos.top } : undefined}>
+                }}>
+                {activeModel?.name || '默认模型'} <span className="model-pick-caret">⌄</span>
+              </button>
+
+              {modelOpen && <div className="model-menu" style={detailPos ? { left: detailPos.left, top: detailPos.top } : undefined}>
+                <div className="model-menu-list">
+                  {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000 }, ...chatModels].map(m => {
+                    const shown = ctxOverrides[m.id] ?? m.contextWindow ?? 128000
+                    return <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
+                      onMouseMove={() => { if (hoverModel?.id !== m.id) { setHoverModel(m); setCtxLevel3(false) } }}
+                      onClick={() => {
+                        setModelId(m.id || null)
+                        localStorage.setItem('wrk_chat_model', m.id ? String(m.id) : '')
+                        setModelOpen(false)
+                      }}>
+                      <span className="model-option-name">{m.name}</span>
+                      <span className="model-option-ctx">{formatWindow(shown)}</span>
+                    </div>
+                  })}
+                </div>
+              </div>}
+
+              {hoverModel && modelOpen && <div className="model-detail-float" style={detailPos ? { left: detailPos.left + 231, top: detailPos.top } : undefined}>
                   <div className="model-menu-detail">
                     <b>{hoverModel.name}</b>
                     <div className="model-detail-row" onMouseEnter={() => { if (hoverModel.id) setCtxLevel3(true) }}>

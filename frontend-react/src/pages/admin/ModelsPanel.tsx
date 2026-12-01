@@ -151,7 +151,7 @@ export default function ModelsPanel() {
       </div>
       {err && <div className="msg err show">{err}</div>}
 
-      <div className="grid">
+      <div className="grid models-grid">
         <div className="card">
           <div className="card-head"><h3>新增模型配置</h3></div>
           <div className="row">
@@ -197,7 +197,18 @@ export default function ModelsPanel() {
                 })}
               </div>
               <span className="form-hint">可多选；问答页模型弹框只列出勾选的档位。</span></div>}
-          <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
+          <div className="form-actions">
+            <button className="btn btn-sm" onClick={() => {
+              const body = { name: form.name, type: form.type, baseUrl: form.baseUrl,
+                apiKey: form.apiKey, model: form.model, dimensions: form.dimensions ? Number(form.dimensions) : null,
+                contextWindow: form.type === 'CHAT' ? Number(form.contextWindow || 128000) : null,
+                contextWindows: form.type === 'CHAT' ? form.contextWindows : null }
+              void http.post<{ result?: string }>('/api/models/test', body)
+                .then(j => { const r = String(j?.result || ''); if (r.startsWith('OK')) message.success('连接正常：' + r); else message.warning('测试未通过：' + r) })
+                .catch(e => message.error('测试失败：' + errMsg(e)))
+            }}>测试连接</button>
+            <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
+          </div>
           <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。{hasActiveEmb && '当前已有激活的向量模型，如需新增请先到下方列表停用旧模型。'}</div>
         </div>
 
