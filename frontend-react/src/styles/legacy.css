@@ -392,6 +392,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .chunk-root{display:flex;align-items:center;gap:8px;padding:10px 13px;background:#f7f9fc;
   border-bottom:1px solid var(--line);font-size:12.5px;font-weight:650;color:var(--ink);position:sticky;top:0;z-index:1}
 .chunk-root .cf-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 分片搜索：命中关键词高亮，命中片段自动展开 */
+.chunk-search{display:flex;align-items:center;gap:10px;padding:10px 13px;background:#fbfcfe;border-bottom:1px solid var(--line);position:sticky;top:41px;z-index:1}
+.chunk-search input{flex:1;min-width:0;padding:7px 11px;font-size:12.5px;border:1px solid #d9e0ec;border-radius:8px;background:#fff;color:var(--ink);outline:0}
+.chunk-search input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(59,110,245,.1)}
+.chunk-search-count{flex:0 0 auto;font-size:11.5px;color:var(--muted)}
+.chunk-preview mark,.chunk-body mark{background:#fff2a8;color:#8a5a00;padding:0 1px;border-radius:2px}
 .chunk-item{border-bottom:1px solid #f3f5f9}
 .chunk-item:last-child{border-bottom:0}
 .chunk-head{display:flex;align-items:center;gap:9px;padding:9px 13px 9px 22px;cursor:pointer;font-size:12px;color:var(--ink-2);transition:background .12s}
