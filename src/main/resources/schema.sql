@@ -226,3 +226,16 @@ CREATE TABLE IF NOT EXISTS prompt_config (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_by VARCHAR(100)
 );
+
+-- 多模态问答附件：图片以 base64 存库，不依赖浏览器本地存储
+CREATE TABLE IF NOT EXISTS chat_attachment (
+    id BIGSERIAL PRIMARY KEY,
+    session_id VARCHAR(100) NOT NULL,
+    user_id VARCHAR(100) NOT NULL,
+    file_name VARCHAR(255),
+    mime_type VARCHAR(100),
+    content_base64 TEXT NOT NULL,
+    question VARCHAR(2000),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_chat_attachment_session ON chat_attachment(session_id, created_at);

@@ -144,6 +144,18 @@ export default function IndexPage() {
   const [attachImages, setAttachImages] = useState<string[]>([])
   const [ctxOverrides, setCtxOverrides] = useState<Record<number, number>>({})
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
+
+  // 自绘模型浮层：点击浮层与触发器以外区域时自动收起
+  useEffect(() => {
+    if (!modelOpen) return
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest('.model-menu, .model-detail-float, .model-pick')) return
+      setModelOpen(false); setHoverModel(null); setCtxLevel3(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [modelOpen])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [force, setForce] = useState(0)   // 触发重渲染（流式增量）
   const [initializing, setInitializing] = useState(true)  // 刷新时先不渲染欢迎页，避免闪一下

@@ -100,6 +100,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ currentId: id, messages: [...cachedNow], switching: true })
     try {
       const list = await chatApi.history(id)
+      // 附件存服务端：一次拉取本会话全部图片，按问题文本匹配恢复（换设备也能看到）
+      let attachments: Array<{ question?: string; content: string }> = []
+      try {
+        const { http } = await import('@/api/http')
+        attachments = await http.get<Array<{ question?: string; content: string }>>(
+          '/api/chat/attachments?sessionId=' + encodeURIComponent(id)) || []
+      } catch { /* 附件接口异常不影响历史消息 */ }
       const msgs: ChatMessageExt[] = (list || []).map((m, i) => {
         const ts = normalizeTs(m.ts)
         return {
@@ -108,12 +115,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           usage: m.usage || undefined,
           nodeId: m.id, parentId: m.parentId,
           ts,
-          images: (() => {
-            if (m.role === 'assistant') return undefined
-            try {
-              const saved = JSON.parse(localStorage.getItem('wrk_images_' + id) || '{}') as Record<string, string[]>
-              return saved[m.content || ''] || undefined
-            } catch { return undefined }
+          images: m.role === 'assistant' ? undefined : (() => {
+            const matched = attachments.filter(a => a.question === (m.content || ''))
+            return matched.length ? matched.map(a => a.content) : undefined
           })(),
           // 回答完成时刻 = 开始时间 + 本次耗时：切会话/刷新后用它恢复卡片时间
           finishedAt: m.role === 'assistant' ? finishedAtFrom(ts, m.usage?.durationMs) : undefined,

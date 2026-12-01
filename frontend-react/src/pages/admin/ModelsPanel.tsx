@@ -371,7 +371,7 @@ export default function ModelsPanel() {
                 .then(j => { const r = String(j?.result || ''); if (r.startsWith('OK')) message.success('连接正常：' + r); else message.warning('测试未通过：' + r) })
                 .catch(e => message.error('测试失败：' + errMsg(e)))
             }}>测试连接</button>
-            <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
+
           </div>
           <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。{hasActiveEmb && '当前已有激活的向量模型，如需新增请先到下方列表停用旧模型。'}</div>
         

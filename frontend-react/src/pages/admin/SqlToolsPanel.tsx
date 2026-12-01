@@ -205,7 +205,7 @@ export default function SqlToolsPanel() {
               <option value="com.mysql.cj.jdbc.Driver">MySQL</option>
               <option value="oracle.jdbc.OracleDriver">Oracle</option>
             </select></div>
-          <div className="hint">本机测试库：URL 填 jdbc:postgresql://localhost:5432/water_object，用户 postgres，密码与本项目数据库相同（环境变量 DB_PASSWORD）；容器内网地址用 waterkb-pg。密码不明文回显（****** 表示保持原值）。</div>
+          <div className="hint">密码不明文回显，显示 ****** 表示保持原值。</div>
         </div>}
 
         {ds.sourceType === 'http' && <div className="ds-config">
