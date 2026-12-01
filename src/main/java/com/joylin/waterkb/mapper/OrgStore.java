@@ -17,9 +17,6 @@ import java.util.Set;
 
 /**
  * 组织（原名"空间"）登记表，<b>树状</b>结构。
- *
- *
- *
  */
 @Service
 public class OrgStore {
@@ -65,7 +62,6 @@ public class OrgStore {
 
     /**
      * 组织清单（扁平，含 parentKey；成员数由调用方按账号列表统计）。
-     *
      */
     public List<Map<String, Object>> list() {
         ensure();
@@ -169,7 +165,6 @@ public class OrgStore {
 
     /**
      * 调整上级组织（把整棵子树挪走，键值都不变）。
-     *
      */
     public void setParent(String key, String newParentKey) {
         ensure();
@@ -185,7 +180,6 @@ public class OrgStore {
 
     /**
      * 祖先链（从直接上级一路到根，不含自己）。
-     *
      */
     public List<String> ancestorKeys(String key) {
         ensure();
@@ -252,7 +246,6 @@ public class OrgStore {
 
     /**
      * 删除组织。
-     *
      */
     public void delete(String key, int members) {
         ensure();

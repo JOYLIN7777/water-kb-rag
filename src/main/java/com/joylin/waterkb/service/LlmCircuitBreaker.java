@@ -7,8 +7,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 面向大模型调用的极简熔断器（手写，不引入第三方依赖）。
- *
- *
  */
 @Component
 public class LlmCircuitBreaker {

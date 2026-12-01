@@ -12,8 +12,6 @@ import java.util.Map;
 
 /**
  * 组织名称字典（所有登录用户可读）。
- *
- *
  */
 @RestController
 @RequestMapping("/api")

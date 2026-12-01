@@ -21,8 +21,6 @@ import com.joylin.waterkb.config.RagProperties;
 
 /**
  * ES 向量存储适配器：实现 Spring AI 的 VectorStore 接口，底层完全走 ES。
- *
- *
  */
 @Component
 public class EsVectorStoreAdapter implements VectorStore {

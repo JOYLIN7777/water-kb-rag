@@ -7,8 +7,6 @@ import org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAu
 
 /**
  * 水利知识库智能问答系统（RAG）启动类。
- *
- *
  */
 @SpringBootApplication(exclude = PgVectorStoreAutoConfiguration.class)
 @ConfigurationPropertiesScan

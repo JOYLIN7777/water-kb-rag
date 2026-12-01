@@ -22,7 +22,6 @@ import java.util.regex.Pattern;
 
 /**
  * 扫描"代码里已经在用、但权限树里还没建"的权限码。
- *
  */
 @Service
 public class UnregisteredPermScanner {

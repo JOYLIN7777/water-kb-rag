@@ -10,7 +10,6 @@ import java.io.IOException;
 
 /**
  * React SPA 路由回退。
- *
  */
 @RestController
 public class ConsolePageController {

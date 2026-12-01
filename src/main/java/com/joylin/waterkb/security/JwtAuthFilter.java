@@ -24,7 +24,6 @@ import com.joylin.waterkb.service.JwtService;
 
 /**
  * 认证入口（企业级登录 + OIDC 骨架）。
- *
  */
 @Component
 @Order(1)

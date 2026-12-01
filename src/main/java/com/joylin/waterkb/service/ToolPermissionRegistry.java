@@ -13,8 +13,6 @@ import java.util.Set;
 
 /**
  * 工具权限注册表：模型想调工具，先过这道门。
- *
- *
  */
 @Component
 public class ToolPermissionRegistry {

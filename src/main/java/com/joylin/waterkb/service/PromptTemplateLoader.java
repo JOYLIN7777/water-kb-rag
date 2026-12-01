@@ -10,7 +10,6 @@ import java.util.Map;
 
 /**
  * Prompt 模板加载器：从 classpath 读取外置提示词模板并做占位符替换。
- *
  */
 @Component
 public class PromptTemplateLoader {
@@ -23,7 +22,6 @@ public class PromptTemplateLoader {
 
     /**
      * 加载模板并替换占位符。
-     *
      */
     public String render(String location, Map<String, String> vars) {
         Resource resource = resourceLoader.getResource(location);

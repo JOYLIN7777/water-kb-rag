@@ -13,9 +13,6 @@ import java.util.Map;
 
 /**
  * 会话清单持久化（PostgreSQL chat_session 表）。
- *
- *
- *
  */
 @Service
 public class ChatSessionStore {
@@ -61,7 +58,6 @@ public class ChatSessionStore {
 
     /**
      * 当前账号的会话清单，按最近更新倒序。
-     *
      */
     public List<Map<String, Object>> list() {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -102,7 +98,6 @@ public class ChatSessionStore {
 
     /**
      * 组织合并时把会话一并迁到新组织。
-     *
      */
     public int migrateTenant(String from, String to) {
         if (mapper == null || from == null || from.isBlank() || to == null || to.isBlank() || from.equals(to)) return 0;

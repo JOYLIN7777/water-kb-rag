@@ -22,8 +22,6 @@ import java.util.Map;
 
 /**
  * Elasticsearch 基础设施：索引初始化、健康检查、REST 调用封装。
- *
- *
  */
 @Service
 public class EsIndexService {
@@ -239,7 +237,6 @@ public class EsIndexService {
      * 按文件名删除（先 _delete_by_query，再 refresh）。
      * 范围由 {@link DocVisibilityService#deleteScopeFilter()} 决定：非 admin 只删本部门的同名文档，
      * 祖先下发的、兄弟部门的同名文档不会被误删（同名跨部门在列表里是独立条目）。
-     *
      */
     public int deleteByFileName(String fileName, String tenantId) {
         // fileName 本身就是 keyword 类型，没有 .keyword 子字段
@@ -278,7 +275,6 @@ public class EsIndexService {
 
     /**
      * 某个组织名下的切片数。
-     *
      */
     public long countByTenant(String tenant) {
         if (tenant == null || tenant.isBlank()) return 0;
@@ -316,7 +312,6 @@ public class EsIndexService {
 
     /**
      * 文档清单：按（部门, 文件名）复合键聚合切片数与可见范围，只看当前账号可见的文档。
-     *
      */
     public JsonNode listDocuments() {
         String dsl = """
@@ -332,7 +327,6 @@ public class EsIndexService {
 
     /**
      * 某份文档的全部切片（按 chunkIndex 升序），供后台「分片预览」树状展开。
-     *
      *
      */
     public java.util.Map<String, Object> listChunks(String fileName) {

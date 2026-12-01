@@ -21,7 +21,6 @@ import com.joylin.waterkb.security.RequirePermission;
 
 /**
  * 权限节点目录：菜单权限页的数据源，支持查看、编辑、新增、删除。
- *
  */
 @Service
 public class PermissionCatalog {

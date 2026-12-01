@@ -31,7 +31,9 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
     @Override
     public String sourceName() { return "jdbc"; }
 
-    /** 按配置（优先后台表单，其次环境变量）构造并缓存 JdbcTemplate */
+    /**
+     * 按配置（优先后台表单，其次环境变量）构造并缓存 JdbcTemplate
+     */
     private JdbcTemplate jdbc() {
         Map<String, Object> cfg = parseCfg();
         String url = str(cfg, "url", System.getenv("WATER_DB_URL"));

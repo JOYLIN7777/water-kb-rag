@@ -47,7 +47,6 @@ public class DocumentController {
     /**
      * 上传文档：解析 → 切片 → 向量化入库。
      * 支持的格式与解析服务共用同一份定义（避免两处硬编码不一致）。
-     *
      */
     @PostMapping("/upload")
     @RequirePermission(Permission.DOC_WRITE)

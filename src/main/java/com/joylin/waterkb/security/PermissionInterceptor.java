@@ -18,7 +18,6 @@ import com.joylin.waterkb.service.RolePermissions;
 
 /**
  * 权限拦截器：在 Controller 方法执行前校验 {@link RequirePermission} 声明的权限码。
- *
  */
 @Component
 public class PermissionInterceptor implements HandlerInterceptor {

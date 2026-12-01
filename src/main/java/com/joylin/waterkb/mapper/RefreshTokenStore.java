@@ -11,8 +11,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 令牌会话存储：refresh token 白名单 + access token 登出黑名单。
- *
- *
  */
 @Component
 public class RefreshTokenStore {

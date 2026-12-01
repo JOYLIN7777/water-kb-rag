@@ -63,6 +63,8 @@ public class SqlRuntimeConfig {
         return rows == null || rows <= 0 ? SqlToolConstant.DEFAULT_MAX_ROWS : rows;
     }
 
-    /** 后台保存后主动清缓存，立即生效 */
+    /**
+     * 后台保存后主动清缓存，立即生效
+     */
     public void invalidate() { cachedAt = 0; }
 }

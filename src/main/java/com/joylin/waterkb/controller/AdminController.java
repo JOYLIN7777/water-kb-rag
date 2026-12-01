@@ -31,7 +31,6 @@ import com.joylin.waterkb.service.LoginCryptoService;
 
 /**
  * 管理后台接口：用户查询与维护、角色权限、登录日志。
- *
  */
 @RestController
 @RequestMapping("/api/admin")
@@ -73,7 +72,6 @@ public class AdminController {
 
     /**
      * 组织清单 + 成员数：组织架构页的主数据。
-     *
      */
     @GetMapping("/orgs")
     public List<Map<String, Object>> orgList() {
@@ -108,7 +106,6 @@ public class AdminController {
 
     /**
      * 更新组织：改名与调整上级都可选。
-     *
      */
     @PutMapping("/orgs/{key}")
     public Map<String, Object> updateOrg(@PathVariable String key, @RequestBody Map<String, Object> body) {
@@ -120,7 +117,6 @@ public class AdminController {
 
     /**
      * 删除组织。
-     *
      */
     @DeleteMapping("/orgs/{key}")
     public Map<String, Object> deleteOrg(@PathVariable String key,
@@ -310,7 +306,6 @@ public class AdminController {
 
     /**
      * 待处理的密码重置申请：待审批 + 已发码未使用（后者便于回答"码给了怎么没用"）。
-     *
      */
     @GetMapping("/password-resets")
     public List<Map<String, Object>> passwordResets() {

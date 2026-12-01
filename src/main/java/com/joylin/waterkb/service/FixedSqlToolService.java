@@ -43,7 +43,9 @@ public class FixedSqlToolService {
         this.permissions = permissions;
     }
 
-    /** 把所有启用的固定 SQL 工具转成 ToolCallback，供 ChatClient 注册 */
+    /**
+     * 把所有启用的固定 SQL 工具转成 ToolCallback，供 ChatClient 注册
+     */
     public ToolCallback[] toolCallbacks() {
         List<SqlTool> tools;
         try { tools = mapper.findEnabled(); }
@@ -70,7 +72,9 @@ public class FixedSqlToolService {
                 .build();
     }
 
-    /** 把参数定义 JSON 转成 JSON Schema（object + properties + required） */
+    /**
+     * 把参数定义 JSON 转成 JSON Schema（object + properties + required）
+     */
     private String inputSchema(String paramsJson) {
         try {
             List<Map<String, Object>> params = objectMapper.readValue(
@@ -97,7 +101,9 @@ public class FixedSqlToolService {
         }
     }
 
-    /** 用参数值填充 SQL 模板；单引号转义防注入；缺参返回 null */
+    /**
+     * 用参数值填充 SQL 模板；单引号转义防注入；缺参返回 null
+     */
     public static String fillTemplate(String template, Map<String, Object> args) {
         Matcher m = PARAM.matcher(template == null ? "" : template);
         StringBuffer sb = new StringBuffer();
@@ -112,7 +118,9 @@ public class FixedSqlToolService {
         return sb.toString();
     }
 
-    /** 执行固定 SQL 工具：填参数 → SqlGuard 校验 → provider 查询 */
+    /**
+     * 执行固定 SQL 工具：填参数 → SqlGuard 校验 → provider 查询
+     */
     private String execute(SqlTool tool, Map<String, Object> args) {
         String denied = permissions.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY);
         if (denied != null) return "{\"error\":\"PERMISSION_DENIED\",\"message\":\"当前账号未开通水文数据查询权限\"}";

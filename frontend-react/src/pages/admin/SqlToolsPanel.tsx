@@ -97,6 +97,7 @@ export default function SqlToolsPanel() {
       await load()
       // 保存后自动读取该数据源的表，无需再点「刷新表列表」
       await loadTables()
+      setEditDs(false)
     } catch (e: unknown) { message.error(errMsg(e) || '保存失败') }
   }
 
@@ -105,6 +106,7 @@ export default function SqlToolsPanel() {
 
   /** 连接配置：类型化字段（保存时序列化成 configJson） */
   const [cfg, setCfg] = useState<Record<string, string>>({})
+  const [editDs, setEditDs] = useState(false)
   useEffect(() => {
     try { setCfg(JSON.parse(ds.configJson || '{}')) } catch { setCfg({}) }
   }, [ds.configJson])
@@ -162,34 +164,41 @@ export default function SqlToolsPanel() {
       </div>
 
       <div className="card">
-        <div className="card-head"><h3>数据源配置</h3></div>
+        <div className="card-head"><h3>数据源配置</h3>
+          {!editDs
+            ? <button className="btn btn-sm" onClick={() => setEditDs(true)}>编辑配置</button>
+            : <span className="ds-actions">
+              <button className="btn btn-sm" onClick={() => { setEditDs(false); void load() }}>取消</button>
+              <button className="btn btn-sm primary-btn" onClick={() => void saveDs()}>保存配置</button>
+            </span>}
+        </div>
         <div className="row">
           <div className="field"><label>数据源类型</label>
-            <select value={ds.sourceType} onChange={e => setDs({ ...ds, sourceType: e.target.value })}>
+            <select disabled={!editDs} value={ds.sourceType} onChange={e => setDs({ ...ds, sourceType: e.target.value })}>
               <option value="mock">mock（占位数据）</option>
               <option value="jdbc">jdbc（直连水文库）</option>
               <option value="http">http（业务接口）</option>
             </select></div>
           <div className="field"><label>最大返回行数</label>
-            <input type="number" min={1} max={2000} value={ds.maxRows}
+            <input disabled={!editDs} type="number" min={1} max={2000} value={ds.maxRows}
               onChange={e => setDs({ ...ds, maxRows: Number(e.target.value) || 200 })} /></div>
         </div>
 
         {/* 按数据源类型显示不同配置 */}
         {ds.sourceType === 'jdbc' && <div className="ds-config">
           <div className="field"><label>JDBC URL</label>
-            <input value={cfg.url || ''} placeholder="jdbc:postgresql://localhost:5432/water_object"
+            <input disabled={!editDs} value={cfg.url || ''} placeholder="jdbc:postgresql://localhost:5432/water_object"
               onChange={e => setCfgField('url', e.target.value)} /></div>
           <div className="row">
             <div className="field"><label>用户名</label>
-              <input value={cfg.user || ''} placeholder="postgres"
+              <input disabled={!editDs} value={cfg.user || ''} placeholder="postgres"
                 onChange={e => setCfgField('user', e.target.value)} /></div>
             <div className="field"><label>密码</label>
-              <input type="password" value={cfg.password || ''} placeholder="本机数据库密码，留空保持原值"
+              <input disabled={!editDs} type="password" value={cfg.password || ''} placeholder="本机数据库密码，留空保持原值"
                 onChange={e => setCfgField('password', e.target.value)} /></div>
           </div>
           <div className="field"><label>数据库类型</label>
-            <select value={cfg.driver || 'org.postgresql.Driver'}
+            <select disabled={!editDs} value={cfg.driver || 'org.postgresql.Driver'}
               onChange={e => setCfgField('driver', e.target.value)}>
               <option value="org.postgresql.Driver">PostgreSQL</option>
               <option value="dm.jdbc.driver.DmDriver">达梦 DM</option>
@@ -201,10 +210,10 @@ export default function SqlToolsPanel() {
 
         {ds.sourceType === 'http' && <div className="ds-config">
           <div className="field"><label>查询接口地址</label>
-            <input value={cfg.url || ''} placeholder="http://host/api/query"
+            <input disabled={!editDs} value={cfg.url || ''} placeholder="http://host/api/query"
               onChange={e => setCfgField('url', e.target.value)} /></div>
           <div className="field"><label>访问令牌（可选）</label>
-            <input type="password" value={cfg.token || ''} placeholder="留空表示保持原值"
+            <input disabled={!editDs} type="password" value={cfg.token || ''} placeholder="留空表示保持原值"
               onChange={e => setCfgField('token', e.target.value)} /></div>
           <div className="hint">接口约定：POST 查询（body 含 sql），GET /tables 返回表名数组；鉴权头 Authorization: Bearer &lt;token&gt;。</div>
         </div>}
@@ -212,45 +221,45 @@ export default function SqlToolsPanel() {
         {ds.sourceType === 'mock' && <div className="hint">mock 模式返回占位数据，无需连接配置，用于功能演示。</div>}
 
         <div className="field"><label>表结构说明（可选，供模型生成 SQL 时参考）</label>
-          <textarea rows={3} value={ds.schemaText} onChange={e => setDs({ ...ds, schemaText: e.target.value })}
+          <textarea disabled={!editDs} rows={3} value={ds.schemaText} onChange={e => setDs({ ...ds, schemaText: e.target.value })}
             placeholder="st_hdm_r(stcd VARCHAR, level NUMERIC, flow NUMERIC, ts TIMESTAMP) 站点水位流量实测" /></div>
 
         <div className="field">
           <label>表名白名单（左侧全部表 → 右侧允许查询的表）</label>
           <div className="table-check-toolbar">
             <span className="hint" style={{ margin: 0 }}>来源：{tablesSource || '—'} · 已选 {selectedTables.length} / {allTables.length} 张</span>
-            <button className="btn btn-sm" onClick={() => void loadTables()} disabled={loadingTables}>
+            <button className="btn btn-sm" onClick={() => void loadTables()} disabled={loadingTables || !editDs}>
               {loadingTables ? '读取中…' : '刷新表列表'}</button>
           </div>
           <div className="table-transfer">
-            <div className="tt-col"><div className="tt-head">全部表 <input value={leftSearch}
+            <div className="tt-col"><div className="tt-head">全部表 <input disabled={!editDs} value={leftSearch}
               onChange={e => setLeftSearch(e.target.value)} placeholder="搜索表名" /></div>
               <div className="tt-body">
                 {available.length === 0
                   ? <div className="hint">无可添加的表</div>
                   : available.map(name => <label className="tt-item" key={name}>
-                    <input type="checkbox" checked={leftChecked.includes(name)} onChange={e =>
+                    <input disabled={!editDs} type="checkbox" checked={leftChecked.includes(name)} onChange={e =>
                       setLeftChecked(e.target.checked ? [...leftChecked, name] : leftChecked.filter(x => x !== name))
                     } /><span>{name}</span></label>)}
               </div>
             </div>
             <div className="tt-actions">
-              <button className="btn btn-sm" onClick={() => moveChecked(true)}>→</button>
-              <button className="btn btn-sm" onClick={() => moveChecked(false)}>←</button>
+              <button className="btn btn-sm" disabled={!editDs} onClick={() => moveChecked(true)}>→</button>
+              <button className="btn btn-sm" disabled={!editDs} onClick={() => moveChecked(false)}>←</button>
             </div>
             <div className="tt-col"><div className="tt-head">已选表（{selectedTables.length}）</div>
               <div className="tt-body">
                 {selectedTables.length === 0
                   ? <div className="hint">尚未选择</div>
                   : selectedTables.map(name => <label className="tt-item" key={name}>
-                    <input type="checkbox" checked={rightChecked.includes(name)} onChange={e =>
+                    <input disabled={!editDs} type="checkbox" checked={rightChecked.includes(name)} onChange={e =>
                       setRightChecked(e.target.checked ? [...rightChecked, name] : rightChecked.filter(x => x !== name))
                     } /><span>{name}</span></label>)}
               </div>
             </div>
           </div>
         </div>
-        <button className="primary-btn" onClick={() => void saveDs()}>保存配置</button>
+        {editDs && <button className="primary-btn" onClick={() => void saveDs()}>保存配置</button>}
       </div>
     </div>
 

@@ -4,7 +4,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Elasticsearch 连接与检索参数，外置到 application.yml 的 es 前缀下。
- *
  */
 @ConfigurationProperties(prefix = "es")
 public class EsProperties {

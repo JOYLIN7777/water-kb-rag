@@ -33,7 +33,6 @@ import com.joylin.waterkb.model.ModelConfig;
 
 /**
  * 问答与工具接口。
- *
  */
 @RestController
 @RequestMapping("/api/chat")

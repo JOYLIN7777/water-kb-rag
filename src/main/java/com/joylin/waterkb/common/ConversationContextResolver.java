@@ -14,7 +14,9 @@ public final class ConversationContextResolver {
 
     private ConversationContextResolver() {}
 
-    /** 是否为无实义的简短确认（归一化标点空白后最多 12 字） */
+    /**
+     * 是否为无实义的简短确认（归一化标点空白后最多 12 字）
+     */
     public static boolean isBareConfirmation(String question) {
         if (question == null) return false;
         String q = normalize(question);
@@ -41,7 +43,9 @@ public final class ConversationContextResolver {
         return question;
     }
 
-    /** 从助手回复末尾几句中提取提议（是否/要不要/需要我/可以帮你…） */
+    /**
+     * 从助手回复末尾几句中提取提议（是否/要不要/需要我/可以帮你…）
+     */
     public static String extractProposal(String assistantText) {
         if (assistantText == null) return null;
         String[] parts = assistantText.split("(?<=[。！？!?；;])\\s*");

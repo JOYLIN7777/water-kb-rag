@@ -10,7 +10,6 @@ import java.util.List;
 
 /**
  * 种子变更对账：解决「种子 JSON 改了，但数据库旧记录还在，重启后又从 DB 读回来」的问题。
- *
  */
 @Component
 public class SeedReconciler {

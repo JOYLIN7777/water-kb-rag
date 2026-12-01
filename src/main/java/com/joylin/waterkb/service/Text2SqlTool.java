@@ -35,7 +35,9 @@ public class Text2SqlTool {
     private final SqlRuntimeConfig runtimeConfig;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    /** 注入给模型的水文库表结构（配置），如：st_hdm_r(stcd,level,flow,ts) 站点水位流量 */
+    /**
+     * 注入给模型的水文库表结构（配置），如：st_hdm_r(stcd,level,flow,ts) 站点水位流量
+     */
     @Value("${water.data.schema:}")
     private String schema;
 

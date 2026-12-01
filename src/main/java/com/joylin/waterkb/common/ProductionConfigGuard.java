@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 
 /**
  * 生产配置守卫。
- *
  */
 @Component
 public class ProductionConfigGuard {

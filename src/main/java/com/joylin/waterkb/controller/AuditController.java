@@ -22,7 +22,6 @@ import java.util.Map;
 
 /**
  * 审计查询端点。
- *
  */
 @RestController
 @RequestMapping("/api/audit")

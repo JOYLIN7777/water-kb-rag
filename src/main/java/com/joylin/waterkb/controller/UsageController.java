@@ -28,7 +28,6 @@ import java.util.Map;
 
 /**
  * 用量统计：对接阿里云百炼官方 /api/v1/agentstudio/usage/summary 接口。
- *
  */
 @RestController
 @RequestMapping("/api/usage")
@@ -62,7 +61,6 @@ public class UsageController {
 
     /**
      * 今日 / 本月请求次数与 Token 消耗，以及按模型明细。
-     *
      */
     @GetMapping("/summary")
     public Map<String, Object> summary() {
@@ -122,7 +120,6 @@ public class UsageController {
 
     /**
      * 逐次调用明细：把「今日/本月消耗」钻取到每一次问答。
-     *
      */
     @GetMapping("/records")
     public Map<String, Object> records(@RequestParam(defaultValue = "today") String scope,

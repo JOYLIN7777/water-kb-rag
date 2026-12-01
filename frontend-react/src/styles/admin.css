@@ -562,3 +562,8 @@
   .usage-grid .trend-chart{height:120px}
   .usage-grid .card{min-height:auto}
   .usage-note{margin-top:4px}
+
+  /* 数据源只读态 */
+  .ds-actions{display:inline-flex;gap:8px}
+  .ds-config input:disabled,.ds-config select:disabled,.ds-config textarea:disabled{opacity:1;
+    background:#f8fafc;color:var(--ink-2);cursor:default;border-color:transparent}

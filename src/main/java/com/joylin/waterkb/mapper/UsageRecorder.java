@@ -14,8 +14,6 @@ import java.util.Map;
 
 /**
  * 本地模型用量记录：每次真实调用对话模型后落一条记录。
- *
- *
  */
 @Service
 public class UsageRecorder {
@@ -40,7 +38,6 @@ public class UsageRecorder {
 
     /**
      * 记录一次真实模型调用，并带上会话与提问原文。
-     *
      */
     public void record(String userId, String model, long promptTokens, long completionTokens,
                        long durationMs, String sessionId, String question) {
@@ -65,18 +62,21 @@ public class UsageRecorder {
 
     /**
      * 逐次调用明细（用量页钻取用）。
-     *
      */
     public List<Map<String, Object>> records(String scope, int limit) {
         return records(scope, limit, null);
     }
 
-    /** admin：按月份(YYYY-MM)或具体日期(YYYY-MM-DD)过滤明细 */
+    /**
+     * admin：按月份(YYYY-MM)或具体日期(YYYY-MM-DD)过滤明细
+     */
     public List<Map<String, Object>> recordsByPeriod(String scope, int limit, String month, String date) {
         return records(scope, limit, null, null, month, date);
     }
 
-    /** 部门：按月份/日期过滤本部门明细 */
+    /**
+     * 部门：按月份/日期过滤本部门明细
+     */
     public List<Map<String, Object>> recordsByTenant(String scope, int limit, String tenant, String month, String date) {
         return records(scope, limit, tenant, null, month, date);
     }
@@ -103,13 +103,17 @@ public class UsageRecorder {
         return records(scope, limit, tenant, user, null, null);
     }
 
-    /** month=YYYY-MM / date=YYYY-MM-DD；date 优先于 month */
+    /**
+     * month=YYYY-MM / date=YYYY-MM-DD；date 优先于 month
+     */
     private List<Map<String, Object>> records(String scope, int limit, String tenant, String user,
                                               String month, String date) {
         return records(scope, limit, tenant, user, month, date, null);
     }
 
-    /** 带分页偏移的明细查询；offset 为空时不分页 */
+    /**
+     * 带分页偏移的明细查询；offset 为空时不分页
+     */
     private List<Map<String, Object>> records(String scope, int limit, String tenant, String user,
                                               String month, String date, Integer offset) {
         int cap = Math.min(Math.max(limit <= 0 ? 200 : limit, 1), 500);
@@ -145,7 +149,9 @@ public class UsageRecorder {
         }
     }
 
-    /** 数据库行转前端记录 */
+    /**
+     * 数据库行转前端记录
+     */
     private List<Map<String, Object>> mapRows(List<Map<String, Object>> rows) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
@@ -256,7 +262,9 @@ public class UsageRecorder {
         return out;
     }
 
-    /** 计算筛选条件的起止时间，返回 [start, end] */
+    /**
+     * 计算筛选条件的起止时间，返回 [start, end]
+     */
     private java.sql.Timestamp[] timeRange(String scope, String month, String date) {
         LocalDate today = LocalDate.now(ZONE);
         LocalDate from = "month".equalsIgnoreCase(scope) ? today.withDayOfMonth(1) : today;
