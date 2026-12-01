@@ -39,4 +39,13 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
         // 数据库账号本身也只授予 SELECT 权限（双重保险）
         return jdbc.queryForList(sql);
     }
+
+    @Override
+    public List<String> listTables() {
+        // 只读查询元数据：当前库 public schema 下的所有表/视图
+        return jdbc.queryForList(
+                "SELECT table_name FROM information_schema.tables "
+                        + "WHERE table_schema = 'public' AND table_type IN ('BASE TABLE','VIEW') "
+                        + "ORDER BY table_name", String.class);
+    }
 }

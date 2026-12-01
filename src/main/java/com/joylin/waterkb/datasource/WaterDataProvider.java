@@ -23,4 +23,11 @@ public interface WaterDataProvider {
 
     /** 数据源是否可用（未配置连接信息时返回 false，调用方据此降级） */
     default boolean available() { return true; }
+
+    /**
+     * 列出数据源中的表（供后台白名单勾选）。
+     * jdbc 查 information_schema；http 调接口；mock 给示例。
+     * @return 表名列表
+     */
+    default List<String> listTables() { return List.of(); }
 }

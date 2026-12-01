@@ -37,6 +37,29 @@ public class HttpWaterDataProvider implements WaterDataProvider {
 
     @Override
     @SuppressWarnings("unchecked")
+    public List<String> listTables() {
+        if (!available()) return List.of();
+        try {
+            // 约定：基址 + /tables 返回表名数组或 {tables:[...]}
+            String tablesUrl = url.endsWith("/") ? url + "tables" : url + "/tables";
+            Object result = client.get().uri(tablesUrl)
+                    .header("Authorization", "Bearer " + token)
+                    .retrieve().body(Object.class);
+            if (result instanceof List<?> list) {
+                return list.stream().map(String::valueOf).toList();
+            }
+            if (result instanceof Map<?, ?> map && map.get("tables") instanceof List<?> list) {
+                return list.stream().map(String::valueOf).toList();
+            }
+            return List.of();
+        } catch (Exception e) {
+            log.warn("从接口获取表列表失败：{}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
     public List<Map<String, Object>> query(String sql) {
         if (!available()) throw new IllegalStateException("未配置水情查询接口地址 water.data.http.url");
         try {
