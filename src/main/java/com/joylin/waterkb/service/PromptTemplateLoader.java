@@ -15,21 +15,41 @@ import java.util.Map;
 public class PromptTemplateLoader {
 
     private final ResourceLoader resourceLoader;
+    private final com.joylin.waterkb.mapper.PromptConfigMapper promptConfigMapper;
+    private final java.util.concurrent.ConcurrentHashMap<String, String> cache = new java.util.concurrent.ConcurrentHashMap<>();
 
-    public PromptTemplateLoader(ResourceLoader resourceLoader) {
+    public PromptTemplateLoader(ResourceLoader resourceLoader,
+                                com.joylin.waterkb.mapper.PromptConfigMapper promptConfigMapper) {
         this.resourceLoader = resourceLoader;
+        this.promptConfigMapper = promptConfigMapper;
+    }
+
+    /** 供后台保存后刷新缓存 */
+    public void invalidate(String location) {
+        cache.remove(location);
     }
 
     /**
-     * 加载模板并替换占位符。
+     * 加载模板并替换占位符。后台配置优先于 classpath 默认值。
      */
     public String render(String location, Map<String, String> vars) {
-        Resource resource = resourceLoader.getResource(location);
-        String template;
-        try (InputStream in = resource.getInputStream()) {
-            template = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            throw new IllegalStateException("Prompt 模板加载失败：" + location, e);
+        String template = cache.get(location);
+        if (template == null) {
+            // 后台配置的模板优先级最高；读取失败时退回 classpath，保证系统可用
+            String fromDb = null;
+            try { fromDb = promptConfigMapper.findContent(location); } catch (Exception ignored) { }
+            if (fromDb != null && !fromDb.isBlank()) {
+                template = fromDb;
+            } else {
+                Resource resource = resourceLoader.getResource(location);
+                try (InputStream in = resource.getInputStream()) {
+                    template = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                } catch (Exception e) {
+                    throw new IllegalStateException("Prompt 模板加载失败：" + location, e);
+                }
+            }
+            cache.putIfAbsent(location, template);
+            template = cache.get(location);
         }
         for (Map.Entry<String, String> entry : vars.entrySet()) {
             template = template.replace("{" + entry.getKey() + "}", entry.getValue());

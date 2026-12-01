@@ -26,11 +26,23 @@ public interface UsageMapper {
                                       @Param("user") String user, @Param("limit") int limit,
                                       @Param("offset") Integer offset);
 
+    /** 带账号/模型筛选的明细查询 */
+    List<Map<String, Object>> records(@Param("start") Timestamp start, @Param("end") Timestamp end,
+                                      @Param("tenant") String tenant, @Param("user") String user,
+                                      @Param("limit") int limit, @Param("offset") Integer offset,
+                                      @Param("filterUser") String filterUser,
+                                      @Param("filterModel") String filterModel);
+
     /**
      * 请求次数：tenant/user 为空则不过滤
      */
     long count(@Param("start") Timestamp start, @Param("end") Timestamp end,
                @Param("tenant") String tenant, @Param("user") String user);
+
+    /** 带账号/模型筛选的计数 */
+    long count(@Param("start") Timestamp start, @Param("end") Timestamp end,
+               @Param("tenant") String tenant, @Param("user") String user,
+               @Param("filterUser") String filterUser, @Param("filterModel") String filterModel);
 
     /**
      * Token 合计：tenant/user 为空则不过滤

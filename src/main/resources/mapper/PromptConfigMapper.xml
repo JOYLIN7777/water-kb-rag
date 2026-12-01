@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.joylin.waterkb.mapper.PromptConfigMapper">
+    <select id="findContent" resultType="string">
+        SELECT content FROM prompt_config WHERE prompt_key = #{key}
+    </select>
+    <insert id="upsert">
+        INSERT INTO prompt_config(prompt_key, content, updated_at, updated_by)
+        VALUES (#{key}, #{content}, CURRENT_TIMESTAMP, #{updatedBy})
+        ON CONFLICT (prompt_key) DO UPDATE SET
+            content = EXCLUDED.content,
+            updated_at = CURRENT_TIMESTAMP,
+            updated_by = EXCLUDED.updated_by
+    </insert>
+</mapper>

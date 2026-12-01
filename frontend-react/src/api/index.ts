@@ -148,6 +148,12 @@ export const modelApi = {
   testDraft: (body: unknown) => http.post('/api/models/test', body)
 }
 
+export const promptApi = {
+  get: () => http.get<Record<string, { content: string; customized: boolean; location: string }>>('/api/prompts'),
+  save: (content: string) => http.put('/api/prompts', { rag: content }),
+  reset: () => http.put('/api/prompts/reset', { key: 'rag' })
+}
+
 export const adminApi = {
   users: (params?: string) => http.get<Array<Record<string, unknown>>>('/api/admin/users' + (params || '')),
   createUser: (body: unknown) => http.post('/api/admin/users', body),

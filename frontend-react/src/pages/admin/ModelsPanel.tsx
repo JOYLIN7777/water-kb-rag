@@ -3,6 +3,7 @@ import { CONTEXT_WINDOW_OPTIONS, formatWindow } from '@/lib/contextWindow'
 import { useEffect, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
+import { promptApi } from '@/api'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import '@/styles/admin.css'
@@ -20,6 +21,9 @@ export default function ModelsPanel() {
   const [models, setModels] = useState<Model[]>([])
   const [form, setForm] = useState({ ...EMPTY })
   const [createOpen, setCreateOpen] = useState(false)
+  const [promptText, setPromptText] = useState('')
+  const [promptCustom, setPromptCustom] = useState(false)
+  const [promptEdit, setPromptEdit] = useState(false)
   const [editing, setEditing] = useState<Model | null>(null)
   const [editForm, setEditForm] = useState({ ...EDIT_EMPTY })
   const [err, setErr] = useState('')
@@ -34,6 +38,13 @@ export default function ModelsPanel() {
     } catch (e: unknown) { setErr(errMsg(e) || '加载失败') }
   }
   useEffect(() => { void load() }, [])
+  useEffect(() => {
+    void promptApi.get().then(j => {
+      const p = j?.rag
+      setPromptText(p?.content || '')
+      setPromptCustom(!!p?.customized)
+    }).catch(() => { /* 权限不足或接口异常时不显示 */ })
+  }, [])
 
   async function create() {
     const body = {
@@ -228,6 +239,30 @@ export default function ModelsPanel() {
       </div>
 
       {/* 编辑模型配置：后端 PUT 已支持「Key 留空/脱敏串保持原值」 */}
+      <div className="card prompt-card">
+        <div className="card-head"><h3>RAG 系统提示词</h3>
+          {!promptEdit
+            ? <button className="btn btn-sm" onClick={() => setPromptEdit(true)}>编辑提示词</button>
+            : <span className="ds-actions">
+              <button className="btn btn-sm" onClick={() => { setPromptEdit(false); void promptApi.get().then(j => setPromptText(j?.rag?.content || '')) }}>取消</button>
+              <button className="btn btn-sm primary-btn" onClick={() => {
+                void promptApi.save(promptText).then(() => {
+                  setPromptCustom(true); setPromptEdit(false); message.success('提示词已保存，下次提问生效')
+                }).catch(e => message.error('保存失败：' + errMsg(e)))
+              }}>保存</button>
+              <button className="btn btn-sm" onClick={() => {
+                void promptApi.reset().then(() => {
+                  void promptApi.get().then(j => { setPromptText(j?.rag?.content || ''); setPromptCustom(false) })
+                  setPromptEdit(false); message.success('已恢复内置默认')
+                })
+              }}>恢复默认</button>
+            </span>}
+        </div>
+        <div className="hint">{promptCustom ? '当前使用后台自定义提示词' : '当前使用内置默认提示词'} · 支持 &#123;context&#125; 和 &#123;history&#125; 占位符，修改后下次提问生效。</div>
+        <textarea className="prompt-editor" rows={12} value={promptText} disabled={!promptEdit}
+          onChange={e => setPromptText(e.target.value)} spellCheck={false} />
+      </div>
+
       <WbModal size="md" title={'编辑模型配置 · ' + (editing?.name || '')} open={!!editing}
         okText="保存修改" cancelText="取消" onOk={() => void saveEdit()} onCancel={() => setEditing(null)}>
         <div className="row">
