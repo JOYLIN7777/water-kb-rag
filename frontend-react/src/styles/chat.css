@@ -434,27 +434,36 @@
 
 
 /* ===== 侧边提问跳转（唯一一套规则） =====
-   最小化：竖排「提问 N」细条
-   hover：展开横向列表，固定高度约 12 条，超出滚动 */
+   最小化：固定条数小横线 + 顶部渐隐（WorkBuddy 风格）
+   hover：展开文字列表，固定高度可滚动 */
 .ask-jump{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:60;
-  width:26px;max-height:70vh;display:flex;flex-direction:column;
-  align-items:center;background:rgba(255,255,255,.94);border:1px solid var(--line);
+  width:26px;display:flex;flex-direction:column;align-items:center;
+  background:rgba(255,255,255,.94);border:1px solid var(--line);
   border-radius:8px;box-shadow:0 3px 16px rgba(20,40,80,.10);padding:8px 0;
   overflow:visible;transition:width .18s ease}
-.ask-jump:hover{width:290px;align-items:stretch;padding:10px 12px;max-height:none}
-.ask-jump-hint{display:block;writing-mode:vertical-rl;letter-spacing:2px;font-size:11px;
-  color:var(--muted);line-height:1.4;white-space:nowrap}
-.ask-jump:hover .ask-jump-hint{display:none}
-.ask-jump-list{display:none;width:100%;flex-direction:column;gap:2px;
-  max-height:330px;overflow-y:auto;overflow-x:hidden;
-  writing-mode:horizontal-tb;overscroll-behavior:contain}
-.ask-jump:hover .ask-jump-list{display:flex}
+.ask-jump:hover{width:290px;align-items:stretch;padding:10px 12px}
+.ask-jump-hint{display:none}
+/* 最小化：列表始终显示，只露小横线；固定 18 条，顶部渐隐 */
+.ask-jump-list{display:flex;width:100%;flex-direction:column;gap:4px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 38%,#000 100%);
+  mask-image:linear-gradient(to bottom,transparent 0%,#000 38%,#000 100%)}
+.ask-jump-item{flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  width:100%;height:10px;padding:0;color:var(--muted);font-size:0;line-height:0;
+  border:0;background:transparent;cursor:pointer}
+.ask-jump-item:nth-child(n+19){display:none}
+.ask-jump-dash{display:block;width:14px;height:1px;background:currentColor;opacity:.45;flex:none}
+/* hover：展开文字列表，限高可滚动，恢复全部条数 */
+.ask-jump:hover .ask-jump-list{overflow-y:auto;overflow-x:hidden;gap:2px;
+  max-height:330px;overscroll-behavior:contain;
+  -webkit-mask-image:none;mask-image:none}
+.ask-jump:hover .ask-jump-item{justify-content:flex-start;height:auto;font-size:12px;
+  line-height:18px;text-align:left;padding:5px 8px;border-radius:5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ask-jump:hover .ask-jump-item:nth-child(n+19){display:flex}
+.ask-jump:hover .ask-jump-dash{display:none}
 .ask-jump-list::-webkit-scrollbar{width:5px}
 .ask-jump-list::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
-.ask-jump-item{flex:0 0 auto;display:block;width:100%;border:0;background:transparent;
-  color:var(--muted);font-size:12px;line-height:18px;text-align:left;cursor:pointer;
-  padding:5px 8px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  writing-mode:horizontal-tb}
-.ask-jump-item:hover{background:#f4f7fd;color:var(--primary)}
-.ask-jump-item.msg-located{color:var(--primary);font-weight:600;background:#eef4ff}
-.ask-jump-dash{display:none}
+.ask-jump-item:hover{color:var(--primary)}
+.ask-jump:hover .ask-jump-item:hover{background:#f4f7fd}
+.ask-jump-item.msg-located{color:var(--primary);font-weight:600}
+.ask-jump:hover .ask-jump-item.msg-located{background:#eef4ff}
