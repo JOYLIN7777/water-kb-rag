@@ -497,3 +497,9 @@
   .tt-item:hover{background:#f6f9ff}
   .tt-item input{width:14px;height:14px;margin:0;accent-color:var(--primary);cursor:pointer}
   .tt-actions{display:flex;flex-direction:column;justify-content:center;gap:8px;flex:0 0 auto}
+
+  /* 用量明细分页 */
+  .usage-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:12px 0 2px;font-size:12px;color:var(--ink-2)}
+  .usage-pager label{display:inline-flex;align-items:center;gap:6px}
+  .usage-pager select{padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font-size:12px}
+  .usage-filter .hint{margin:0}

@@ -46,9 +46,28 @@ public class RagChatService {
     private static final Logger log = LoggerFactory.getLogger(RagChatService.class);
 
     /**
-     * 推荐问题缓存：模型整理一次管 10 分钟，避免每次打开首页都调模型
+     * 推荐问题批次池：一次生成多批，换一批时直接轮换，不再实时调模型。
      */
-    private volatile java.util.Map.Entry<Long, java.util.List<String>> suggestionCache;
+    private volatile SuggestionPool suggestionPool;
+
+    /** 推荐问题批次池，持有若干批与轮换游标 */
+    private static class SuggestionPool {
+        final long createdAt;
+        final List<List<String>> batches;
+        final java.util.concurrent.atomic.AtomicInteger cursor;
+
+        SuggestionPool(List<List<String>> batches) {
+            this.createdAt = System.currentTimeMillis();
+            this.batches = batches;
+            this.cursor = new java.util.concurrent.atomic.AtomicInteger(0);
+        }
+
+        List<String> next() {
+            if (batches.isEmpty()) return List.of();
+            int i = Math.abs(cursor.getAndIncrement() % batches.size());
+            return batches.get(i);
+        }
+    }
 
     private final VectorStore vectorStore;
     private final ModelRegistry modelRegistry;
@@ -309,9 +328,10 @@ public class RagChatService {
 
     public List<String> suggestQuestions(String[] seeds, int count, boolean refresh) {
         long now = System.currentTimeMillis();
-        if (!refresh && suggestionCache != null && now - suggestionCache.getKey() < 30 * 60 * 1000
-                && suggestionCache.getValue() != null && !suggestionCache.getValue().isEmpty()) {
-            return suggestionCache.getValue();
+        SuggestionPool pool = suggestionPool;
+        if (pool != null && now - pool.createdAt < 30 * 60 * 1000 && !pool.batches.isEmpty()) {
+            // 换一批直接从池里轮换，零模型调用；非刷新取当前批次
+            return refresh ? pool.next() : pool.batches.get(0);
         }
         try {
             StringBuilder context = new StringBuilder();
@@ -342,8 +362,10 @@ public class RagChatService {
                     .findFirst().orElse(modelConfigRepository.findActive("CHAT"));
             if (c == null) return List.of();
             ChatClient client = modelRegistry.chatClientFor(c);
+            // 一次生成 4 批，换一批时直接轮换，避免每次点都等模型
+            int generateCount = Math.max(8, count * 4);
             String prompt = "你是水利知识库的引导助手。下面是知识库真实文档的主题和片段。\n"
-                    + "请提出 " + count + " 个用户最可能关心的、面向文档整体内容的问题，帮助用户了解这个知识库能回答什么。\n"
+                    + "请提出 " + generateCount + " 个用户最可能关心的、面向文档整体内容的问题，帮助用户了解这个知识库能回答什么。\n"
                     + "严格要求：\n"
                     + "1. 围绕文档主题提问题，不要引用片段里的具体数字、行号、小节号或半截句子；\n"
                     + "2. 覆盖不同主题，问法多样（是什么/有哪些要求/怎么操作/什么条件下/为什么）；\n"
@@ -356,12 +378,21 @@ public class RagChatService {
                 for (String line : raw.split("\\r?\\n")) {
                     String q = line.replaceAll("^\\s*\\d+[.、)]\\s*", "").replaceAll("^[-*•]\\s*", "")
                             .replaceAll("[?？\\s]+$", "").trim();
-                    if (q.length() >= 8 && q.length() <= 40) out.add(q + "？");
-                    if (out.size() >= count) break;
+                    if (q.length() >= 8 && q.length() <= 40 && !out.contains(q + "？")) out.add(q + "？");
+                    if (out.size() >= generateCount) break;
                 }
             }
-            if (!out.isEmpty()) suggestionCache = Map.entry(now, List.copyOf(out));
-            return out;
+            if (out.isEmpty()) return List.of();
+            // 拆成若干批，每批 count 条；不足一批时用现有问题补齐避免空白
+            List<List<String>> batches = new ArrayList<>();
+            for (int i = 0; i < out.size(); i += count) {
+                batches.add(List.copyOf(out.subList(i, Math.min(i + count, out.size()))));
+            }
+            SuggestionPool fresh = new SuggestionPool(batches);
+            suggestionPool = fresh;
+            // 首次已经消费了第 0 批，游标后移一位，避免下次刷新拿到同一批
+            fresh.cursor.incrementAndGet();
+            return batches.get(0);
         } catch (Exception e) {
             log.warn("模型整理推荐问题失败，回退规则生成：{}", e.getMessage());
             return List.of();
