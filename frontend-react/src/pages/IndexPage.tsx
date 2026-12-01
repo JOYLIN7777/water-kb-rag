@@ -11,20 +11,21 @@ import { tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
-import { uploadDocument } from '@/api'
+import { uploadDocument, modelApi } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
-import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps, escapeBareUrls, splitAnalysisBlock } from '@/lib/chatText'
+import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps, escapeBareUrls } from '@/lib/chatText'
 import { mapWithConcurrency } from '@/lib/concurrent'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
 import { errMsg } from '@/lib/error'
+import { CONTEXT_WINDOW_OPTIONS, formatWindow } from '@/lib/contextWindow'
 import type { UsageInfo, CiteSource } from '@/types'
 
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
 
 function renderMarkdown(text: string): string {
-  // 剥掉推荐追问与分析依据标记块：二者各自渲染成独立卡片，不作为正文显示
-  const clean = splitAnalysisBlock(stripFollowUpBlock(text)).body
+  // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
+  const clean = stripFollowUpBlock(text)
   const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
   return DOMPurify.sanitize(markSuggestions(html))
 }
@@ -282,11 +283,9 @@ export default function IndexPage() {
   }
 
   const msgs = chat.messages
-  // 上下文用量：优先当前选中模型配置的窗口；本地设置可覆盖（悬浮卡片里选），默认 128K
+  // 上下文窗口以模型配置为准；悬浮卡片调整后同步到模型配置，两处保持一致
   const activeModel = chatModels.find(m => m.id === modelId) || chatModels.find(m => m.active)
   const ctxWindow = (() => {
-    const local = Number(localStorage.getItem('wrk_ctx_window') || 0)
-    if (Number.isFinite(local) && local > 0) return local
     const fromModel = Number(activeModel?.contextWindow || 0)
     return Number.isFinite(fromModel) && fromModel > 0 ? fromModel : 128000
   })()
@@ -328,7 +327,7 @@ export default function IndexPage() {
             <h1>水利知识库智能问答</h1>
             <p>上传规程、报告或表格文档后，基于知识库内容提问。回答下方会标注引用的原文片段，支持多轮追问与会话分支。</p>
             <div className="quick-list" id="quickList">
-              {chat.suggestions.map((s, i) => <button className="quick-item" key={i} onClick={() => void send(s)}>{s}</button>)}
+              {chat.suggestions.map((s, i) => <button className="quick-item" key={i} onClick={() => fillQuestion(s)}>{s}</button>)}
             </div>
             <div className="quick-tip" id="quickTip">
               点击问题直接提问 ·
@@ -375,11 +374,6 @@ export default function IndexPage() {
                       fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
-                  {!m.streaming && splitAnalysisBlock(m.content).analysis && <details className="ai-analysis">
-                    <summary>分析过程与依据 <span>（点击展开）</span></summary>
-                    <div className="ai-analysis-body"
-                      dangerouslySetInnerHTML={{ __html: renderMarkdown(splitAnalysisBlock(m.content).analysis) }} />
-                  </details>}
                   {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
                   {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
                   {!m.streaming && i === msgs.length - 1 &&
@@ -387,7 +381,7 @@ export default function IndexPage() {
                     <div className="followup-zone">
                       <span className="followup-label">你可以继续问</span>
                       {(m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).map((q, qi) =>
-                        <button className="followup-chip" key={qi} onClick={() => void send(q)}>{q}</button>)}
+                        <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
                     </div>}
                 </div>
               </div>
@@ -505,21 +499,25 @@ export default function IndexPage() {
                     <div className="model-detail-row" onClick={e => { e.stopPropagation(); setCtxLevel3(true) }}>
                       <span>上下文窗口</span>
                       <span className="model-detail-value">
-                        {ctxWindow >= 1000000 ? (ctxWindow / 1000000) + 'M' : Math.round(ctxWindow / 1000) + 'K'} ›
+                        {formatWindow(hoverModel.contextWindow || 128000)} ›
                       </span>
                     </div>
                     {ctxLevel3
                       ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
                         <div className="model-ctx-back" onClick={() => setCtxLevel3(false)}>‹ 返回</div>
-                        {[32000, 64000, 128000, 256000, 512000, 960000].map(n =>
-                          <div key={n} className={'model-ctx-option' + (ctxWindow === n ? ' on' : '')}
+                        {CONTEXT_WINDOW_OPTIONS.map(n =>
+                          <div key={n} className={'model-ctx-option' + ((hoverModel.contextWindow || 0) === n ? ' on' : '')}
                             onClick={() => {
-                              localStorage.setItem('wrk_ctx_window', String(n))
-                              setForce(x => x + 1)
+                              if (hoverModel.id) {
+                                void modelApi.updateContextWindow(hoverModel.id, n).then(() => {
+                                  setChatModels(list => list.map(m => m.id === hoverModel.id ? { ...m, contextWindow: n } : m))
+                                  message.success('上下文窗口已更新')
+                                }).catch((e: unknown) => message.error('更新失败：' + errMsg(e)))
+                              }
                               setCtxLevel3(false)
                             }}>
-                            {n >= 1000000 ? (n / 1000000) + 'M' : Math.round(n / 1000) + 'K'}
-                            {ctxWindow === n && <span>✓</span>}
+                            {formatWindow(n)}
+                            {(hoverModel.contextWindow || 0) === n && <span>✓</span>}
                           </div>)}
                       </div>
                       : <div className="model-detail-hint">当前会话已用 {ctxPct}%，点击上下文窗口可调整。</div>}

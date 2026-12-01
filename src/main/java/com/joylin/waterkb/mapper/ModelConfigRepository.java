@@ -134,6 +134,14 @@ public class ModelConfigRepository {
                 cw == null || cw <= 0 ? 128000 : cw);
     }
 
+    /** 仅更新上下文窗口，不触碰其他配置 */
+    public int updateContextWindow(long id, Integer contextWindow) {
+        if (contextWindow == null || contextWindow <= 0) {
+            throw new IllegalArgumentException("上下文窗口必须为正整数");
+        }
+        return mapper.updateContextWindow(id, contextWindow);
+    }
+
     public int delete(long id) {
         return mapper.delete(id);
     }

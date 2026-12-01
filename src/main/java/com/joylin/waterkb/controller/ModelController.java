@@ -112,6 +112,23 @@ public class ModelController {
      * 激活：维度校验 → 更新 active → 清缓存 + 换代理
 
      */
+    /**
+     * 只更新对话模型的上下文窗口，供问答页悬浮卡片直接调整。
+     */
+    @PutMapping("/{id}/context-window")
+    @RequirePermission(Permission.MODEL_WRITE)
+    public Map<String, Object> updateContextWindow(@PathVariable long id,
+                                                   @RequestBody Map<String, Object> body) {
+        Object raw = body.get("contextWindow");
+        Integer window = raw instanceof Number n ? n.intValue()
+                : raw == null ? null : Integer.parseInt(String.valueOf(raw));
+        if (repository.updateContextWindow(id, window) == 0) {
+            throw new IllegalArgumentException("模型配置不存在：" + id);
+        }
+        registry.invalidate();
+        return Map.of("message", "上下文窗口已更新", "contextWindow", window);
+    }
+
     @PostMapping("/{id}/activate")
     @RequirePermission(Permission.MODEL_WRITE)
     public Map<String, Object> activate(@PathVariable long id) {

@@ -77,6 +77,11 @@
         WHERE id=#{id}
     </update>
 
+    <update id="updateContextWindow">
+        UPDATE model_config SET context_window = #{contextWindow}, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </update>
+
     <delete id="delete">DELETE FROM model_config WHERE id = #{id}</delete>
 
     <select id="count" resultType="int">SELECT COUNT(*) FROM model_config</select>
