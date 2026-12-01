@@ -13,7 +13,7 @@ import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
 import { uploadDocument } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
-import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps, escapeBareUrls } from '@/lib/chatText'
+import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps, escapeBareUrls, splitAnalysisBlock } from '@/lib/chatText'
 import { mapWithConcurrency } from '@/lib/concurrent'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
@@ -23,8 +23,9 @@ import type { UsageInfo, CiteSource } from '@/types'
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
 
 function renderMarkdown(text: string): string {
-  // 先剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
-  const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(stripFollowUpBlock(text)))), { breaks: true }) as string
+  // 剥掉推荐追问与分析依据标记块：二者各自渲染成独立卡片，不作为正文显示
+  const clean = splitAnalysisBlock(stripFollowUpBlock(text)).body
+  const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
   return DOMPurify.sanitize(markSuggestions(html))
 }
 
@@ -372,6 +373,11 @@ export default function IndexPage() {
                       fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
+                  {!m.streaming && splitAnalysisBlock(m.content).analysis && <details className="ai-analysis">
+                    <summary>分析过程与依据 <span>（点击展开）</span></summary>
+                    <div className="ai-analysis-body"
+                      dangerouslySetInnerHTML={{ __html: renderMarkdown(splitAnalysisBlock(m.content).analysis) }} />
+                  </details>}
                   {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
                   {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
                   {!m.streaming && i === msgs.length - 1 &&
@@ -473,7 +479,7 @@ export default function IndexPage() {
                 dropdownStyle={{ width: 0, padding: 0, background: 'transparent', boxShadow: 'none' }}
                 dropdownMatchSelectWidth={false}
                 popupClassName="model-pick-dropdown"
-                options={[]}
+                options={[{ value: modelId || 0, label: activeModel?.name || '默认模型' }]}
                 dropdownRender={() => <div className="model-menu">
                   <div className="model-menu-list">
                     {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000 }, ...chatModels].map(m =>
