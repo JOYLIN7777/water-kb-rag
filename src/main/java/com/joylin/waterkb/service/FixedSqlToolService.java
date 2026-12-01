@@ -68,6 +68,8 @@ public class FixedSqlToolService {
         String schema = inputSchema(tool.getParamsJson());
         return FunctionToolCallback.builder(name, (java.util.function.Function<Map<String, Object>, String>) args -> execute(tool, args))
                 .description(desc)
+                // 必须显式指定入参类型：lambda 的泛型在运行时被擦除，框架推断会得到 null
+                .inputType(Map.class)
                 .inputSchema(schema)
                 .build();
     }

@@ -145,6 +145,18 @@ public class ModelRegistry {
     }
 
     /**
+     * 构造带工具的 ChatClient：@Tool 注解对象与 ToolCallback 走不同注册口，
+     * 混用 defaultTools 会把 FunctionToolCallback 当 @Tool 解析而报 "No @Tool annotated methods"。
+     */
+    public ChatClient chatClientFor(ModelConfig c, Object[] toolObjects,
+                                    org.springframework.ai.tool.ToolCallback[] callbacks) {
+        ChatClient.Builder builder = ChatClient.builder(chatModel(c));
+        if (toolObjects.length > 0) builder.defaultTools(toolObjects);
+        if (callbacks.length > 0) builder.defaultToolCallbacks(callbacks);
+        return builder.build();
+    }
+
+    /**
      * 按配置构造并缓存 ChatModel
      */
     public ChatModel chatModel(ModelConfig c) {

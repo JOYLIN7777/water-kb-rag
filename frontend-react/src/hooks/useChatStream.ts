@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react'
 import { message } from 'antd'
 import { streamChat } from '@/api'
+import { http } from '@/api/http'
 import { AppError } from '@/types'
 import { scope } from '@/api/auth'
 import { useChatStore, type ChatMessageExt } from '@/store/chat'
@@ -95,14 +96,10 @@ export function useChatStream(opts: UseChatStreamOptions) {
     const store = latest.bySession[ownerId] || latest.messages
     const at = Date.now()
     const um: ChatMessageExt = { role: 'user', content: query, sources: [], ts: at, images }
-    // 图片不落库：存本地按会话+时间索引，切会话后从 localStorage 恢复显示
+    // 图片存服务端：上传失败不影响本轮问答，只影响换设备后的历史回显
     if (images?.length) {
-      try {
-        const key = 'wrk_images_' + ownerId
-        const saved = JSON.parse(localStorage.getItem(key) || '{}') as Record<string, string[]>
-        saved[query] = images
-        localStorage.setItem(key, JSON.stringify(saved))
-      } catch { /* 隐私模式 */ }
+      void http.post('/api/chat/attachments', { sessionId: ownerId, question: query, images })
+        .catch(() => { /* 上传失败静默：本轮图片仍在内存显示 */ })
     }
     const ai: ChatMessageExt = { role: 'assistant', content: '', sources: [], streaming: true, ts: at }
     const next = [...store, um, ai]

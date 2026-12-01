@@ -24,7 +24,9 @@ export function splitAnalysisBlock(text: string): { body: string; analysis: stri
 
 /** 剥掉正文里的推荐追问标记块，避免把标记文字渲染给用户 */
 export function stripFollowUpBlock(text: string): string {
-  const s = String(text || '')
+  // 模型偶尔在标记中间加空格（【推荐追问 结束】），统一去掉空格后再按标准标记清理
+  let s = String(text || '').replace(/【推荐追问\s*(开始|结束)?】/g, m => m.replace(/\s+/g, ''))
+  s = s.replace(/【推荐追问开始】/g, FOLLOWUP_BEGIN)
   const begin = s.lastIndexOf(FOLLOWUP_BEGIN)
   if (begin < 0) return stripPartialMarker(s)
   const end = s.indexOf(FOLLOWUP_END, begin + FOLLOWUP_BEGIN.length)

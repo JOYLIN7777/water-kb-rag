@@ -470,11 +470,8 @@ public class RagChatService {
             }
             // 固定SQL工具（后台配置，优先）与通用Text2SQL工具一起注册给模型
             ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks();
-            List<Object> allTools = new ArrayList<>();
-            allTools.add(waterInfoTool);
-            allTools.add(text2SqlTool);
-            allTools.addAll(Arrays.asList(fixedCallbacks));
-            chatClient = modelRegistry.chatClientFor(chosen, allTools.toArray());
+            Object[] annotatedTools = { waterInfoTool, text2SqlTool };
+            chatClient = modelRegistry.chatClientFor(chosen, annotatedTools, fixedCallbacks);
         } catch (Exception ex) {
             breaker.recordFailure();
             if (chosen != null && chosen.getId() != null) modelRegistry.markFailure(chosen.getId());
