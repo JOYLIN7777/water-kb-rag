@@ -93,7 +93,7 @@ public class Text2SqlTool {
             String json = objectMapper.writeValueAsString(Map.of(
                     "source", provider.sourceName(),
                     "sql", guarded.sql(),
-                    "rows", rows));
+                    "rows", FixedSqlToolService.normalizeRows(rows)));
             auditRecord("TOOL_CALL", question + " | " + guarded.sql(), 200, "SUCCESS");
             return json;
         } catch (Exception e) {

@@ -109,6 +109,28 @@ public class FixedSqlToolService {
     /**
      * 用参数值填充 SQL 模板；单引号转义防注入；缺参返回 null
      */
+    /**
+     * JDBC 时间列规范化：Timestamp 直接序列化会变成毫秒整数，模型拿到后自行推算
+     * 经常把年份算错（实测 2026 被写成 2023）。统一转成可读时间字符串让模型照抄。
+     */
+    public static java.util.List<Map<String, Object>> normalizeRows(java.util.List<Map<String, Object>> rows) {
+        if (rows == null) return java.util.List.of();
+        java.time.format.DateTimeFormatter fmt =
+                java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        java.util.List<Map<String, Object>> safe = new java.util.ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> one = new java.util.LinkedHashMap<>();
+            row.forEach((k, v) -> {
+                if (v instanceof java.sql.Timestamp ts) one.put(k, ts.toLocalDateTime().format(fmt));
+                else if (v instanceof java.util.Date date) one.put(k, new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(date));
+                else if (v instanceof java.time.LocalDateTime ldt) one.put(k, ldt.format(fmt));
+                else one.put(k, v);
+            });
+            safe.add(one);
+        }
+        return safe;
+    }
+
     public static String fillTemplate(String template, Map<String, Object> args) {
         Matcher m = PARAM.matcher(template == null ? "" : template);
         StringBuffer sb = new StringBuffer();
@@ -137,7 +159,7 @@ public class FixedSqlToolService {
             if (!guarded.ok()) return "{\"error\":\"SQL_REJECTED\",\"message\":\"" + guarded.reason() + "\"}";
 
             var rows = provider.query(guarded.sql());
-            return objectMapper.writeValueAsString(Map.of("rows", rows));
+            return objectMapper.writeValueAsString(Map.of("rows", normalizeRows(rows)));
         } catch (Exception e) {
             log.error("固定SQL工具[{}]执行失败：{}", tool.getName(), e.getMessage());
             return "{\"error\":\"QUERY_FAILED\",\"message\":\"查询失败，请稍后重试\"}";
