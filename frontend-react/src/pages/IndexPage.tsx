@@ -143,6 +143,7 @@ export default function IndexPage() {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [attachImages, setAttachImages] = useState<string[]>([])
   const [ctxOverrides, setCtxOverrides] = useState<Record<number, number>>({})
+  const [lightbox, setLightbox] = useState<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [force, setForce] = useState(0)   // 触发重渲染（流式增量）
   const [initializing, setInitializing] = useState(true)  // 刷新时先不渲染欢迎页，避免闪一下
@@ -395,7 +396,7 @@ export default function IndexPage() {
                 <div className="user-ask">
                   <div className="user-bubble">{m.content}
                   {!!m.images?.length && <div className="user-images">{m.images.map((src, i) =>
-                    <img src={src} alt={'附图' + (i + 1)} key={i} />)}</div>}
+                    <img src={src} alt={'附图' + (i + 1)} key={i} onClick={() => setLightbox(src)} title="点击放大" />)}</div>}
                 </div>
                   <div className="ask-meta">
                     <span className="ask-time">{fullTime(m.ts)}</span>
@@ -512,7 +513,7 @@ export default function IndexPage() {
           </span>}
           {attachImages.length > 0 && <div className="attach-preview">
             {attachImages.map((src, i) => <span className="attach-thumb" key={i}>
-              <img src={src} alt={'附图' + (i + 1)} />
+              <img src={src} alt={'附图' + (i + 1)} onClick={() => setLightbox(src)} title="点击放大" />
               <button onClick={() => setAttachImages(prev => prev.filter((_, j) => j !== i))} title="移除">×</button>
             </span>)}
           </div>}
@@ -658,6 +659,10 @@ export default function IndexPage() {
         onOk={() => setChunkDetail(null)} onCancel={() => setChunkDetail(null)}>
         <div className="chunk-detail-text">{chunkDetail?.content || '正在读取原文…'}</div>
       </WbModal>
+      {lightbox && <div className="img-lightbox" onClick={() => setLightbox(null)}>
+        <img src={lightbox} alt="放大查看" onClick={e => e.stopPropagation()} />
+        <span className="img-lightbox-hint">点击空白处关闭</span>
+      </div>}
     </>
   )
 }
