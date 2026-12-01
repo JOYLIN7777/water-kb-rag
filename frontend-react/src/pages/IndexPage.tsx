@@ -331,8 +331,6 @@ export default function IndexPage() {
   const ctxUsed = Number(lastUsage?.promptTokens || 0)
   const ctxPct = Math.min(100, Math.round(ctxUsed / ctxWindow * 100))
   const ctxBreakdown = (lastUsage?.contextBreakdown || {}) as Record<string, number>
-  const ctxTotalCost = msgs.reduce((s, m) => s + Number(m.usage?.totalTokens
-    ?? (Number(m.usage?.promptTokens || 0) + Number(m.usage?.completionTokens || 0))), 0)
   const hasMessages = msgs.length > 0
   const userMsgs = msgs.filter(m => m.role === 'user')
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
@@ -560,7 +558,7 @@ export default function IndexPage() {
                       ['system', '系统提示词', '#6366f1'],
                       ['tools', '工具及子智能体', '#10b981'],
                       ['history', '对话消息', '#f59e0b'],
-                      ['retrieval', '连接器及MCP', '#a855f7'],
+                      ['retrieval', '检索片段', '#a855f7'],
                       ['question', '当前问题', '#ec4899']
                     ] as const).map(([key, label, color]) => {
                       const pct = ctxUsed > 0 ? Math.round((Number(ctxBreakdown[key] || 0) / ctxUsed) * 1000) / 10 : 0
@@ -572,7 +570,7 @@ export default function IndexPage() {
                       ['system', '系统提示词', '#6366f1'],
                       ['tools', '工具及子智能体', '#10b981'],
                       ['history', '对话消息', '#f59e0b'],
-                      ['retrieval', '连接器及MCP', '#a855f7'],
+                      ['retrieval', '检索片段', '#a855f7'],
                       ['question', '当前问题', '#ec4899']
                     ] as const).map(([key, label, color]) => {
                       const pct = ctxUsed > 0 ? Math.round((Number(ctxBreakdown[key] || 0) / ctxUsed) * 1000) / 10 : 0
@@ -580,8 +578,29 @@ export default function IndexPage() {
                     })}
                   </div>
                   <div className="ctx-foot">{(ctxWindow / 1000).toFixed(0)}K 上下文 · {ctxWindow >= 200000 ? '超长' : '标准'}</div>
-                  <div className="ctx-slider"><i style={{ width: ctxPct + '%' }} /><em /></div>
-                  <span className="ctx-note">当前会话累计消耗 {ctxTotalCost.toLocaleString()} tokens（计费用，非占用）</span>
+                  {(() => {
+                    const m = chatModels.find(x => x.id === modelId) || chatModels.find(x => x.active)
+                    let steps: number[] = []
+                    try { steps = JSON.parse(m?.contextWindows || '[]') as number[] } catch { steps = [] }
+                    if (!steps.length) steps = [32000, 64000, 128000, 256000]
+                    const idx = Math.max(0, steps.indexOf(ctxWindow))
+                    return <div className="ctx-slider-wrap">
+                      <input type="range" min={0} max={steps.length - 1} step={1} value={idx}
+                        disabled={!m?.id}
+                        onChange={e => {
+                          const target = steps[Number(e.target.value)]
+                          if (!m?.id || target === ctxWindow) return
+                          void modelApi.updateContextWindow(m.id, target).then(() => {
+                            setChatModels(list => list.map(x => x.id === m.id ? { ...x, contextWindow: target } : x))
+                            setCtxOverrides(prev => ({ ...prev, [m.id]: target }))
+                            message.success('上下文窗口已调整：' + formatWindow(target))
+                          }).catch((err: unknown) => message.error('调整失败：' + errMsg(err)))
+                        }} />
+                      <div className="ctx-slider-labels">{steps.map((n, i) =>
+                        <span key={n} className={i === idx ? 'on' : ''}>{formatWindow(n)}</span>)}</div>
+                    </div>
+                  })()}
+
                 </div>}
               </span>
               <button type="button" className="model-pick" title="选择本次回答使用的对话模型"
