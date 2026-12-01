@@ -1,15 +1,14 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.constant.SqlToolConstant;
 import com.joylin.waterkb.mapper.SqlToolMapper;
+import com.joylin.waterkb.model.SqlDatasource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
-
 /**
- * 后台配置的数据源参数运行时读取（带短缓存）。
- * 后台改了 sql_datasource 后，无需重启即可在问答中生效。
+ * 后台数据源配置的运行时读取，带短缓存。
  */
 @Service
 public class SqlRuntimeConfig {
@@ -18,46 +17,52 @@ public class SqlRuntimeConfig {
     private static final long CACHE_MS = 3000;
 
     private final SqlToolMapper mapper;
-    private volatile Map<String, Object> cached;
+    private volatile SqlDatasource cached;
     private volatile long cachedAt;
 
     public SqlRuntimeConfig(SqlToolMapper mapper) { this.mapper = mapper; }
 
-    public Map<String, Object> get() {
+    public SqlDatasource get() {
         long now = System.currentTimeMillis();
         if (cached != null && now - cachedAt < CACHE_MS) return cached;
         synchronized (this) {
             if (cached != null && now - cachedAt < CACHE_MS) return cached;
             try {
-                Map<String, Object> db = mapper.findDatasource();
-                cached = db == null ? Map.of() : db;
+                cached = mapper.findDatasource();
             } catch (Exception e) {
-                log.warn("读取SQL数据源配置失败，沿用缓存：{}", e.getMessage());
-                if (cached == null) cached = Map.of();
+                log.warn("读取数据源配置失败，沿用上一次缓存", e);
             }
-            cachedAt = System.currentTimeMillis();
+            if (cached == null) cached = new SqlDatasource();
+            cachedAt = now;
             return cached;
         }
     }
 
-    public String sourceType() { return str("sourceType", "mock"); }
+    public String sourceType() {
+        String type = get().getSourceType();
+        return type == null || type.isBlank() ? SqlToolConstant.SOURCE_MOCK : type;
+    }
 
-    /** 数据源连接配置 JSON（前台配置优先） */
-    public String configJson() { return str("configJson", "{}"); }
-    public String schemaText() { return str("schemaText", ""); }
-    public String allowedTables() { return str("allowedTables", ""); }
+    public String configJson() {
+        String json = get().getConfigJson();
+        return json == null ? "{}" : json;
+    }
+
+    public String schemaText() {
+        String text = get().getSchemaText();
+        return text == null ? "" : text;
+    }
+
+    public String allowedTables() {
+        String tables = get().getAllowedTables();
+        return tables == null ? "" : tables;
+    }
 
     public int maxRows() {
-        Object v = get().get("maxRows");
-        try { return v == null ? 200 : Integer.parseInt(String.valueOf(v)); }
-        catch (Exception e) { return 200; }
+        Integer rows = get().getMaxRows();
+        return rows == null || rows <= 0 ? SqlToolConstant.DEFAULT_MAX_ROWS : rows;
     }
 
     /** 后台保存后主动清缓存，立即生效 */
     public void invalidate() { cachedAt = 0; }
-
-    private String str(String key, String def) {
-        Object v = get().get(key);
-        return v == null ? def : String.valueOf(v);
-    }
 }

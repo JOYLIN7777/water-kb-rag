@@ -37,12 +37,19 @@ export default function UsagePanel() {
   const [filterMonth, setFilterMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const [filterDate, setFilterDate] = useState('')
 
+  const recentParams = () => {
+    const params = new URLSearchParams({ scope: 'month', limit: '500' })
+    if (filterDate) params.set('date', filterDate)
+    else if (filterMonth) params.set('month', filterMonth)
+    return '/api/usage/records?' + params.toString()
+  }
+
   async function load() {
     try {
       // 汇总 + 本月明细一起取：趋势/模型分布/效率都从真实调用记录算，不造数据
       const [j, r] = await Promise.all([
         http.get<Summary>('/api/usage/summary'),
-        http.get<{ records?: Record0[] }>('/api/usage/records?scope=month&limit=500').catch(() => ({ records: [] }))
+        http.get<{ records?: Record0[] }>(recentParams()).catch(() => ({ records: [] }))
       ])
       setSum(j)
       setScopeLabel(j?.scopeLabel || '')
@@ -55,19 +62,14 @@ export default function UsagePanel() {
     }
   }
   useEffect(() => { void load() }, [])
-  // 筛选条件变化时，若明细弹框开着就重新查询
-  useEffect(() => {
-    if (drill) void openDrill(drill)
-  }, [filterMonth, filterDate])  // eslint-disable-line react-hooks/exhaustive-deps
+  // 筛选条件变化时重新拉最近提问列表
+  useEffect(() => { void load() }, [filterMonth, filterDate])  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function openDrill(scope: 'today' | 'month') {
     if (!sum?.localDrill) return
     setDrill(scope); setRecords([]); setLoading(true)
     try {
-      const params = new URLSearchParams({ scope, limit: '500' })
-      if (filterDate) params.set('date', filterDate)
-      else if (filterMonth) params.set('month', filterMonth)
-      const j = await http.get<{ records?: Record0[] }>(`/api/usage/records?${params.toString()}`)
+      const j = await http.get<{ records?: Record0[] }>(`/api/usage/records?scope=${encodeURIComponent(scope)}&limit=500`)
       setRecords(Array.isArray(j?.records) ? j.records : [])
     } catch (e: unknown) {
       setHint('明细读取失败：' + (errMsg(e) || ''))
@@ -151,16 +153,23 @@ export default function UsagePanel() {
         </div>
       </div>
 
-      {lastQuestions.length > 0 && <div className="card">
-        <div className="card-head"><h3>最近提问</h3></div>
+      <div className="card">
+        <div className="card-head"><h3>最近提问</h3>
+          <span className="usage-filter">
+            <label>月份 <input type="month" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterDate('') }} /></label>
+            <label>日期 <input type="date" value={filterDate} onChange={e => setFilterDate(e.target.value)} /></label>
+            <span className="hint">日期优先于月份</span>
+          </span>
+        </div>
         <div className="recent-questions">
+          {lastQuestions.length === 0 && <div className="empty-inline">所选条件下没有提问记录</div>}
           {lastQuestions.map((r, i) => <div className="rq-row" key={i}>
             <span className="rq-time">{tsLocal(r.ts)}</span>
             <span className="rq-q" title={String(r.question)}>{String(r.question)}</span>
             <span className="rq-tok">{num(r.totalTokens)} tok</span>
           </div>)}
         </div>
-      </div>}
+      </div>
 
       <div className="card">
         <div className="card-head"><h3>按模型查看</h3>
@@ -186,11 +195,6 @@ export default function UsagePanel() {
 
       <WbModal size="chunk" title={`${label}每一次消耗`} open={!!drill} okText="关闭" cancelText={null}
         onOk={() => setDrill(null)} onCancel={() => setDrill(null)}>
-        <div className="usage-filter">
-          <label>月份 <input type="month" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterDate('') }} /></label>
-          <label>日期 <input type="date" value={filterDate} onChange={e => setFilterDate(e.target.value)} /></label>
-          <span className="hint">日期优先于月份；留空则按所选月份</span>
-        </div>
         {loading
           ? <div className="empty-inline">正在读取明细…</div>
           : <>

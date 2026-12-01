@@ -83,6 +83,8 @@ export default function IndexPage() {
   const [citeModal, setCiteModal] = useState<CiteSource[] | null>(null)
   /** 上下文用量浮窗 */
   const [ctxOpen, setCtxOpen] = useState(false)
+  const [modelOpen, setModelOpen] = useState(false)
+  const [hoverModel, setHoverModel] = useState<{ id: number; name: string; contextWindow?: number } | null>(null)
   const ctxRef = useRef<HTMLSpanElement>(null)
   // 点弹框外部收起
   useEffect(() => {
@@ -291,9 +293,6 @@ export default function IndexPage() {
   const hasMessages = msgs.length > 0
   const userMsgs = msgs.filter(m => m.role === 'user')
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
-  const modelNames = ['默认模型', ...chatModels.map(m => m.name)]
-  const modelLabelWidth = Math.max(...modelNames.map(n => [...n].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 14 : 8), 0)), 120)
-  const dropdownWidth = Math.min(Math.max(modelLabelWidth + 44, 180), 460)
   // busy 必须按「当前会话」实时派生：新建会话后 currentId 变了，
   // 旧会话仍在回答不该让新会话也显示排队/停止（sending 是全局标志会串台）
   const busy = chat.busyIds.has(chat.currentId)
@@ -326,9 +325,12 @@ export default function IndexPage() {
             <h1>水利知识库智能问答</h1>
             <p>上传规程、报告或表格文档后，基于知识库内容提问。回答下方会标注引用的原文片段，支持多轮追问与会话分支。</p>
             <div className="quick-list" id="quickList">
-              {chat.suggestions.map((s, i) => <button className="quick-item" key={i} onClick={() => setQ(s)}>{s}</button>)}
+              {chat.suggestions.map((s, i) => <button className="quick-item" key={i} onClick={() => void send(s)}>{s}</button>)}
             </div>
-            <div className="quick-tip" id="quickTip">根据你的提问记录推荐，点击可填入输入框</div>
+            <div className="quick-tip" id="quickTip">
+              点击问题直接提问 ·
+              <button className="quick-refresh" onClick={() => void chat.loadSuggestions(true)}>换一批</button>
+            </div>
           </div>
         ) : (
           <div className="messages" id="messages">
@@ -372,11 +374,12 @@ export default function IndexPage() {
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
                   {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
                   {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
-                  {!m.streaming && (m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).length > 0 &&
+                  {!m.streaming && i === msgs.length - 1 &&
+                    (m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).length > 0 &&
                     <div className="followup-zone">
                       <span className="followup-label">你可以继续问</span>
                       {(m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).map((q, qi) =>
-                        <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
+                        <button className="followup-chip" key={qi} onClick={() => void send(q)}>{q}</button>)}
                     </div>}
                 </div>
               </div>
@@ -460,42 +463,52 @@ export default function IndexPage() {
                   <span>已用 {ctxUsed.toLocaleString()} / {ctxWindow.toLocaleString()} tokens</span>
                   <span>剩余 {Math.max(0, ctxWindow - ctxUsed).toLocaleString()} tokens</span>
                   <span>当前会话 {msgs.filter(m => m.role === 'user').length} 轮问答 · {msgs.filter(m => m.usage).length} 次调用</span>
-                  <div className="ctx-window-pick">
-                    <span>上下文窗口</span>
-                    <div className="ctx-window-opts">
-                      {[32000, 128000, 256000, 960000].map(n => <button key={n}
-                        className={ctxWindow === n ? 'on' : ''}
-                        onClick={() => {
-                          localStorage.setItem('wrk_ctx_window', String(n))
-                          setForce(x => x + 1)
-                        }}>{n >= 1000000 ? (n / 1000000) + 'M' : (n / 1000) + 'K'}</button>)}
-                    </div>
-                  </div>
-                  <em>默认取当前模型配置，选档位后覆盖；设置页也可改</em>
+                  <span>当前窗口 {ctxWindow >= 1000000 ? (ctxWindow / 1000000) + 'M' : Math.round(ctxWindow / 1000) + 'K'}</span>
+                  <em>可在模型选择弹框中调整上下文窗口</em>
                 </div>}
               </span>
               <Select className="model-pick" value={modelId || 0} title="选择本次回答使用的对话模型"
                 disabled={chatModels.length === 0} variant="borderless" size="small"
-                placement="topRight"
-                dropdownStyle={{ width: dropdownWidth }}
+                placement="topRight" open={modelOpen} onOpenChange={setModelOpen}
+                dropdownStyle={{ width: 0, padding: 0, background: 'transparent', boxShadow: 'none' }}
                 dropdownMatchSelectWidth={false}
                 popupClassName="model-pick-dropdown"
-                options={[
-                  { value: 0, label: '默认模型', contextWindow: activeModel?.contextWindow || 128000 },
-                  ...chatModels.map(m => ({ value: m.id, label: m.name, contextWindow: m.contextWindow }))
-                ]}
-                optionRender={(o) => <span className="model-option">
-                  <span className="model-option-name">{o.data.label}</span>
-                  <span className="model-option-ctx">{o.data.contextWindow
-                    ? (Number(o.data.contextWindow) >= 1000000
-                        ? (Number(o.data.contextWindow) / 1000000) + 'M'
-                        : Math.round(Number(o.data.contextWindow) / 1000) + 'K')
-                    : ''}</span>
-                </span>}
-                onChange={n => {
-                  setModelId(n || null)
-                  localStorage.setItem('wrk_chat_model', n ? String(n) : '')
-                }} />
+                options={[]}
+                dropdownRender={() => <div className="model-menu">
+                  <div className="model-menu-list">
+                    {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000 }, ...chatModels].map(m =>
+                      <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
+                        onMouseEnter={() => setHoverModel(m)}
+                        onClick={() => {
+                          setModelId(m.id || null)
+                          localStorage.setItem('wrk_chat_model', m.id ? String(m.id) : '')
+                          setModelOpen(false)
+                        }}>
+                        <span className="model-option-name">{m.name}</span>
+                        <span className="model-option-ctx">{m.contextWindow
+                          ? (Number(m.contextWindow) >= 1000000
+                              ? (Number(m.contextWindow) / 1000000) + 'M'
+                              : Math.round(Number(m.contextWindow) / 1000) + 'K')
+                          : ''}</span>
+                      </div>)}
+                  </div>
+                  {hoverModel && <div className="model-menu-detail">
+                    <b>{hoverModel.name}</b>
+                    <div className="model-detail-row"><span>上下文窗口</span>
+                      <select value={ctxWindow} onClick={e => e.stopPropagation()}
+                        onChange={e => {
+                          const n = Number(e.target.value)
+                          localStorage.setItem('wrk_ctx_window', String(n))
+                          setForce(x => x + 1)
+                        }}>
+                        {[32000, 64000, 128000, 256000, 512000, 960000].map(n =>
+                          <option key={n} value={n}>{n >= 1000000 ? (n / 1000000) + 'M' : Math.round(n / 1000) + 'K'}</option>)}
+                      </select>
+                    </div>
+                    <div className="model-detail-hint">当前会话已用 {ctxPct}%，按所选窗口计算占用比例。</div>
+                  </div>}
+                </div>}
+              />
             </span>
             {busy && <button className="stop-btn" onClick={() => chat.aborters[chat.currentId]?.abort()}
               title="停止当前回答">■ 停止</button>}
