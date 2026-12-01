@@ -41,6 +41,7 @@ export default function UsagePanel() {
   const [pageSize, setPageSize] = useState(20)
   const [total, setTotal] = useState(0)
   const [showDetail, setShowDetail] = useState(false)
+  const [liveSessions, setLiveSessions] = useState<Set<string>>(new Set())
 
   const statsParams = () => {
     const params = new URLSearchParams({ scope: 'month', limit: '500' })
@@ -59,16 +60,18 @@ export default function UsagePanel() {
   async function load() {
     try {
       // 汇总 + 本月明细一起取：趋势/模型分布/效率都从真实调用记录算，不造数据
-      const [j, s2, r] = await Promise.all([
+      const [j, s2, r, sessions] = await Promise.all([
         http.get<Summary>('/api/usage/summary'),
         http.get<{ records?: Record0[] }>(statsParams()).catch(() => ({ records: [] })),
-        http.get<{ records?: Record0[]; total?: number }>(recentParams()).catch(() => ({ records: [], total: 0 }))
+        http.get<{ records?: Record0[]; total?: number }>(recentParams()).catch(() => ({ records: [], total: 0 })),
+        http.get<Array<{ id: string }>>('/api/chat/sessions').catch(() => [])
       ])
       setSum(j)
       setAllRecent(Array.isArray(s2?.records) ? s2.records : [])
       setScopeLabel(j?.scopeLabel || '')
       setRecent(Array.isArray(r?.records) ? r.records : [])
       setTotal(Number(r?.total || 0))
+      setLiveSessions(new Set((Array.isArray(sessions) ? sessions : []).map(x => x.id)))
       setHint(j?.hint || '')
       setErr('')
     } catch (e: unknown) {
@@ -247,9 +250,9 @@ export default function UsagePanel() {
                       // 两个来源任一匹配即可：权限视图异步加载时先用 sessionStorage 兜底
                       const me = authUser?.user || getUser()?.user || ''
                       const mine = !!me && String(r.user || '').toLowerCase() === String(me).toLowerCase()
-                      const canJump = !!r.sessionId && mine
+                      const canJump = !!r.sessionId && mine && liveSessions.has(String(r.sessionId))
                       return <tr key={i} className={canJump ? 'usage-row-link' : ''}
-                        title={canJump ? '点击跳转到该会话' : mine ? '历史记录未保存会话ID' : '该提问属于其它账号，不能跳转'}
+                        title={canJump ? '点击跳转到该会话' : !liveSessions.has(String(r.sessionId || '')) ? '会话已删除，不能跳转' : mine ? '历史记录未保存会话ID' : '该提问属于其它账号，不能跳转'}
                         onClick={() => {
                           if (!canJump) return
                           setDrill(null)

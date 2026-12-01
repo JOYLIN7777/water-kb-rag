@@ -141,6 +141,7 @@ export default function IndexPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
   const [attachImages, setAttachImages] = useState<string[]>([])
+  const [ctxOverrides, setCtxOverrides] = useState<Record<number, number>>({})
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [force, setForce] = useState(0)   // 触发重渲染（流式增量）
   const [initializing, setInitializing] = useState(true)  // 刷新时先不渲染欢迎页，避免闪一下
@@ -569,8 +570,8 @@ export default function IndexPage() {
                         <span className="model-option-name">{m.name}</span>
                         <span className="model-option-ctx">{m.contextWindow
                           ? (Number(m.contextWindow) >= 1000000
-                              ? (Number(m.contextWindow) / 1000000) + 'M'
-                              : Math.round(Number(m.contextWindow) / 1000) + 'K')
+                              ? (Number(ctxOverrides[m.id] ?? m.contextWindow) / 1000000) + 'M'
+                              : Math.round(Number(ctxOverrides[m.id] ?? m.contextWindow) / 1000) + 'K')
                           : ''}</span>
                       </div>)}
                   </div>
@@ -595,6 +596,7 @@ export default function IndexPage() {
                                 void modelApi.updateContextWindow(hoverModel.id, n).then(() => {
                                   setChatModels(list => list.map(m => m.id === hoverModel.id ? { ...m, contextWindow: n } : m))
                                   setHoverModel(prev => prev ? { ...prev, contextWindow: n } : prev)
+                                  setCtxOverrides(prev => ({ ...prev, [hoverModel.id]: n }))
                                   message.success('上下文窗口已更新')
                                 }).catch((e: unknown) => message.error('更新失败：' + errMsg(e)))
                               }
