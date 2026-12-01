@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.joylin.waterkb.mapper.SqlToolMapper">
+
+    <resultMap id="sqlToolMap" type="com.joylin.waterkb.model.SqlTool">
+        <id column="id" property="id"/>
+        <result column="name" property="name"/>
+        <result column="description" property="description"/>
+        <result column="params_json" property="paramsJson"/>
+        <result column="sql_template" property="sqlTemplate"/>
+        <result column="enabled" property="enabled"/>
+    </resultMap>
+
+    <resultMap id="sqlDatasourceMap" type="com.joylin.waterkb.model.SqlDatasource">
+        <id column="id" property="id"/>
+        <result column="source_type" property="sourceType"/>
+        <result column="config_json" property="configJson"/>
+        <result column="schema_text" property="schemaText"/>
+        <result column="allowed_tables" property="allowedTables"/>
+        <result column="max_rows" property="maxRows"/>
+    </resultMap>
+
+    <sql id="toolColumns">id, name, description, params_json, sql_template, enabled</sql>
+    <sql id="datasourceColumns">id, source_type, config_json, schema_text, allowed_tables, max_rows</sql>
+
+    <select id="findAll" resultMap="sqlToolMap">
+        SELECT <include refid="toolColumns"/> FROM sql_tool
+        WHERE del_flag = '0' ORDER BY id
+    </select>
+
+    <select id="findEnabled" resultMap="sqlToolMap">
+        SELECT <include refid="toolColumns"/> FROM sql_tool
+        WHERE del_flag = '0' AND enabled = TRUE ORDER BY id
+    </select>
+
+    <select id="findById" resultMap="sqlToolMap">
+        SELECT <include refid="toolColumns"/> FROM sql_tool
+        WHERE id = #{id} AND del_flag = '0'
+    </select>
+
+    <insert id="insert" parameterType="com.joylin.waterkb.model.SqlTool"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sql_tool(name, description, params_json, sql_template, enabled)
+        VALUES (#{name}, #{description}, #{paramsJson}, #{sqlTemplate}, #{enabled})
+    </insert>
+
+    <update id="update" parameterType="com.joylin.waterkb.model.SqlTool">
+        UPDATE sql_tool
+        SET name = #{name}, description = #{description}, params_json = #{paramsJson},
+            sql_template = #{sqlTemplate}, enabled = #{enabled}, update_time = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND del_flag = '0'
+    </update>
+
+    <delete id="delete">
+        UPDATE sql_tool SET del_flag = '1', update_time = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+    </delete>
+
+    <select id="findDatasource" resultMap="sqlDatasourceMap">
+        SELECT <include refid="datasourceColumns"/> FROM sql_datasource
+        WHERE del_flag = '0' LIMIT 1
+    </select>
+
+    <insert id="insertDatasource" parameterType="com.joylin.waterkb.model.SqlDatasource">
+        INSERT INTO sql_datasource(source_type, config_json, schema_text, allowed_tables, max_rows)
+        VALUES (#{sourceType}, #{configJson}, #{schemaText}, #{allowedTables}, #{maxRows})
+    </insert>
+
+    <update id="updateDatasource" parameterType="com.joylin.waterkb.model.SqlDatasource">
+        UPDATE sql_datasource
+        SET source_type = #{sourceType}, config_json = #{configJson}, schema_text = #{schemaText},
+            allowed_tables = #{allowedTables}, max_rows = #{maxRows}, update_time = CURRENT_TIMESTAMP
+        WHERE del_flag = '0'
+    </update>
+</mapper>

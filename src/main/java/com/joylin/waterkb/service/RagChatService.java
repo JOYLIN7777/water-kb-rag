@@ -304,8 +304,12 @@ public class RagChatService {
      * 结果缓存 30 分钟（首次调用需等模型整理，之后首页秒开）；失败返回空，由调用方回退规则生成。
      */
     public List<String> suggestQuestions(String[] seeds, int count) {
+        return suggestQuestions(seeds, count, false);
+    }
+
+    public List<String> suggestQuestions(String[] seeds, int count, boolean refresh) {
         long now = System.currentTimeMillis();
-        if (suggestionCache != null && now - suggestionCache.getKey() < 30 * 60 * 1000
+        if (!refresh && suggestionCache != null && now - suggestionCache.getKey() < 30 * 60 * 1000
                 && suggestionCache.getValue() != null && !suggestionCache.getValue().isEmpty()) {
             return suggestionCache.getValue();
         }

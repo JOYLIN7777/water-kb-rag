@@ -93,7 +93,7 @@ export default function SqlToolsPanel() {
   async function saveDs() {
     try {
       await http.put('/api/sql-tools/datasource', ds)
-      message.success('数据源配置已保存（数据源类型切换需重启生效）')
+      message.success('数据源配置已保存，立即生效')
       await load()
     } catch (e: unknown) { message.error(errMsg(e) || '保存失败') }
   }
@@ -161,7 +161,6 @@ export default function SqlToolsPanel() {
 
       <div className="card">
         <div className="card-head"><h3>数据源配置</h3></div>
-        <div className="alert warn">⚠ 切换数据源类型（mock / jdbc / http）后必须重启问答服务才会生效；连接信息、表结构、白名单、行数保存后立即生效。</div>
         <div className="row">
           <div className="field"><label>数据源类型</label>
             <select value={ds.sourceType} onChange={e => setDs({ ...ds, sourceType: e.target.value })}>
@@ -205,7 +204,7 @@ export default function SqlToolsPanel() {
 
         {ds.sourceType === 'mock' && <div className="hint">mock 模式返回占位数据，无需连接配置，用于功能演示。</div>}
 
-        <div className="field"><label>表结构说明（供模型生成 SQL 时参考）</label>
+        <div className="field"><label>表结构说明（可选，供模型生成 SQL 时参考）</label>
           <textarea rows={3} value={ds.schemaText} onChange={e => setDs({ ...ds, schemaText: e.target.value })}
             placeholder="st_hdm_r(stcd VARCHAR, level NUMERIC, flow NUMERIC, ts TIMESTAMP) 站点水位流量实测" /></div>
 
