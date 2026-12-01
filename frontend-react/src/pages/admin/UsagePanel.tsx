@@ -144,33 +144,50 @@ export default function UsagePanel() {
           ? '查看每次模型调用的提问、消耗与耗时，支持按月份或日期筛选与分页。'
           : '查看模型调用次数与用量；点消耗数字可查看每次调用对应的提问。'}
           {scopeLabel && <b style={{ color: 'var(--primary)', marginLeft: 8 }}>当前统计范围：{scopeLabel}</b>}</p>
-        {showDetail && <button className="btn btn-sm" onClick={() => setShowDetail(false)}>‹ 返回用量统计</button>}</div>
+        {showDetail
+          ? <button className="btn btn-sm" onClick={() => setShowDetail(false)}>‹ 返回用量统计</button>
+          : <button className="btn btn-sm primary-btn" onClick={() => setShowDetail(true)}>查看调用明细 ›</button>}</div>
       {err && <div className="msg err show">{err}</div>}
-      {!showDetail && <><div className="stats" id="uStats">
-        {card('todayReq')}{card('todayTok')}{card('monthReq')}{card('monthTok')}
-      </div>
+      {!showDetail && <>
+        <div className="stats" id="uStats">
+          {card('todayReq')}{card('todayTok')}{card('monthReq')}{card('monthTok')}
+        </div>
 
-      <div className="usage-grid">
-        <div className="card">
-          <div className="card-head"><h3>近 7 日调用趋势</h3><span className="hint">按真实调用时间统计</span></div>
-          <div className="trend-chart">
-            {trend.map(d => <div className="trend-col" key={d.label}>
-              <div className="trend-n">{d.n || ''}</div>
-              <div className="trend-bar" style={{ height: Math.max(4, Math.round(d.n / maxTrend * 96)) }} />
-              <div className="trend-label">{d.label.slice(5)}</div>
-            </div>)}
+        <div className="usage-grid">
+          <div className="card">
+            <div className="card-head"><h3>近 7 日调用趋势</h3><span className="hint">按真实调用时间统计</span></div>
+            <div className="trend-chart">
+              {trend.map(d => <div className="trend-col" key={d.label}>
+                <div className="trend-n">{d.n || ''}</div>
+                <div className="trend-bar" style={{ height: Math.max(4, Math.round(d.n / maxTrend * 96)) }} />
+                <div className="trend-label">{d.label.slice(5)}</div>
+              </div>)}
+            </div>
+            <div className="usage-kpis inline">
+              <div><b>{num(allRecent.length || Number(t.monthRequests || 0))}</b><span>本月调用</span></div>
+              <div><b>{avgMs ? (avgMs / 1000).toFixed(1) + 's' : '—'}</b><span>平均耗时</span></div>
+              <div><b>{avgTokens ? num(avgTokens) : (t.monthTokens ? num(Number(t.monthTokens) / Math.max(1, Number(t.monthRequests || 1))) : '—')}</b><span>平均 Token</span></div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-head"><h3>模型用量分布</h3>
+              <button className="btn btn-sm" onClick={() => void load()}>刷新</button></div>
+            <div className="model-dist">
+              {(sum?.models || []).length === 0
+                ? <div className="empty">所选时间范围暂无调用记录</div>
+                : (sum?.models || []).map(m => <div className="model-dist-row" key={m.model}>
+                  <div className="model-dist-head">
+                    <span className="name" title={m.model}>{m.model}</span>
+                    <span className="cnt">{num(m.requests)} 次</span>
+                  </div>
+                  <div className="dist-bar"><i style={{ width: Math.max(2, Math.round(Number(m.requests || 0) / maxModel * 100)) + '%' }} /></div>
+                  <div className="model-dist-tokens">输入 {num(m.inputTokens)} · 输出 {num(m.outputTokens)}</div>
+                </div>)}
+            </div>
           </div>
         </div>
-        <div className="card">
-          <div className="card-head"><h3>调用效率</h3></div>
-          <div className="usage-kpis">
-            <div><b>{num(allRecent.length || Number(t.monthRequests || 0))}</b><span>本月调用</span></div>
-            <div><b>{avgMs ? (avgMs / 1000).toFixed(1) + 's' : '—'}</b><span>平均耗时</span></div>
-            <div><b>{avgTokens ? num(avgTokens) : (t.monthTokens ? num(Number(t.monthTokens) / Math.max(1, Number(t.monthRequests || 1))) : '—')}</b><span>平均 Token</span></div>
-          </div>
-          <div className="hint">统计自最近 {allRecent.length} 条真实调用记录，不含模型官方汇总。</div>
-        </div>
-      </div>
+        <div className="hint usage-note">统计自最近 {allRecent.length} 条真实调用记录，不含模型官方汇总。点顶部消耗数字可查看每次调用的提问。</div>
       </>}
 
       {showDetail && <div className="card">
@@ -204,34 +221,6 @@ export default function UsagePanel() {
           <label>每页 <select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPageNum(1) }}>
             <option value={10}>10</option><option value={20}>20</option><option value={50}>50</option>
           </select></label>
-        </div>
-      </div>}
-
-      {!showDetail && <div className="card usage-entry" onClick={() => setShowDetail(true)} role="button" tabIndex={0}
-        onKeyDown={e => { if (e.key === 'Enter') setShowDetail(true) }}>
-        <div><b>调用明细</b><span>查看每次调用的提问、模型、Token 消耗与耗时，支持月份/日期筛选与分页</span></div>
-        <span className="entry-arrow">查看明细 ›</span>
-      </div>}
-
-      {!showDetail && <div className="card">
-        <div className="card-head"><h3>按模型查看</h3>
-          <button className="btn btn-sm" onClick={() => void load()}>刷新</button></div>
-        <div className="scroll">
-          <table className="data-table">
-            <thead><tr><th>模型</th><th>请求次数</th><th>输入Token</th><th>输出Token</th></tr></thead>
-            <tbody>
-              {(sum?.models || []).length === 0
-                ? <tr><td colSpan={4} className="empty">所选时间范围暂无调用记录</td></tr>
-                : (sum?.models || []).map(m => <tr key={m.model}>
-                  <td className="name">{m.model}
-                    <div className="dist-bar"><i style={{ width: Math.max(2, Math.round(Number(m.requests || 0) / maxModel * 100)) + '%' }} /></div>
-                  </td>
-                  <td>{num(m.requests)}</td>
-                  <td>{num(m.inputTokens)}</td>
-                  <td>{num(m.outputTokens)}</td>
-                </tr>)}
-            </tbody>
-          </table>
         </div>
       </div>}
 
