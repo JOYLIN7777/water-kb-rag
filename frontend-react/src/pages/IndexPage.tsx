@@ -89,25 +89,58 @@ function groupCites(src: CiteSource[]): CiteGroup[] {
 }
 
 /**
- * 复制提问：有图片时把文本与图片一起写入剪贴板（ClipboardItem 多条目），
- * 不支持的环境降级为纯文本，保证功能可用。
+ * 复制提问：有图片时把文本 + 图片一起写进剪贴板。
+ *  ClipboardItem 一个条目里可以同时放 text/plain 与 image/*，这是最稳的形式；
+ *  多张图片则拆成多个条目。任何异常都降级为纯文本，并明确提示，绝不静默失败。
  */
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [head, b64] = dataUrl.split(',')
+  const mime = head.match(/data:([^;]+)/)?.[1] || 'image/png'
+  const bin = atob(b64 || '')
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new Blob([bytes], { type: mime })
+}
+
 async function copyWithImages(text: string, images?: string[]) {
+  const hasImages = !!images?.length
   try {
-    if (images?.length && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-      const items: ClipboardItem[] = [new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }) })]
-      for (const src of images) {
-        const blob = await (await fetch(src)).blob()
-        items.push(new ClipboardItem({ [blob.type || 'image/png']: blob }))
+    if (hasImages && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      const payload: Record<string, Blob> = { 'text/plain': new Blob([text], { type: 'text/plain' }) }
+      images!.forEach((src, i) => {
+        const blob = dataUrlToBlob(src)
+        payload[i === 0 ? blob.type : `image/${i}`] = blob
+      })
+      try {
+        // 第一条同时带文本 + 第一张图，后续图片各占一条
+        const single: Record<string, Blob> = { 'text/plain': payload['text/plain'] }
+        const firstType = Object.keys(payload).find(k => k.startsWith('image/'))!
+        single[firstType] = payload[firstType]
+        const items: ClipboardItem[] = [new ClipboardItem(single)]
+        for (const key of Object.keys(payload).filter(k => k.startsWith('image/') && k !== firstType)) {
+          items.push(new ClipboardItem({ [key]: payload[key] }))
+        }
+        await navigator.clipboard.write(items)
+      } catch {
+        // 部分浏览器不允许一条里混文本+图片，退化为「文本一条 + 图片各一条」
+        const items: ClipboardItem[] = [new ClipboardItem({ 'text/plain': payload['text/plain'] })]
+        for (const key of Object.keys(payload).filter(k => k.startsWith('image/'))) {
+          items.push(new ClipboardItem({ [key]: payload[key] }))
+        }
+        await navigator.clipboard.write(items)
       }
-      await navigator.clipboard.write(items)
-    } else {
-      await navigator.clipboard.writeText(text)
+      message.success(`提问和 ${images!.length} 张图片已复制`)
+      return
     }
-    message.success(images?.length ? '提问和图片已复制' : '提问已复制')
+    await navigator.clipboard.writeText(text)
+    message.success(hasImages ? '提问已复制（当前浏览器不支持复制图片）' : '提问已复制')
   } catch {
-    try { await navigator.clipboard.writeText(text); message.success('提问已复制（图片复制失败）') }
-    catch { message.error('复制失败') }
+    try {
+      await navigator.clipboard.writeText(text)
+      message.warning(hasImages ? '图片复制失败，已复制文字' : '提问已复制')
+    } catch {
+      message.error('复制失败，请检查浏览器剪贴板权限')
+    }
   }
 }
 
@@ -463,7 +496,7 @@ export default function IndexPage() {
                     <span className="ai-card-actions">
                       {m.usage && localStorage.getItem('wrk_pref_usage') !== '0' &&
                         <span className="ai-usage" title={usageTip(m.usage)}>{usageInner(m.usage)}</span>}
-                      {!!m.sources?.length && !m.usage?.usedTool && <button className="icon-btn ai-cite-count" title="点击查看全部引用片段"
+                      {!m.streaming && !!m.sources?.length && !m.usage?.usedTool && <button className="icon-btn ai-cite-count" title="点击查看全部引用片段"
                         onClick={() => setCiteModal(m.sources || [])}>▤ {groupCites(m.sources).length} 文档 / {m.sources.length} 片段</button>}
                       <button className="icon-btn" title="复制回答到剪贴板"
                         onClick={() => { void copyAnswer(m.content); }}>复制</button>
