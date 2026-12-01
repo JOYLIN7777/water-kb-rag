@@ -446,3 +446,8 @@
   background:#fff;color:var(--muted);border-radius:6px;padding:4px 9px;font-size:12px;cursor:pointer;
   transition:all .15s}
 .ai-action-btn:hover{border-color:var(--primary);color:var(--primary);background:#f6f9ff}
+
+/* 失败重试：卡片外右下角，纯文字无边框 */
+.retry-inline{display:block;margin:6px 4px 0 auto;padding:2px 6px;border:0;background:none;
+  color:var(--muted);font-size:12px;cursor:pointer;transition:color .15s}
+.retry-inline:hover{color:var(--primary)}
