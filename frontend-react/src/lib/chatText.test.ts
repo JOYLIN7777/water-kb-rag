@@ -265,3 +265,13 @@ describe('markSuggestions 成组裸问句', () => {
     expect(out).not.toContain('ask-suggest')
   })
 })
+
+describe('stripFollowUpBlock 流式前缀', () => {
+  it('隐藏未凑齐的追问标记前缀', () => {
+    expect(stripFollowUpBlock('正文内容【推荐追')).toBe('正文内容')
+    expect(stripFollowUpBlock('正文内容【推荐追问】问题？')).toBe('正文内容')
+  })
+  it('不误伤正常正文的方括号标记', () => {
+    expect(stripFollowUpBlock('依据【片段3】的数据')).toBe('依据【片段3】的数据')
+  })
+})

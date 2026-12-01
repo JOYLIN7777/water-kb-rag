@@ -40,6 +40,16 @@ export default function SettingsPage() {
     localStorage.setItem(key, next ? '1' : '0')
     setPrefs(s => ({ ...s, [key]: next }))
   }
+  const [ctxWindow, setCtxWindow] = useState(() => {
+    const v = Number(localStorage.getItem('wrk_ctx_window') || 128000)
+    return Number.isFinite(v) && v > 0 ? v : 128000
+  })
+  function changeCtxWindow(v: string) {
+    const n = Number(v)
+    if (!Number.isFinite(n) || n <= 0) return
+    localStorage.setItem('wrk_ctx_window', String(n))
+    setCtxWindow(n)
+  }
 
   return (
     <>
@@ -74,6 +84,11 @@ export default function SettingsPage() {
               <span className="pref-text"><b>{p.label}</b><span className="sub">{p.desc}</span></span>
               <input type="checkbox" checked={!!prefs[p.key]} onChange={() => togglePref(p.key)} />
             </label>)}
+            <label className="pref-row">
+              <span className="pref-text"><b>上下文窗口大小</b><span className="sub">问答页「上下文」浮窗按此值计算占用比例，单位 tokens。</span></span>
+              <input type="number" min={1000} max={2000000} step={1000} value={ctxWindow}
+                onChange={e => changeCtxWindow(e.target.value)} style={{ width: 120 }} />
+            </label>
           </div>
         </div>
 
