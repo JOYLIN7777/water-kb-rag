@@ -451,3 +451,13 @@
 .retry-inline{display:block;margin:6px 4px 0 auto;padding:2px 6px;border:0;background:none;
   color:var(--muted);font-size:12px;cursor:pointer;transition:color .15s}
 .retry-inline:hover{color:var(--primary)}
+
+/* 侧边提问跳转：精简竖条，等距横线，可滚动不挤压 */
+.ask-jump{width:34px;max-height:72vh;overflow:hidden;padding:10px 0}
+.ask-jump-list{gap:0;max-height:calc(72vh - 20px);overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:none;-ms-overflow-style:none}
+.ask-jump-list::-webkit-scrollbar{display:none}
+.ask-jump:not(:hover) .ask-jump-item{height:22px;padding:0 6px;display:flex;align-items:center}
+.ask-jump:not(:hover) .ask-jump-dash{width:18px;height:1px;opacity:.45}
+.ask-jump:hover{padding:10px 12px}
+.ask-jump:hover .ask-jump-item{height:auto;padding:6px 2px}
