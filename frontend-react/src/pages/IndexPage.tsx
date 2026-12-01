@@ -18,7 +18,7 @@ import { mapWithConcurrency } from '@/lib/concurrent'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
 import { errMsg } from '@/lib/error'
-import { CONTEXT_WINDOW_OPTIONS, formatWindow } from '@/lib/contextWindow'
+import { formatWindow } from '@/lib/contextWindow'
 import type { UsageInfo, CiteSource } from '@/types'
 
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
@@ -532,7 +532,7 @@ export default function IndexPage() {
                     </div>
                     {ctxLevel3
                       ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
-                        {(() => { try { const p: number[] = JSON.parse(hoverModel.contextWindows || "[]"); return p.length ? p : CONTEXT_WINDOW_OPTIONS } catch { return CONTEXT_WINDOW_OPTIONS } })().map(n =>
+                        {(() => { try { const p: number[] = JSON.parse(hoverModel.contextWindows || "[]"); return p.length ? p : [hoverModel.contextWindow || 128000] } catch { return [hoverModel.contextWindow || 128000] } })().map(n =>
                           <div key={n} className={'model-ctx-option' + ((hoverModel.contextWindow || 0) === n ? ' on' : '')}
                             onClick={() => {
                               if (hoverModel.id) {
@@ -547,7 +547,8 @@ export default function IndexPage() {
                             {(hoverModel.contextWindow || 0) === n && <span>✓</span>}
                           </div>)}
                       </div>
-                      : <div className="model-detail-hint">当前会话已用 {ctxPct}%，点击上下文窗口可调整。</div>}
+                      : null}
+                    <div className="model-detail-hint">当前会话已用 {ctxPct}%，点击上下文窗口可调整。</div>
                   </div>
                   </div>}
             </span>
