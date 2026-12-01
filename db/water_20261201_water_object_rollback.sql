@@ -1,0 +1,6 @@
+-- 回滚：删除 water_object 测试库（在 postgres 库执行）
+-- DROP DATABASE water_object;
+--
+-- 若只想清空数据保留表结构：
+-- TRUNCATE TABLE basin_base, river_base, reservoir_base, reservoir_feature,
+--   reservoir_water_monitor, river_water_monitor, rainfall_monitor;

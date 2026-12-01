@@ -128,7 +128,7 @@
   .cite-seg.on{background:var(--primary-soft);color:var(--primary);font-weight:600;
     border-left:3px solid var(--primary);padding-left:9px}
   /* 始终占位的槽位：模型列表异步加载时发送按钮不会左右跳 */
-  .model-pick-slot{margin-left:auto;display:inline-flex;min-width:120px;justify-content:flex-end}
+  .model-pick-slot{margin-left:auto;display:inline-flex;min-width:120px;flex:0 0 auto;justify-content:flex-end}
   .model-pick{font-size:12px;max-width:190px}
   .model-pick .ant-select-selector{border:0 !important;background:transparent !important;
     box-shadow:none !important;padding:0 7px !important;color:var(--ink-2)}
@@ -352,3 +352,13 @@
 .model-detail-hint{margin-top:10px;font-size:11px;color:var(--muted);line-height:1.6}
 .quick-refresh{border:0;background:none;color:var(--primary);font-size:11.5px;cursor:pointer;padding:0 2px;margin-left:2px}
 .quick-refresh:hover{text-decoration:underline}
+
+/* 分析依据折叠面板：默认收起，参考深度思考样式 */
+.ai-analysis{margin:10px 22px 4px;border-left:2px solid #dbe7fb;background:#f8faff;border-radius:0 8px 8px 0}
+.ai-analysis summary{cursor:pointer;padding:7px 12px;font-size:11.5px;color:var(--muted);list-style:none;user-select:none}
+.ai-analysis summary::-webkit-details-marker{display:none}
+.ai-analysis summary::before{content:'›';display:inline-block;margin-right:6px;transition:transform .15s}
+.ai-analysis[open] summary::before{transform:rotate(90deg)}
+.ai-analysis summary span{color:#a8b2c2}
+.ai-analysis-body{padding:0 12px 10px;font-size:12px;line-height:1.75;color:var(--ink-2)}
+.ai-analysis-body p{margin:4px 0}

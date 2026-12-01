@@ -6,6 +6,21 @@
 /** 推荐追问专用标记（与后端 prompt / RagChatService 一致） */
 export const FOLLOWUP_BEGIN = '【推荐追问】'
 export const FOLLOWUP_END = '【推荐追问结束】'
+export const ANALYSIS_BEGIN = '【分析依据】'
+export const ANALYSIS_END = '【分析依据结束】'
+
+/** 从正文提取分析依据块，返回干净正文与依据文本 */
+export function splitAnalysisBlock(text: string): { body: string; analysis: string } {
+  const s = String(text || '')
+  const begin = s.indexOf(ANALYSIS_BEGIN)
+  if (begin < 0) return { body: s, analysis: '' }
+  const end = s.indexOf(ANALYSIS_END, begin + ANALYSIS_BEGIN.length)
+  const analysis = end < 0
+    ? s.slice(begin + ANALYSIS_BEGIN.length)
+    : s.slice(begin + ANALYSIS_BEGIN.length, end)
+  const body = (s.slice(0, begin) + (end < 0 ? '' : s.slice(end + ANALYSIS_END.length))).trim()
+  return { body, analysis: analysis.trim() }
+}
 
 /** 剥掉正文里的推荐追问标记块，避免把标记文字渲染给用户 */
 export function stripFollowUpBlock(text: string): string {

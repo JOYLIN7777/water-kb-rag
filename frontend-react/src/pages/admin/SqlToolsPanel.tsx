@@ -186,9 +186,14 @@ export default function SqlToolsPanel() {
               <input type="password" value={cfg.password || ''} placeholder="留空表示保持原值"
                 onChange={e => setCfgField('password', e.target.value)} /></div>
           </div>
-          <div className="field"><label>驱动类（可选，默认 PostgreSQL）</label>
-            <input value={cfg.driver || ''} placeholder="org.postgresql.Driver"
-              onChange={e => setCfgField('driver', e.target.value)} /></div>
+          <div className="field"><label>数据库类型</label>
+            <select value={cfg.driver || 'org.postgresql.Driver'}
+              onChange={e => setCfgField('driver', e.target.value)}>
+              <option value="org.postgresql.Driver">PostgreSQL</option>
+              <option value="dm.jdbc.driver.DmDriver">达梦 DM</option>
+              <option value="com.mysql.cj.jdbc.Driver">MySQL</option>
+              <option value="oracle.jdbc.OracleDriver">Oracle</option>
+            </select></div>
           <div className="hint">连接信息保存在本系统数据库，密码不明文回显（显示 ****** 表示保持原值）。服务端环境变量 WATER_DB_* 作为兜底。</div>
         </div>}
 
