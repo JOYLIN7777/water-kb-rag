@@ -476,3 +476,9 @@
     background:#fff;font-size:12.5px;color:var(--ink-2);cursor:pointer;transition:all .15s}
   .table-check-item:hover{border-color:var(--primary);background:#f6f9ff}
   .table-check-item input{width:15px;height:15px;margin:0;padding:0;accent-color:var(--primary);cursor:pointer;flex:0 0 15px}
+
+  /* 用量明细筛选 */
+  .usage-filter{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+  .usage-filter label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2)}
+  .usage-filter input{padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font-size:12px;outline:0}
+  .usage-filter input:focus{border-color:var(--primary)}
