@@ -173,6 +173,7 @@ export default function IndexPage() {
   const [attachImages, setAttachImages] = useState<string[]>([])
   const [ctxOverrides, setCtxOverrides] = useState<Record<number, number>>({})
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
+  const [sliderDraft, setSliderDraft] = useState<number | null>(null)
 
   // 自绘模型浮层：点击浮层与触发器以外区域时自动收起
   useEffect(() => {
@@ -620,20 +621,24 @@ export default function IndexPage() {
                     try { steps = JSON.parse(m?.contextWindows || '[]') as number[] } catch { steps = [] }
                     if (!steps.length) steps = [32000, 64000, 128000, 256000]
                     const idx = Math.max(0, steps.indexOf(ctxWindow))
+                    const commit = () => {
+                      if (sliderDraft == null || !m?.id) return
+                      const target = steps[sliderDraft]
+                      setSliderDraft(null)
+                      if (target === ctxWindow) return
+                      void modelApi.updateContextWindow(m.id, target).then(() => {
+                        setChatModels(list => list.map(x => x.id === m.id ? { ...x, contextWindow: target } : x))
+                        setCtxOverrides(prev => ({ ...prev, [m.id]: target }))
+                        message.success('已设为 ' + formatWindow(target))
+                      }).catch((err: unknown) => message.error('调整失败：' + errMsg(err)))
+                    }
                     return <div className="ctx-slider-wrap">
-                      <input type="range" min={0} max={steps.length - 1} step={1} value={idx}
-                        disabled={!m?.id}
-                        onChange={e => {
-                          const target = steps[Number(e.target.value)]
-                          if (!m?.id || target === ctxWindow) return
-                          void modelApi.updateContextWindow(m.id, target).then(() => {
-                            setChatModels(list => list.map(x => x.id === m.id ? { ...x, contextWindow: target } : x))
-                            setCtxOverrides(prev => ({ ...prev, [m.id]: target }))
-                            message.success('上下文窗口已调整：' + formatWindow(target))
-                          }).catch((err: unknown) => message.error('调整失败：' + errMsg(err)))
-                        }} />
+                      <input type="range" min={0} max={steps.length - 1} step={1}
+                        value={sliderDraft ?? idx} disabled={!m?.id}
+                        onChange={e => setSliderDraft(Number(e.target.value))}
+                        onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
                       <div className="ctx-slider-labels">{steps.map((n, i) =>
-                        <span key={n} className={i === idx ? 'on' : ''}>{formatWindow(n)}</span>)}</div>
+                        <span key={n} className={i === (sliderDraft ?? idx) ? 'on' : ''}>{formatWindow(n)}</span>)}</div>
                     </div>
                   })()}
 
