@@ -98,7 +98,8 @@ export default function SqlToolsPanel() {
     } catch (e: unknown) { message.error(errMsg(e) || '保存失败') }
   }
 
-  const selectedTables = ds.allowedTables.split(',').map(s => s.trim()).filter(Boolean)
+  // 后端字段可能缺失/NULL：必须兜底空串，否则 .split 抛错导致整个面板白屏
+  const selectedTables = String(ds.allowedTables || '').split(',').map(s => s.trim()).filter(Boolean)
   function toggleTable(name: string, on: boolean) {
     const next = on ? [...selectedTables, name] : selectedTables.filter(t => t !== name)
     setDs({ ...ds, allowedTables: next.join(',') })

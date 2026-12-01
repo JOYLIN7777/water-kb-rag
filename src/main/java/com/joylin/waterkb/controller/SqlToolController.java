@@ -111,15 +111,28 @@ public class SqlToolController {
 
     // ===== 数据源配置 =====
 
+    /** 从 Map 按驼峰/下划线两种 key 取值，缺失或 null 用默认值 */
+    private static Object val(Map<String, Object> m, String camel, String snake, Object def) {
+        Object v = m.get(camel);
+        if (v == null) v = m.get(snake);
+        return v == null ? def : v;
+    }
+
     @GetMapping("/datasource")
     public Map<String, Object> getDatasource() {
         Map<String, Object> db = mapper.findDatasource();
         if (db == null) return Map.of("sourceType", "mock", "configJson", "{}",
                 "schemaText", "", "allowedTables", "", "maxRows", 200);
-        // 密码/令牌脱敏：只回显是否已配置，不回明文
-        Map<String, Object> out = new LinkedHashMap<>(db);
+        // 显式归一化驼峰：MyBatis 返回 Map 时列名大小写/别名行为因数据库而异，
+        // 前端若拿到 undefined 会 .split 崩溃导致整页白屏，这里保证字段永远存在
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("sourceType", val(db, "sourceType", "source_type", "mock"));
+        out.put("configJson", val(db, "configJson", "config_json", "{}"));
+        out.put("schemaText", val(db, "schemaText", "schema_text", ""));
+        out.put("allowedTables", val(db, "allowedTables", "allowed_tables", ""));
+        out.put("maxRows", val(db, "maxRows", "max_rows", 200));
         try {
-            Map<String, Object> cfg = objectMapper.readValue(String.valueOf(db.get("configJson")), Map.class);
+            Map<String, Object> cfg = objectMapper.readValue(String.valueOf(out.get("configJson")), Map.class);
             Map<String, Object> masked = new LinkedHashMap<>(cfg);
             for (String k : List.of("password", "token")) {
                 if (masked.containsKey(k) && masked.get(k) != null && !String.valueOf(masked.get(k)).isEmpty()) {
@@ -142,7 +155,7 @@ public class SqlToolController {
         Map<String, Object> db = mapper.findDatasource();
         if (db != null) {
             try {
-                Map<String, Object> old = objectMapper.readValue(String.valueOf(db.get("configJson")), Map.class);
+                Map<String, Object> old = objectMapper.readValue(String.valueOf(val(db, "configJson", "config_json", "{}")), Map.class);
                 Map<String, Object> now = objectMapper.readValue(String.valueOf(body.get("configJson")), Map.class);
                 for (String k : List.of("password", "token")) {
                     if ("******".equals(String.valueOf(now.get(k)))) now.put(k, old.get(k));

@@ -434,17 +434,23 @@ export default function IndexPage() {
               <button className="composer-tool" onClick={() => fileInput.current?.click()} title="上传文档到知识库">⇪ 上传文档</button>
               <input ref={fileInput} type="file" multiple hidden onChange={e => { void uploadFiles(e.target.files); e.target.value = '' }} />
             </>}
-            {/* 上下文用量圆环：和 WorkBuddy 一样放输入框底部，模型选择左侧 */}
-            <span className="ctx-ring-wrap" onClick={() => setCtxOpen(v => !v)}
-              title={`上下文已用 ${ctxPct}%（${ctxUsed.toLocaleString()} / ${ctxWindow.toLocaleString()} tokens）`}>
-              <svg viewBox="0 0 36 36" className="ctx-ring">
-                <circle className="ctx-ring-bg" cx="18" cy="18" r="15" />
-                <circle className="ctx-ring-fg" cx="18" cy="18" r="15"
-                  strokeDasharray={`${ctxPct} ${100 - ctxPct}`} />
-              </svg>
-              {ctxOpen && <span className="ctx-ring-tip">已用 {ctxPct}% · {ctxUsed.toLocaleString()}/{ctxWindow.toLocaleString()} tokens</span>}
-            </span>
             <span className="model-pick-slot">
+              {/* 上下文用量圆环：紧贴模型选择左侧 */}
+              <span className="ctx-ring-wrap" onClick={() => setCtxOpen(v => !v)}
+                title={`上下文已用 ${ctxPct}%`}>
+                <svg viewBox="0 0 36 36" className="ctx-ring">
+                  <circle className="ctx-ring-bg" cx="18" cy="18" r="15" />
+                  <circle className="ctx-ring-fg" cx="18" cy="18" r="15"
+                    strokeDasharray={`${ctxPct} ${100 - ctxPct}`} />
+                </svg>
+                {ctxOpen && <span className="ctx-ring-tip">
+                  <b>上下文用量 {ctxPct}%</b>
+                  <span>已用 {ctxUsed.toLocaleString()} / {ctxWindow.toLocaleString()} tokens</span>
+                  <span>剩余 {Math.max(0, ctxWindow - ctxUsed).toLocaleString()} tokens</span>
+                  <span>当前会话 {msgs.filter(m => m.role === 'user').length} 轮问答 · {msgs.filter(m => m.usage).length} 次调用</span>
+                  <em>窗口大小可在「设置」中调整</em>
+                </span>}
+              </span>
               <Select className="model-pick" value={modelId || 0} title="选择本次回答使用的对话模型"
                 disabled={chatModels.length === 0} variant="borderless" size="small"
                 placement="topRight"
