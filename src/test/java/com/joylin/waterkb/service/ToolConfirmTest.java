@@ -27,12 +27,12 @@ class ToolConfirmTest {
 
     @Test
     void 用户答需要且上文提议过工具则注入强指令() throws Exception {
-        String history = "用户：现在水位多少？\n助手：如需确认东溪闸当前水位，我可为您调用实时水情查询工具。是否需要？\n";
+        String history = "用户：现在水位多少？\n助手：如需确认大王滩水库当前水位，我可为您查询真实水情数据。是否需要？\n";
         String d = directive("需要", history);
         assertNotNull(d, "应识别为工具确认");
-        assertTrue(d.contains("queryRealtimeWater"), "指令要点名工具");
-        assertTrue(d.contains("东溪闸"), "应从历史提取站点");
-        assertTrue(d.contains("不要再说"), "要阻止模型再答找不到内容");
+        assertTrue(d.contains("固定站点"), "应引导优先固定SQL真实工具");
+        assertTrue(d.contains("大王滩水库"), "应从历史提取站点");
+        assertTrue(d.contains("禁止编造"), "必须禁止编造数据");
     }
 
     @Test

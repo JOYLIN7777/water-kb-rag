@@ -11,7 +11,6 @@ import com.joylin.waterkb.service.ModelRegistry;
 import com.joylin.waterkb.service.LlmCircuitBreaker;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.service.ToolPermissionRegistry;
-import com.joylin.waterkb.service.WaterInfoTool;
 import com.joylin.waterkb.mapper.UsageRecorder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,14 +81,12 @@ public class RagChatService {
     private final UsageRecorder usageRecorder;
     private final VectorStoreAdminRepository adminRepository;
 
-    private final WaterInfoTool waterInfoTool;
     private final Text2SqlTool text2SqlTool;
     private final FixedSqlToolService fixedSqlToolService;
     private final ToolPermissionRegistry toolPermissions;
 
     public RagChatService(VectorStore vectorStore,
                           ModelRegistry modelRegistry,
-                          WaterInfoTool waterInfoTool,
                           Text2SqlTool text2SqlTool,
                           FixedSqlToolService fixedSqlToolService,
                           ToolPermissionRegistry toolPermissions,
@@ -104,7 +101,6 @@ public class RagChatService {
         this.vectorStore = vectorStore;
         this.modelRegistry = modelRegistry;
         this.modelConfigRepository = modelConfigRepository;
-        this.waterInfoTool = waterInfoTool;
         this.text2SqlTool = text2SqlTool;
         this.fixedSqlToolService = fixedSqlToolService;
         this.toolPermissions = toolPermissions;
@@ -472,23 +468,13 @@ public class RagChatService {
             if (chosen == null || !chosen.isEnabled()) {
                 throw new IllegalStateException("所选 CHAT 模型不可用");
             }
-            // 固定SQL工具（后台配置，优先）与通用工具一起注册给模型。
+            // 固定SQL工具（后台配置，优先）+ jdbc 通用查询工具。
+            // 已移除模拟数据工具：实时水情必须来自真实水文数据库，查不到就如实说明。
             // @Tool 方法在 boundedElastic 线程执行，Filter 的 ThreadLocal 身份到不了那里；
             // 用 FunctionToolCallback 包一层，先把调用方身份注入执行线程再调原方法。
-            ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks();
             final com.joylin.waterkb.security.UserContext.CurrentUser principal =
                     com.joylin.waterkb.security.UserContext.get();
-            ToolCallback wrappedWater = FunctionToolCallback.builder("queryRealtimeWater",
-                    (java.util.function.Function<java.util.Map<String, Object>, String>) args -> {
-                        com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
-                        return waterInfoTool.queryRealtimeWater(String.valueOf(args.getOrDefault("station", "")));
-                    })
-                    .description("查询指定站点（水库/河道/闸站）的实时水情，包含水位（米）、流量（立方米每秒）与数据时间。"
-                            + "当用户询问实时水位、实时流量、当前水情、汛情动态等知识库无法提供的动态信息时调用本工具")
-                    .inputType(java.util.Map.class)
-                    .inputSchema("{\"type\":\"object\",\"properties\":{\"station\":{\"type\":\"string\","
-                            + "\"description\":\"站点名称，例如：云溪水库\"}},\"required\":[\"station\"]}")
-                    .build();
+            ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks(principal);
             ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
                     (java.util.function.Function<java.util.Map<String, Object>, String>) args -> {
                         com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
@@ -500,7 +486,7 @@ public class RagChatService {
                     .inputSchema("{\"type\":\"object\",\"properties\":{\"question\":{\"type\":\"string\","
                             + "\"description\":\"用户的原始问题\"}},\"required\":[\"question\"]}")
                     .build();
-            ToolCallback[] wrapped = { wrappedWater, wrappedSql };
+            ToolCallback[] wrapped = { wrappedSql };
             ToolCallback[] all = java.util.stream.Stream.concat(java.util.Arrays.stream(wrapped),
                     java.util.Arrays.stream(fixedCallbacks)).toArray(ToolCallback[]::new);
             chatClient = modelRegistry.chatClientFor(chosen, new Object[0], all);
@@ -557,16 +543,14 @@ public class RagChatService {
      * 取祖先链文本：parentId 为空走当前 head，否则从指定节点回溯到根。
      * 只保留最近 maxTurns 轮，防止长会话撑爆 token 预算。
      */
-    /**
-     * 用户确认查询后，由后端直接执行工具并把真实结果塞进 Prompt。
+        /**
+     * 用户确认查询时的引导：只做权限前置提示，不再由后端直接执行工具。
+     * 模拟数据工具已移除，实时水情必须由模型调用真实工具（固定SQL / jdbc）获取，
+     * 查不到就如实说明，禁止后端塞入任何假数据。
      */
     private String applyToolConfirmation(String systemPrompt, String question, String history) {
         String directive = toolConfirmDirective(question, history);
-        boolean directQuery = isDirectWaterQuery(question);
-        if (directive == null && !directQuery) return systemPrompt;
-        // 站点优先取当前问题，再看历史（确认场景只在历史里提到站点）
-        String station = extractStation(question);
-        if (station == null) station = extractStation(history);
+        if (directive == null) return systemPrompt;
         String denied = toolPermissions.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY);
         if (denied != null) {
             log.info("用户确认查询但工具权限不足：{}", denied);
@@ -574,41 +558,16 @@ public class RagChatService {
                     "请用用户视角简明告知对方，并建议联系管理员开通；" +
                     "不要暴露工具名、权限码等技术细节，不要声称已经查到数据。";
         }
-        if (station == null) return directive == null ? systemPrompt : systemPrompt + "\n\n" + directive;
-        try {
-            String data = waterInfoTool.queryRealtimeWater(station);
-            if (data != null && data.contains("PERMISSION_DENIED")) {
-                return systemPrompt + "\n\n【工具权限提示】当前账号没有实时水情查询权限，" +
-                        "请用用户视角告知并建议联系管理员开通，不要暴露技术细节。";
-            }
-            log.info("确定性执行水情查询，站点={}，触发方式={}", station, directQuery ? "直接提问" : "确认追问");
-            return systemPrompt + "\n\n【实时水情工具已执行，以下是真实结果】\n" + data +
-                    "\n工具结果就是真实数据。请直接基于上述数据回答水位、流量与数据时间，" +
-                    "不得再说权限不足、知识库未找到，也不要重复询问是否需要。";
-        } catch (Exception e) {
-            log.warn("确定性工具执行失败，回退给模型自行调用工具", e);
-            return directive == null ? systemPrompt : systemPrompt + "\n\n" + directive;
-        }
+        return systemPrompt + "\n\n" + directive;
     }
 
-    /**
-     * 直接问"当前/实时水位、流量"且提到已收录站点时，也走确定性工具执行
-     */
-    private static boolean isDirectWaterQuery(String question) {
-        if (question == null || extractStation(question) == null) return false;
-        boolean timeWord = question.contains("实时") || question.contains("当前") || question.contains("现在")
-                || question.contains("此刻") || question.contains("最新");
-        boolean waterWord = question.contains("水位") || question.contains("流量") || question.contains("水情")
-                || question.contains("汛情");
-        return timeWord && waterWord;
-    }
 
     /**
-     * 从问题或历史里提取已收录的站点名（与 WaterInfoTool 的演示站点保持一致）
+     * 从问题或历史里提取真实水文站名（用于识别用户「需要查询」的确认追问）
      */
     private static String extractStation(String text) {
         if (text == null) return null;
-        for (String s : new String[]{"云溪水库", "东风水库", "红旗闸站", "东溪闸", "西溪闸"}) {
+        for (String s : new String[]{"大王滩水库", "云溪水库", "东风水库"}) {
             if (text.contains(s)) return s;
         }
         return null;
@@ -631,11 +590,11 @@ public class RagChatService {
         boolean waterContext = h.contains("工具") || h.contains("水情") || h.contains("水位")
                 || h.contains("流量") || h.contains("闸") || h.contains("水库");
         if (station == null && !waterContext) return null;
-        return "【用户已确认】用户刚刚明确表示需要调用实时水情查询工具。" +
+        return "【用户已确认】用户刚刚明确表示需要查询真实水情数据。" +
                 (station == null
-                        ? "请立即调用 queryRealtimeWater 工具；若上文没有明确站点，请先问用户要查哪个站点。"
-                        : "请立即调用 queryRealtimeWater 工具，站点参数使用「" + station + "」。") +
-                "不要再说「知识库中未找到相关内容」，不要重复询问是否需要。";
+                        ? "请优先调用固定站点的查询工具；若上文没有明确站点，请先问用户要查哪个站点。"
+                        : "请优先调用固定站点的查询工具查询「" + station + "」，查不到再用 queryHydrologyData 走 jdbc 兜底。") +
+                "工具没返回数据就如实说明库中暂无实测数据，禁止编造或使用模拟数据。";
     }
 
     /** 取本次所选模型的上下文窗口；取不到时用默认 128K */

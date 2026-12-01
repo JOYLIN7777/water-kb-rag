@@ -1,17 +1,17 @@
 package com.joylin.waterkb.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.joylin.waterkb.service.ToolPermissionRegistry;
-import com.joylin.waterkb.service.WaterInfoTool;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import com.joylin.waterkb.service.RagChatService;
 
-/** 用户答「需要」后的确定性工具执行：查得到就注入真实结果，查不到就说用户视角提示。 */
+/**
+ * 用户答「需要」后的引导：只做权限提示，不再由后端执行任何工具，
+ * 更不允许注入模拟数据（模拟数据工具已移除）。
+ */
 class ToolConfirmationTest {
 
     private static String apply(RagChatService svc, String question, String history) throws Exception {
@@ -21,63 +21,50 @@ class ToolConfirmationTest {
         return (String) m.invoke(svc, "基础提示", question, history);
     }
 
-    private static RagChatService service(WaterInfoTool tool, ToolPermissionRegistry reg) {
-        // 只用到工具与权限依赖，其余构造参数传 null
-        return new RagChatService(null, null, tool, null, null, reg, null, null, null, null,
+    private static RagChatService service(ToolPermissionRegistry reg) {
+        // 只用到权限依赖，其余构造参数传 null
+        return new RagChatService(null, null, null, null, reg, null, null, null, null,
                 new ObjectMapper(), null, null, null);
     }
 
     @Test
-    void 确认后后端直接执行工具并注入真实数据() throws Exception {
+    void 确认后不再注入模拟数据() throws Exception {
         ToolPermissionRegistry reg = mock(ToolPermissionRegistry.class);
         when(reg.denyReason(anyString())).thenReturn(null);
-        WaterInfoTool tool = mock(WaterInfoTool.class);
-        when(tool.queryRealtimeWater("东溪闸")).thenReturn("{\"station\":\"东溪闸\",\"level\":12.35}");
-
-        String prompt = apply(service(tool, reg), "需要",
-                "助手：是否需要我调用实时水情查询工具查询东溪闸？\n用户：东溪闸\n");
-
-        assertTrue(prompt.contains("实时水情工具已执行"), prompt);
-        assertTrue(prompt.contains("12.35"), prompt);
-        assertFalse(prompt.contains("PERMISSION_DENIED"), prompt);
-        verify(tool).queryRealtimeWater("东溪闸");
+        String prompt = apply(service(reg), "需要",
+                "助手：是否需要我调用实时水情查询工具查询大王滩水库？\n用户：大王滩水库\n");
+        assertFalse(prompt.contains("实时水情工具已执行"), "不得声称后端已执行并注入数据");
+        assertFalse(prompt.contains("12.35"), "不得出现任何模拟数值");
+        assertTrue(prompt.contains("禁止编造"), "指令必须明令禁止编造数据");
     }
 
     @Test
-    void 直接问实时水情也由后端执行工具() throws Exception {
+    void 确认后仍引导模型走真实工具() throws Exception {
         ToolPermissionRegistry reg = mock(ToolPermissionRegistry.class);
         when(reg.denyReason(anyString())).thenReturn(null);
-        WaterInfoTool tool = mock(WaterInfoTool.class);
-        when(tool.queryRealtimeWater("东溪闸")).thenReturn("{\"station\":\"东溪闸\",\"level\":20.0}");
-
-        String prompt = apply(service(tool, reg), "东溪闸当前水位和流量是多少？", "（无）");
-        assertTrue(prompt.contains("实时水情工具已执行"), prompt);
-        assertTrue(prompt.contains("20.0"), prompt);
-        verify(tool).queryRealtimeWater("东溪闸");
+        String prompt = apply(service(reg), "需要",
+                "助手：是否需要查询大王滩水库实时水位？\n");
+        assertTrue(prompt.contains("用户已确认"), "应保留确认指令引导模型调用真实工具");
+        assertTrue(prompt.contains("固定站点"), "应优先固定SQL工具");
+        assertTrue(prompt.contains("禁止编造"), "必须禁止编造");
     }
 
     @Test
     void 无权限时不泄露技术细节() throws Exception {
         ToolPermissionRegistry reg = mock(ToolPermissionRegistry.class);
         when(reg.denyReason(anyString())).thenReturn("缺少 chat:use（内部原因）");
-        WaterInfoTool tool = mock(WaterInfoTool.class);
-
-        String prompt = apply(service(tool, reg), "需要",
-                "助手：是否需要我调用实时水情查询工具查询东溪闸？\n");
-
+        String prompt = apply(service(reg), "需要",
+                "助手：是否需要我调用实时水情查询工具查询大王滩水库？\n");
         assertTrue(prompt.contains("工具权限提示"), prompt);
         assertTrue(prompt.contains("没有实时水情查询权限"), prompt);
         assertFalse(prompt.contains("chat:use"), prompt);
-        verifyNoInteractions(tool);
     }
 
     @Test
     void 非确认短句不触发工具() throws Exception {
         ToolPermissionRegistry reg = mock(ToolPermissionRegistry.class);
-        WaterInfoTool tool = mock(WaterInfoTool.class);
-        String prompt = apply(service(tool, reg), "你好",
-                "助手：是否需要我调用实时水情查询工具查询东溪闸？\n");
+        String prompt = apply(service(reg), "你好",
+                "助手：是否需要我调用实时水情查询工具查询大王滩水库？\n");
         assertEquals("基础提示", prompt);
-        verifyNoInteractions(tool);
     }
 }
