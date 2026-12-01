@@ -391,6 +391,8 @@ export default function IndexPage() {
                       fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content, m.sources) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
+                  {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 && <button className="retry-btn"
+                    onClick={() => void send(String(msgs[i - 1]?.content || ''))}>↻ 重试本轮回答</button>}
                   {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
                   {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
                   {!m.streaming && i === msgs.length - 1 &&
@@ -538,6 +540,7 @@ export default function IndexPage() {
                               if (hoverModel.id) {
                                 void modelApi.updateContextWindow(hoverModel.id, n).then(() => {
                                   setChatModels(list => list.map(m => m.id === hoverModel.id ? { ...m, contextWindow: n } : m))
+                                  setHoverModel(prev => prev ? { ...prev, contextWindow: n } : prev)
                                   message.success('上下文窗口已更新')
                                 }).catch((e: unknown) => message.error('更新失败：' + errMsg(e)))
                               }
