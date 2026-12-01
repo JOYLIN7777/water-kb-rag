@@ -505,7 +505,7 @@
   .usage-filter .hint{margin:0}
 
   /* SQL工具页：上下堆叠，给固定SQL表格足够宽度 */
-  .sqltools-grid{grid-template-columns:1fr}
+  .sqltools-grid{grid-template-columns:1fr !important}
   .sqltools-grid .data-table{table-layout:auto}
   .sqltools-grid .data-table th,.sqltools-grid .data-table td{white-space:nowrap}
   .sqltools-grid .data-table td:nth-child(2),.sqltools-grid .data-table td:nth-child(4){white-space:normal;max-width:300px;overflow:hidden;text-overflow:ellipsis}
@@ -553,3 +553,12 @@
   .usage-list-table th:nth-child(6),.usage-list-table td:nth-child(6){width:64px;text-align:right;font-variant-numeric:tabular-nums}
   .usage-pager{flex-wrap:wrap;gap:8px;padding-top:14px;border-top:1px solid #f1f4f9}
   .usage-pager label{padding-left:6px}
+
+  /* 模型设置：新增表单全宽，当前生效配置与列表改用更舒展的上下结构 */
+  .models-grid{grid-template-columns:1fr !important}
+  .form-actions{display:flex;gap:10px;align-items:center;margin-top:12px}
+
+  /* 用量统计：压缩趋势图与底部留白 */
+  .usage-grid .trend-chart{height:120px}
+  .usage-grid .card{min-height:auto}
+  .usage-note{margin-top:4px}
