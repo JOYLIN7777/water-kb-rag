@@ -465,3 +465,14 @@
   .tree-sid-advanced{margin-left:auto;font-size:11.5px;color:var(--muted)}
   .tree-sid-advanced summary{cursor:pointer}
   .tree-sid-advanced input{width:240px;padding:6px 8px;margin:8px 6px 0 0;border:1px solid var(--line);border-radius:7px;font-size:12px}
+
+  /* SQL工具与数据源面板 */
+  .sql-preview{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:11.5px;color:var(--muted)}
+  .tool-ops{display:flex;gap:5px;white-space:nowrap}
+  .table-check-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+  .table-check-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;max-height:230px;overflow:auto;
+    padding:10px;border:1px solid var(--line);border-radius:9px;background:#fbfcfe}
+  .table-check-item{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid #e8edf5;border-radius:7px;
+    background:#fff;font-size:12.5px;color:var(--ink-2);cursor:pointer;transition:all .15s}
+  .table-check-item:hover{border-color:var(--primary);background:#f6f9ff}
+  .table-check-item input{width:15px;height:15px;margin:0;padding:0;accent-color:var(--primary);cursor:pointer;flex:0 0 15px}
