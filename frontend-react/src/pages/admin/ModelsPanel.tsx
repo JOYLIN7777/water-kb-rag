@@ -9,10 +9,10 @@ import { errMsg } from '@/lib/error'
 
 interface Model {
   id: number; name: string; type: string; baseUrl: string; model: string
-  apiKey?: string; dimensions?: number | null; enabled?: boolean; active?: boolean; isDefault?: boolean
+  apiKey?: string; dimensions?: number | null; contextWindow?: number | null; enabled?: boolean; active?: boolean; isDefault?: boolean
 }
 
-const EMPTY = { name: '', type: 'CHAT', baseUrl: '', model: '', apiKey: '', dimensions: '' }
+const EMPTY = { name: '', type: 'CHAT', baseUrl: '', model: '', apiKey: '', dimensions: '', contextWindow: '128000' }
 const EDIT_EMPTY = { ...EMPTY, enabled: true }
 
 export default function ModelsPanel() {
@@ -37,6 +37,7 @@ export default function ModelsPanel() {
     const body = {
       name: form.name.trim(), type: form.type, baseUrl: form.baseUrl.trim(), model: form.model.trim(),
       apiKey: form.apiKey.trim(), dimensions: form.type === 'EMBEDDING' ? Number(form.dimensions || 0) : null,
+      contextWindow: form.type === 'CHAT' ? Number(form.contextWindow || 128000) : null,
       enabled: true, active: false
     }
     if (!body.name || !body.baseUrl || !body.model) { message.error('名称、服务地址、模型名都要填写'); return }
@@ -59,7 +60,8 @@ export default function ModelsPanel() {
     setEditing(m)
     setEditForm({
       name: m.name, type: m.type, baseUrl: m.baseUrl, model: m.model,
-      apiKey: '', dimensions: m.dimensions ? String(m.dimensions) : '', enabled: m.enabled !== false
+      apiKey: '', dimensions: m.dimensions ? String(m.dimensions) : '',
+      contextWindow: m.contextWindow ? String(m.contextWindow) : '128000', enabled: m.enabled !== false
     })
   }
 
@@ -76,6 +78,7 @@ export default function ModelsPanel() {
         name: editForm.name.trim(), type: editForm.type, baseUrl: editForm.baseUrl.trim(),
         model: editForm.model.trim(), apiKey: editForm.apiKey.trim(),
         dimensions: editForm.type === 'EMBEDDING' ? Number(editForm.dimensions) : null,
+        contextWindow: editForm.type === 'CHAT' ? Number(editForm.contextWindow || 128000) : null,
         enabled: editForm.enabled
       })
       message.success('配置已更新')
@@ -173,6 +176,11 @@ export default function ModelsPanel() {
             <div className="field"><label><span className="req">*</span>向量维度（EMBEDDING 必填）</label>
               <input type="number" value={form.dimensions} placeholder="1024"
                 onChange={e => setForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
+          {form.type === 'CHAT' &&
+            <div className="field"><label>上下文窗口（tokens）</label>
+              <input type="number" min={1000} value={form.contextWindow} placeholder="128000"
+                onChange={e => setForm(f => ({ ...f, contextWindow: e.target.value }))} />
+              <span className="form-hint">问答页「上下文圆环」按此值计算占用比例，如 128000（128K）、960000（960K）。</span></div>}
           <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
           <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。{hasActiveEmb && '当前已有激活的向量模型，如需新增请先到下方列表停用旧模型。'}</div>
         </div>
@@ -273,6 +281,10 @@ export default function ModelsPanel() {
           <div className="field"><label><span className="req">*</span>向量维度</label>
             <input type="number" value={editForm.dimensions} placeholder="1024"
               onChange={e => setEditForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
+        {editForm.type === 'CHAT' &&
+          <div className="field"><label>上下文窗口（tokens）</label>
+            <input type="number" min={1000} value={editForm.contextWindow} placeholder="128000"
+              onChange={e => setEditForm(f => ({ ...f, contextWindow: e.target.value }))} /></div>}
         <div className="field status-field">
           <label className="field-check"><input type="checkbox" checked={editForm.enabled}
             onChange={e => setEditForm(f => ({ ...f, enabled: e.target.checked }))} />启用该配置</label>

@@ -94,7 +94,7 @@ export default function IndexPage() {
     return () => document.removeEventListener('mousedown', onDown)
   }, [ctxOpen])
   /** 多个可用 CHAT 模型时可按次选择（类似 WorkBuddy），选择保存在本机 */
-  const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean }>>([])
+  const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean; contextWindow?: number }>>([])
   const [modelId, setModelId] = useState<number | null>(() => {
     const v = Number(localStorage.getItem('wrk_chat_model'))
     return Number.isFinite(v) && v > 0 ? v : null
@@ -148,9 +148,9 @@ export default function IndexPage() {
       await chat.bootstrap()
       void chat.loadSuggestions()
       // 所有角色都能拿可选模型列表；可选哪些由管理员在模型设置里配置
-      void http.get<Array<{ id: number; name: string; model: string; active?: boolean; isDefault?: boolean }>>('/api/chat/models')
+      void http.get<Array<{ id: number; name: string; model: string; active?: boolean; isDefault?: boolean; contextWindow?: number }>>('/api/chat/models')
         .then(list => setChatModels((Array.isArray(list) ? list : [])
-          .map(m => ({ id: m.id, name: m.name, model: m.model, active: m.active }))))
+          .map(m => ({ id: m.id, name: m.name, model: m.model, active: m.active, contextWindow: m.contextWindow }))))
         .catch(() => setChatModels([]))
       void http.get<{ extensions: string[] }>('/api/docs/formats')
         .then(d => setSupportedExts(Array.isArray(d?.extensions) ? d.extensions : []))
@@ -277,10 +277,13 @@ export default function IndexPage() {
   }
 
   const msgs = chat.messages
-  // 上下文用量：当前会话累计 token / 上下文窗口（设置页可改，默认 128K）
+  // 上下文用量：优先当前选中模型配置的窗口；本地设置可覆盖（悬浮卡片里选），默认 128K
+  const activeModel = chatModels.find(m => m.id === modelId) || chatModels.find(m => m.active)
   const ctxWindow = (() => {
-    const v = Number(localStorage.getItem('wrk_ctx_window') || 128000)
-    return Number.isFinite(v) && v > 0 ? v : 128000
+    const local = Number(localStorage.getItem('wrk_ctx_window') || 0)
+    if (Number.isFinite(local) && local > 0) return local
+    const fromModel = Number(activeModel?.contextWindow || 0)
+    return Number.isFinite(fromModel) && fromModel > 0 ? fromModel : 128000
   })()
   const ctxUsed = msgs.reduce((s, m) => s + Number(m.usage?.totalTokens
     ?? (Number(m.usage?.promptTokens || 0) + Number(m.usage?.completionTokens || 0))), 0)
@@ -452,13 +455,24 @@ export default function IndexPage() {
                   <circle className="ctx-ring-fg" cx="18" cy="18" r="15"
                     strokeDasharray={`${ctxPct} ${100 - ctxPct}`} />
                 </svg>
-                {ctxOpen && <span className="ctx-ring-tip">
+                {ctxOpen && <div className="ctx-ring-tip" onClick={e => e.stopPropagation()}>
                   <b>上下文用量 {ctxPct}%</b>
                   <span>已用 {ctxUsed.toLocaleString()} / {ctxWindow.toLocaleString()} tokens</span>
                   <span>剩余 {Math.max(0, ctxWindow - ctxUsed).toLocaleString()} tokens</span>
                   <span>当前会话 {msgs.filter(m => m.role === 'user').length} 轮问答 · {msgs.filter(m => m.usage).length} 次调用</span>
-                  <em>窗口大小可在「设置」中调整</em>
-                </span>}
+                  <div className="ctx-window-pick">
+                    <span>上下文窗口</span>
+                    <div className="ctx-window-opts">
+                      {[32000, 128000, 256000, 960000].map(n => <button key={n}
+                        className={ctxWindow === n ? 'on' : ''}
+                        onClick={() => {
+                          localStorage.setItem('wrk_ctx_window', String(n))
+                          setForce(x => x + 1)
+                        }}>{n >= 1000000 ? (n / 1000000) + 'M' : (n / 1000) + 'K'}</button>)}
+                    </div>
+                  </div>
+                  <em>默认取当前模型配置，选档位后覆盖；设置页也可改</em>
+                </div>}
               </span>
               <Select className="model-pick" value={modelId || 0} title="选择本次回答使用的对话模型"
                 disabled={chatModels.length === 0} variant="borderless" size="small"
@@ -466,7 +480,18 @@ export default function IndexPage() {
                 dropdownStyle={{ width: dropdownWidth }}
                 dropdownMatchSelectWidth={false}
                 popupClassName="model-pick-dropdown"
-                options={[{ value: 0, label: '默认模型' }, ...chatModels.map(m => ({ value: m.id, label: m.name }))]}
+                options={[
+                  { value: 0, label: '默认模型', contextWindow: activeModel?.contextWindow || 128000 },
+                  ...chatModels.map(m => ({ value: m.id, label: m.name, contextWindow: m.contextWindow }))
+                ]}
+                optionRender={(o) => <span className="model-option">
+                  <span className="model-option-name">{o.data.label}</span>
+                  <span className="model-option-ctx">{o.data.contextWindow
+                    ? (Number(o.data.contextWindow) >= 1000000
+                        ? (Number(o.data.contextWindow) / 1000000) + 'M'
+                        : Math.round(Number(o.data.contextWindow) / 1000) + 'K')
+                    : ''}</span>
+                </span>}
                 onChange={n => {
                   setModelId(n || null)
                   localStorage.setItem('wrk_chat_model', n ? String(n) : '')

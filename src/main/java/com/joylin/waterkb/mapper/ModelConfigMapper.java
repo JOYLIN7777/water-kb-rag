@@ -39,12 +39,13 @@ public interface ModelConfigMapper {
 
     int insert(@Param("name") String name, @Param("type") String type, @Param("baseUrl") String baseUrl,
                @Param("apiKey") String apiKey, @Param("model") String model,
-               @Param("dimensions") Integer dimensions, @Param("active") boolean active);
+               @Param("dimensions") Integer dimensions, @Param("active") boolean active,
+               @Param("contextWindow") Integer contextWindow);
 
     int update(@Param("id") long id, @Param("name") String name, @Param("type") String type,
                @Param("baseUrl") String baseUrl, @Param("apiKey") String apiKey,
                @Param("model") String model, @Param("dimensions") Integer dimensions,
-               @Param("enabled") boolean enabled);
+               @Param("enabled") boolean enabled, @Param("contextWindow") Integer contextWindow);
 
     int delete(@Param("id") long id);
 
