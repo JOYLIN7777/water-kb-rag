@@ -68,7 +68,9 @@ export function useChatStream(opts: UseChatStreamOptions) {
   }
 
   async function send(text?: string, images?: string[]) {
-    const query = (text ?? '').trim()
+    // 只附图不写字也允许发送：补一句默认引导语，避免用户点了没反应
+    const hasImages = !!images?.length
+    const query = (text ?? '').trim() || (hasImages ? '请描述这张图片的内容' : '')
     const state = useChatStore.getState()
     const ownerId = state.currentId || state.newSession()
     if (!query || useChatStore.getState().busyIds.has(ownerId)) return
