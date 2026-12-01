@@ -432,3 +432,10 @@
 .ctx-slider-wrap input[type=range]:disabled{cursor:not-allowed;opacity:.5}
 .ctx-slider-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:2px}
 .ctx-slider-labels .on{color:var(--primary);font-weight:600}
+
+/* 回答操作条：成熟设计，右下角轻量图标按钮，hover 显现 */
+.ai-actions-bar{display:flex;justify-content:flex-end;gap:6px;margin-top:2px;padding:0 4px}
+.ai-action-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);
+  background:#fff;color:var(--muted);border-radius:6px;padding:4px 9px;font-size:12px;cursor:pointer;
+  transition:all .15s}
+.ai-action-btn:hover{border-color:var(--primary);color:var(--primary);background:#f6f9ff}

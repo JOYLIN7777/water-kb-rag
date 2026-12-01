@@ -88,6 +88,35 @@ function groupCites(src: CiteSource[]): CiteGroup[] {
   return Array.from(map, ([name, segs]) => ({ name, segs }))
 }
 
+/**
+ * 复制提问：有图片时把文本与图片一起写入剪贴板（ClipboardItem 多条目），
+ * 不支持的环境降级为纯文本，保证功能可用。
+ */
+async function copyWithImages(text: string, images?: string[]) {
+  try {
+    if (images?.length && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      const items: ClipboardItem[] = [new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }) })]
+      for (const src of images) {
+        const blob = await (await fetch(src)).blob()
+        items.push(new ClipboardItem({ [blob.type || 'image/png']: blob }))
+      }
+      await navigator.clipboard.write(items)
+    } else {
+      await navigator.clipboard.writeText(text)
+    }
+    message.success(images?.length ? '提问和图片已复制' : '提问已复制')
+  } catch {
+    try { await navigator.clipboard.writeText(text); message.success('提问已复制（图片复制失败）') }
+    catch { message.error('复制失败') }
+  }
+}
+
+/** 复制回答文本（回答本身一般无图片，保留简单实现） */
+async function copyAnswer(text: string) {
+  try { await navigator.clipboard.writeText(text); message.success('回答已复制') }
+  catch { message.error('复制失败') }
+}
+
 export default function IndexPage() {
   const chat = useChatStore()
   const auth = useAuthStore()
@@ -415,8 +444,8 @@ export default function IndexPage() {
                 </div>
                   <div className="ask-meta">
                     <span className="ask-time">{fullTime(m.ts)}</span>
-                    <button className="ask-copy" type="button" title="复制这条提问"
-                      onClick={() => { void navigator.clipboard.writeText(m.content); message.success('提问已复制') }}>⧉ 复制</button>
+                    <button className="ask-copy" type="button" title="复制这条提问（含图片）"
+                      onClick={() => { void copyWithImages(m.content, m.images); }}>⧉ 复制</button>
                   </div>
                 </div>
               </div>
@@ -433,10 +462,10 @@ export default function IndexPage() {
                     <span className="ai-card-actions">
                       {m.usage && localStorage.getItem('wrk_pref_usage') !== '0' &&
                         <span className="ai-usage" title={usageTip(m.usage)}>{usageInner(m.usage)}</span>}
-                      {!!m.sources?.length && <button className="icon-btn ai-cite-count" title="点击查看全部引用片段"
+                      {!!m.sources?.length && !m.usage?.usedTool && <button className="icon-btn ai-cite-count" title="点击查看全部引用片段"
                         onClick={() => setCiteModal(m.sources || [])}>▤ {groupCites(m.sources).length} 文档 / {m.sources.length} 片段</button>}
                       <button className="icon-btn" title="复制回答到剪贴板"
-                        onClick={() => { void navigator.clipboard.writeText(m.content); message.success('回答已复制') }}>复制</button>
+                        onClick={() => { void copyAnswer(m.content); }}>复制</button>
                     </span>
                   </div>
                   <div className="ai-card-body"
@@ -452,8 +481,15 @@ export default function IndexPage() {
                       fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content, m.sources) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
-                  {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 && <button className="retry-btn"
-                    onClick={() => void send(String(msgs[i - 1]?.content || ''))}>↻ 重试本轮回答</button>}
+                  {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 &&
+                    <div className="ai-actions-bar">
+                      <button type="button" className="ai-action-btn" title="重新生成本轮回答"
+                        onClick={() => void send(String(msgs[i - 1]?.content || ''))}>
+                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5">
+                          <path d="M13.5 5.5A5.5 5.5 0 1 0 13 10" /><path d="M13.5 2.5v3h-3" />
+                        </svg>重试
+                      </button>
+                    </div>}
                   {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
                   {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
                   {!m.streaming && i === msgs.length - 1 &&
