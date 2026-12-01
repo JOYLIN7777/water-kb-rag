@@ -259,7 +259,10 @@ public class RagChatService {
             // 回传本轮两个节点的 id 与父节点：前端「从这里再问」要靠它定位父节点，
             // 否则刚问完的那一轮在页面上没有 id，只能等下次刷新会话才拿得到。
             if (nodes != null) done.put("nodes", nodes);
-            if (!degraded[0] && !followUps.questions().isEmpty()) done.put("suggestions", followUps.questions());
+            // 模型偶尔输出空标记块，用检索到的文档主题生成兜底追问，保证回答末尾总有可点的问题
+            List<String> questions = followUps.questions();
+            if (!degraded[0] && questions.isEmpty()) questions = fallbackFollowUps(question, hits);
+            if (!degraded[0] && !questions.isEmpty()) done.put("suggestions", questions);
             if (degraded[0]) {
                 // 熔断/降级分支没有真实请求模型，不记用量、也不回消耗值
                 // （回 0 会让用户误以为这次调用免费，属于数据失真）
@@ -747,6 +750,34 @@ public class RagChatService {
      * 从回答正文里剥离模型按 prompt 约定输出的「推荐追问」标记块。
      * 不靠正则猜正文问句（"是否现在开始？"这类确认句会被误判），只认专用标记，准确率确定。
      */
+    /** 模型输出空追问块时的兜底：按本轮检索到的文档主题套用不同问法 */
+    private List<String> fallbackFollowUps(String question, List<Document> hits) {
+        List<String> out = new ArrayList<>();
+        if (hits != null) {
+            java.util.LinkedHashSet<String> docs = new java.util.LinkedHashSet<>();
+            for (Document d : hits) {
+                Object name = d.getMetadata() == null ? null : d.getMetadata().get("fileName");
+                if (name != null && !String.valueOf(name).isBlank()) {
+                    String n = String.valueOf(name).replaceAll("\\.[^.]+$", "");
+                    if (n.length() <= 30) docs.add(n);
+                }
+                if (docs.size() >= 2) break;
+            }
+            int i = 0;
+            for (String doc : docs) {
+                out.add("「" + doc + "」中有哪些关键要求？");
+                if (++i >= 2) break;
+            }
+        }
+        if (out.isEmpty() && question != null && !question.isBlank()) {
+            String topic = question.replaceAll("[？?。！!]$", "");
+            if (topic.length() > 24) topic = topic.substring(0, 24);
+            out.add("关于" + topic + "，还有哪些注意事项？");
+            out.add("相关制度对这类问题有哪些具体规定？");
+        }
+        return out;
+    }
+
     private FollowUps extractFollowUps(String answer) {
         if (answer == null || !answer.contains(FOLLOWUP_BEGIN)) return new FollowUps(answer == null ? "" : answer, List.of());
         int begin = answer.lastIndexOf(FOLLOWUP_BEGIN);
