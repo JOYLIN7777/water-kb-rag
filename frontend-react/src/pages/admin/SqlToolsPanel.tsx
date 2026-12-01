@@ -100,9 +100,31 @@ export default function SqlToolsPanel() {
 
   // 后端字段可能缺失/NULL：必须兜底空串，否则 .split 抛错导致整个面板白屏
   const selectedTables = String(ds.allowedTables || '').split(',').map(s => s.trim()).filter(Boolean)
-  function toggleTable(name: string, on: boolean) {
-    const next = on ? [...selectedTables, name] : selectedTables.filter(t => t !== name)
+
+  /** 连接配置：类型化字段（保存时序列化成 configJson） */
+  const [cfg, setCfg] = useState<Record<string, string>>({})
+  useEffect(() => {
+    try { setCfg(JSON.parse(ds.configJson || '{}')) } catch { setCfg({}) }
+  }, [ds.configJson])
+  function setCfgField(k: string, v: string) {
+    const next = { ...cfg, [k]: v }
+    setCfg(next)
+    setDs({ ...ds, configJson: JSON.stringify(next) })
+  }
+
+  /** 双栏穿梭 */
+  const [leftSearch, setLeftSearch] = useState('')
+  const [leftChecked, setLeftChecked] = useState<string[]>([])
+  const [rightChecked, setRightChecked] = useState<string[]>([])
+  const available = allTables.filter(t => !selectedTables.includes(t) && t.toLowerCase().includes(leftSearch.toLowerCase()))
+  function moveChecked(toRight: boolean) {
+    const names = toRight ? leftChecked : rightChecked
+    if (!names.length) return
+    const next = toRight
+      ? [...selectedTables, ...names.filter(n => !selectedTables.includes(n))]
+      : selectedTables.filter(t => !names.includes(t))
     setDs({ ...ds, allowedTables: next.join(',') })
+    setLeftChecked([]); setRightChecked([])
   }
 
   return <>
@@ -139,6 +161,7 @@ export default function SqlToolsPanel() {
 
       <div className="card">
         <div className="card-head"><h3>数据源配置</h3></div>
+        <div className="alert warn">⚠ 切换数据源类型（mock / jdbc / http）后必须重启问答服务才会生效；连接信息、表结构、白名单、行数保存后立即生效。</div>
         <div className="row">
           <div className="field"><label>数据源类型</label>
             <select value={ds.sourceType} onChange={e => setDs({ ...ds, sourceType: e.target.value })}>
@@ -150,36 +173,78 @@ export default function SqlToolsPanel() {
             <input type="number" min={1} max={2000} value={ds.maxRows}
               onChange={e => setDs({ ...ds, maxRows: Number(e.target.value) || 200 })} /></div>
         </div>
-        <div className="hint">
-          jdbc 直连的连接信息走服务端环境变量 WATER_DB_URL / WATER_DB_USER / WATER_DB_PASSWORD（只读账号），
-          下方的连接信息 JSON 供 http 模式或演示用；密码/令牌回显为 ****** 表示保持原值。
-        </div>
-        <div className="field"><label>连接信息（JSON）</label>
-          <textarea rows={4} value={ds.configJson} onChange={e => setDs({ ...ds, configJson: e.target.value })}
-            placeholder={'http: {"url":"http://host/api/query","token":"..."}'} /></div>
+
+        {/* 按数据源类型显示不同配置 */}
+        {ds.sourceType === 'jdbc' && <div className="ds-config">
+          <div className="field"><label>JDBC URL</label>
+            <input value={cfg.url || ''} placeholder="jdbc:postgresql://host:5432/db"
+              onChange={e => setCfgField('url', e.target.value)} /></div>
+          <div className="row">
+            <div className="field"><label>用户名（只读账号）</label>
+              <input value={cfg.user || ''} placeholder="ro_user"
+                onChange={e => setCfgField('user', e.target.value)} /></div>
+            <div className="field"><label>密码</label>
+              <input type="password" value={cfg.password || ''} placeholder="留空表示保持原值"
+                onChange={e => setCfgField('password', e.target.value)} /></div>
+          </div>
+          <div className="field"><label>驱动类（可选，默认 PostgreSQL）</label>
+            <input value={cfg.driver || ''} placeholder="org.postgresql.Driver"
+              onChange={e => setCfgField('driver', e.target.value)} /></div>
+          <div className="hint">连接信息保存在本系统数据库，密码不明文回显（显示 ****** 表示保持原值）。服务端环境变量 WATER_DB_* 作为兜底。</div>
+        </div>}
+
+        {ds.sourceType === 'http' && <div className="ds-config">
+          <div className="field"><label>查询接口地址</label>
+            <input value={cfg.url || ''} placeholder="http://host/api/query"
+              onChange={e => setCfgField('url', e.target.value)} /></div>
+          <div className="field"><label>访问令牌（可选）</label>
+            <input type="password" value={cfg.token || ''} placeholder="留空表示保持原值"
+              onChange={e => setCfgField('token', e.target.value)} /></div>
+          <div className="hint">接口约定：POST 查询（body 含 sql），GET /tables 返回表名数组；鉴权头 Authorization: Bearer &lt;token&gt;。</div>
+        </div>}
+
+        {ds.sourceType === 'mock' && <div className="hint">mock 模式返回占位数据，无需连接配置，用于功能演示。</div>}
+
         <div className="field"><label>表结构说明（供模型生成 SQL 时参考）</label>
           <textarea rows={3} value={ds.schemaText} onChange={e => setDs({ ...ds, schemaText: e.target.value })}
             placeholder="st_hdm_r(stcd VARCHAR, level NUMERIC, flow NUMERIC, ts TIMESTAMP) 站点水位流量实测" /></div>
 
         <div className="field">
-          <label>表名白名单（勾选允许查询的表，模型只能查这些表）</label>
+          <label>表名白名单（左侧全部表 → 右侧允许查询的表）</label>
           <div className="table-check-toolbar">
-            <span className="hint" style={{ margin: 0 }}>来源：{tablesSource || '—'} · 已选 {selectedTables.length} 张</span>
+            <span className="hint" style={{ margin: 0 }}>来源：{tablesSource || '—'} · 已选 {selectedTables.length} / {allTables.length} 张</span>
             <button className="btn btn-sm" onClick={() => void loadTables()} disabled={loadingTables}>
               {loadingTables ? '读取中…' : '刷新表列表'}</button>
           </div>
-          {allTables.length === 0
-            ? <div className="hint">未读取到表。切换到 jdbc/http 数据源并配置连接信息后，点「刷新表列表」从数据库读取。</div>
-            : <div className="table-check-grid">
-              {allTables.map(name => <label className="table-check-item" key={name}>
-                <input type="checkbox" checked={selectedTables.includes(name)}
-                  onChange={e => toggleTable(name, e.target.checked)} />
-                <span>{name}</span>
-              </label>)}
-            </div>}
+          <div className="table-transfer">
+            <div className="tt-col"><div className="tt-head">全部表 <input value={leftSearch}
+              onChange={e => setLeftSearch(e.target.value)} placeholder="搜索表名" /></div>
+              <div className="tt-body">
+                {available.length === 0
+                  ? <div className="hint">无可添加的表</div>
+                  : available.map(name => <label className="tt-item" key={name}>
+                    <input type="checkbox" checked={leftChecked.includes(name)} onChange={e =>
+                      setLeftChecked(e.target.checked ? [...leftChecked, name] : leftChecked.filter(x => x !== name))
+                    } /><span>{name}</span></label>)}
+              </div>
+            </div>
+            <div className="tt-actions">
+              <button className="btn btn-sm" onClick={() => moveChecked(true)}>→</button>
+              <button className="btn btn-sm" onClick={() => moveChecked(false)}>←</button>
+            </div>
+            <div className="tt-col"><div className="tt-head">已选表（{selectedTables.length}）</div>
+              <div className="tt-body">
+                {selectedTables.length === 0
+                  ? <div className="hint">尚未选择</div>
+                  : selectedTables.map(name => <label className="tt-item" key={name}>
+                    <input type="checkbox" checked={rightChecked.includes(name)} onChange={e =>
+                      setRightChecked(e.target.checked ? [...rightChecked, name] : rightChecked.filter(x => x !== name))
+                    } /><span>{name}</span></label>)}
+              </div>
+            </div>
+          </div>
         </div>
         <button className="primary-btn" onClick={() => void saveDs()}>保存配置</button>
-        <div className="hint">连接信息、表结构、白名单、行数保存后立即生效；数据源类型切换需重启问答服务。</div>
       </div>
     </div>
 

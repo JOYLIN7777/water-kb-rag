@@ -321,3 +321,17 @@
 .ctx-ring-tip b{font-size:12.5px;color:var(--ink);margin-bottom:2px}
 .ctx-ring-tip em{font-style:normal;color:var(--muted);font-size:10.5px;margin-top:3px;border-top:1px solid #f1f4f9;padding-top:6px}
 .ctx-ring-tip::after{content:'';position:absolute;left:12px;top:100%;border:6px solid transparent;border-top-color:#fff}
+
+/* 模型下拉项：名称 + 上下文窗口小字 */
+.model-option{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%}
+.model-option-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-option-ctx{flex:0 0 auto;font-size:10.5px;color:var(--muted);background:#f1f4f9;border-radius:6px;padding:1px 6px}
+/* 上下文圆环卡片里的窗口档位选择 */
+.ctx-ring-tip{pointer-events:auto}
+.ctx-window-pick{border-top:1px solid #f1f4f9;padding-top:7px;margin-top:2px}
+.ctx-window-pick>span{display:block;font-size:11px;color:var(--muted);margin-bottom:6px}
+.ctx-window-opts{display:flex;gap:4px;flex-wrap:wrap}
+.ctx-window-opts button{border:1px solid var(--line);background:#fff;color:var(--ink-2);border-radius:6px;
+  padding:3px 8px;font-size:11px;cursor:pointer;transition:all .15s}
+.ctx-window-opts button:hover{border-color:var(--primary)}
+.ctx-window-opts button.on{background:var(--primary);color:#fff;border-color:var(--primary)}

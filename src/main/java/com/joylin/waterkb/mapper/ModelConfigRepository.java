@@ -107,18 +107,31 @@ public class ModelConfigRepository {
     }
 
     public int insert(String name, String type, String baseUrl, String apiKey, String model, Integer dimensions, boolean active) {
-        return mapper.insert(name, type, baseUrl, apiKey == null ? "" : apiKey, model, dimensions, active);
+        return insert(name, type, baseUrl, apiKey, model, dimensions, active, 128000);
+    }
+
+    public int insert(String name, String type, String baseUrl, String apiKey, String model, Integer dimensions,
+                      boolean active, Integer contextWindow) {
+        return mapper.insert(name, type, baseUrl, apiKey == null ? "" : apiKey, model, dimensions, active,
+                contextWindow == null || contextWindow <= 0 ? 128000 : contextWindow);
     }
 
     /**
      * 更新（API Key 传 null 表示保持原值，便于脱敏回显后编辑不改 Key）
      */
     public int update(long id, String name, String type, String baseUrl, String apiKey, String model, Integer dimensions, boolean enabled) {
+        return update(id, name, type, baseUrl, apiKey, model, dimensions, enabled, null);
+    }
+
+    public int update(long id, String name, String type, String baseUrl, String apiKey, String model, Integer dimensions,
+                      boolean enabled, Integer contextWindow) {
         ModelConfig old = findById(id);
         if (old == null) return 0;
         // 空值或脱敏串（含 ****）都表示保持原 Key，避免把掩码写回数据库
         String key = (apiKey == null || apiKey.isEmpty() || apiKey.contains("****")) ? old.getApiKey() : apiKey;
-        return mapper.update(id, name, type, baseUrl, key, model, dimensions, enabled);
+        Integer cw = contextWindow == null || contextWindow <= 0 ? old.getContextWindow() : contextWindow;
+        return mapper.update(id, name, type, baseUrl, key, model, dimensions, enabled,
+                cw == null || cw <= 0 ? 128000 : cw);
     }
 
     public int delete(long id) {

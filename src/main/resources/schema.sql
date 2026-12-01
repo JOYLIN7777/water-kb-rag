@@ -84,6 +84,8 @@ CREATE TABLE IF NOT EXISTS model_config (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ALTER TABLE model_config ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT FALSE;
+-- 上下文窗口（tokens）：给问答页「上下文圆环」算占用比例用，模型管理里可配
+ALTER TABLE model_config ADD COLUMN IF NOT EXISTS context_window INTEGER DEFAULT 128000;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_model_active_embedding ON model_config(type) WHERE is_active = TRUE AND type = 'EMBEDDING';
 
 -- 审计表。
