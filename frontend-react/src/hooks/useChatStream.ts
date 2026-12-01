@@ -180,7 +180,13 @@ export function useChatStream(opts: UseChatStreamOptions) {
           setError('连接中断，请检查网络后重试')
         }
       } else if (aborted) {
-        message.info('已停止生成，已收到的部分保留')
+        // 用户主动停止：空回答要给出明确提示，不能留一张空白卡片
+        if (!ai.content.trim()) {
+          ai.content = '（已停止生成，本次没有收到回答内容）'
+        } else {
+          ai.content += '\n\n_（已停止生成，以上为已收到的部分）_'
+        }
+        message.info('已停止生成')
       }
     } finally {
       if (rafRef.current != null) { cancelAnimationFrame(rafRef.current); rafRef.current = null }
