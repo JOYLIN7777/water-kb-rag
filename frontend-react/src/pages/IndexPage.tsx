@@ -23,9 +23,19 @@ import type { UsageInfo, CiteSource } from '@/types'
 
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
 
-function renderMarkdown(text: string): string {
+function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
-  const clean = stripFollowUpBlock(text)
+  let clean = stripFollowUpBlock(text)
+  if (sources?.length) {
+    // 把模型写的「片段2」「来源：片段5」「片段2、5」转成可点击角标
+    clean = clean.replace(/[（(](?:来源[:：]\s*)?片段([\d、,，\s]+)[）)]/g, (_m, ids: string) => {
+      const nums = ids.split(/[、,，\s]+/).map(x => Number(x.trim())).filter(n => n >= 1 && n <= sources.length)
+      if (!nums.length) return ''
+      const label = nums.map(n => '片段' + n).join('、')
+      const tip = nums.map(n => sources[n - 1]?.fileName || '未知').join(' / ')
+      return `<span class="cite-tag" data-cite="${nums.join(',')}" title="${tip.replace(/"/g, '&quot;')}">${label}</span>`
+    })
+  }
   const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
   return DOMPurify.sanitize(markSuggestions(html))
 }
@@ -86,7 +96,7 @@ export default function IndexPage() {
   /** 上下文用量浮窗 */
   const [ctxOpen, setCtxOpen] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
-  const [hoverModel, setHoverModel] = useState<{ id: number; name: string; contextWindow?: number } | null>(null)
+  const [hoverModel, setHoverModel] = useState<{ id: number; name: string; contextWindow?: number; contextWindows?: string } | null>(null)
   // 三级菜单：点击模型详情里的「上下文窗口」后展开档位列表
   const [ctxLevel3, setCtxLevel3] = useState(false)
   const ctxRef = useRef<HTMLSpanElement>(null)
@@ -100,7 +110,7 @@ export default function IndexPage() {
     return () => document.removeEventListener('mousedown', onDown)
   }, [ctxOpen])
   /** 多个可用 CHAT 模型时可按次选择（类似 WorkBuddy），选择保存在本机 */
-  const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean; contextWindow?: number }>>([])
+  const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean; contextWindow?: number; contextWindows?: string }>>([])
   const [modelId, setModelId] = useState<number | null>(() => {
     const v = Number(localStorage.getItem('wrk_chat_model'))
     return Number.isFinite(v) && v > 0 ? v : null
@@ -154,9 +164,9 @@ export default function IndexPage() {
       await chat.bootstrap()
       void chat.loadSuggestions()
       // 所有角色都能拿可选模型列表；可选哪些由管理员在模型设置里配置
-      void http.get<Array<{ id: number; name: string; model: string; active?: boolean; isDefault?: boolean; contextWindow?: number }>>('/api/chat/models')
+      void http.get<Array<{ id: number; name: string; model: string; active?: boolean; isDefault?: boolean; contextWindow?: number; contextWindows?: string }>>('/api/chat/models')
         .then(list => setChatModels((Array.isArray(list) ? list : [])
-          .map(m => ({ id: m.id, name: m.name, model: m.model, active: m.active, contextWindow: m.contextWindow }))))
+          .map(m => ({ id: m.id, name: m.name, model: m.model, active: m.active, contextWindow: m.contextWindow, contextWindows: m.contextWindows }))))
         .catch(() => setChatModels([]))
       void http.get<{ extensions: string[] }>('/api/docs/formats')
         .then(d => setSupportedExts(Array.isArray(d?.extensions) ? d.extensions : []))
@@ -369,11 +379,17 @@ export default function IndexPage() {
                   </div>
                   <div className="ai-card-body"
                     onClick={e => {
+                      const cite = (e.target as HTMLElement).closest('.cite-tag') as HTMLElement | null
+                      if (cite) {
+                        const nums = (cite.getAttribute('data-cite') || '').split(',').map(Number)
+                        setCiteModal((m.sources || []).filter((_s, i) => nums.includes(i + 1)))
+                        return
+                      }
                       const el = (e.target as HTMLElement).closest('.ask-suggest') as HTMLElement | null
                       if (!el) return
                       fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
-                    dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
+                    dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content, m.sources) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
                   {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
                   {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
                   {!m.streaming && i === msgs.length - 1 &&
@@ -494,7 +510,10 @@ export default function IndexPage() {
                           : ''}</span>
                       </div>)}
                   </div>
-                  {hoverModel && <div className="model-menu-detail">
+                </div>}
+              />
+                  {hoverModel && modelOpen && <div className="model-detail-float">
+                  <div className="model-menu-detail">
                     <b>{hoverModel.name}</b>
                     <div className="model-detail-row" onClick={e => { e.stopPropagation(); setCtxLevel3(true) }}>
                       <span>上下文窗口</span>
@@ -505,7 +524,7 @@ export default function IndexPage() {
                     {ctxLevel3
                       ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
                         <div className="model-ctx-back" onClick={() => setCtxLevel3(false)}>‹ 返回</div>
-                        {CONTEXT_WINDOW_OPTIONS.map(n =>
+                        {(() => { try { const p: number[] = JSON.parse(hoverModel.contextWindows || "[]"); return p.length ? p : CONTEXT_WINDOW_OPTIONS } catch { return CONTEXT_WINDOW_OPTIONS } })().map(n =>
                           <div key={n} className={'model-ctx-option' + ((hoverModel.contextWindow || 0) === n ? ' on' : '')}
                             onClick={() => {
                               if (hoverModel.id) {
@@ -521,9 +540,8 @@ export default function IndexPage() {
                           </div>)}
                       </div>
                       : <div className="model-detail-hint">当前会话已用 {ctxPct}%，点击上下文窗口可调整。</div>}
+                  </div>
                   </div>}
-                </div>}
-              />
             </span>
             {busy && <button className="stop-btn" onClick={() => chat.aborters[chat.currentId]?.abort()}
               title="停止当前回答">■ 停止</button>}

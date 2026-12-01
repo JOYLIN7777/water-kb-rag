@@ -62,6 +62,7 @@ public class ModelController {
         c.setModel(src.getModel());
         c.setDimensions(src.getDimensions());
         c.setContextWindow(src.getContextWindow());
+        c.setContextWindows(src.getContextWindows());
         c.setEnabled(src.isEnabled());
         c.setActive(src.isActive());
         c.setDefault(src.isDefault());
@@ -75,7 +76,7 @@ public class ModelController {
     public Map<String, Object> create(@RequestBody ModelConfig body) {
         validate(body);
         repository.insert(body.getName(), body.getType(), body.getBaseUrl(), body.getApiKey(),
-                body.getModel(), body.getDimensions(), false, body.getContextWindow());
+                body.getModel(), body.getDimensions(), false, body.getContextWindow(), body.getContextWindows());
         return Map.of("message", "模型配置已创建", "name", body.getName());
     }
 
@@ -84,7 +85,7 @@ public class ModelController {
     public Map<String, Object> update(@PathVariable long id, @RequestBody ModelConfig body) {
         validate(body);
         if (repository.update(id, body.getName(), body.getType(), body.getBaseUrl(), body.getApiKey(),
-                body.getModel(), body.getDimensions(), body.isEnabled(), body.getContextWindow()) == 0) {
+                body.getModel(), body.getDimensions(), body.isEnabled(), body.getContextWindow(), body.getContextWindows()) == 0) {
             throw new IllegalArgumentException("模型配置不存在：" + id);
         }
         // 改的是激活配置 → 缓存与代理一起刷新；如果顺手禁用了它，必须同时取消激活，

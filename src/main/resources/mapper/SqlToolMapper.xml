@@ -48,12 +48,12 @@
     <update id="update" parameterType="com.joylin.waterkb.model.SqlTool">
         UPDATE sql_tool
         SET name = #{name}, description = #{description}, params_json = #{paramsJson},
-            sql_template = #{sqlTemplate}, enabled = #{enabled}, update_time = CURRENT_TIMESTAMP
+            sql_template = #{sqlTemplate}, enabled = #{enabled}, updated_at = CURRENT_TIMESTAMP
         WHERE id = #{id} AND del_flag = '0'
     </update>
 
     <delete id="delete">
-        UPDATE sql_tool SET del_flag = '1', update_time = CURRENT_TIMESTAMP
+        UPDATE sql_tool SET del_flag = '1', updated_at = CURRENT_TIMESTAMP
         WHERE id = #{id}
     </delete>
 
@@ -70,7 +70,7 @@
     <update id="updateDatasource" parameterType="com.joylin.waterkb.model.SqlDatasource">
         UPDATE sql_datasource
         SET source_type = #{sourceType}, config_json = #{configJson}, schema_text = #{schemaText},
-            allowed_tables = #{allowedTables}, max_rows = #{maxRows}, update_time = CURRENT_TIMESTAMP
+            allowed_tables = #{allowedTables}, max_rows = #{maxRows}, updated_at = CURRENT_TIMESTAMP
         WHERE del_flag = '0'
     </update>
 </mapper>
