@@ -1,5 +1,6 @@
 package com.joylin.waterkb.datasource;
 
+import com.joylin.waterkb.constant.SqlToolConstant;
 import com.joylin.waterkb.service.SqlRuntimeConfig;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -29,11 +30,11 @@ public class RoutingWaterDataProvider implements WaterDataProvider {
     }
 
     private WaterDataProvider active() {
-        String type = String.valueOf(config.sourceType() == null ? "mock" : config.sourceType());
+        String type = String.valueOf(config.sourceType() == null ? SqlToolConstant.SOURCE_JDBC : config.sourceType());
         return switch (type.toLowerCase()) {
-            case "jdbc" -> jdbc;
             case "http" -> http;
-            default -> mock;
+            // 未知/默认类型一律走真实 JDBC，绝不回落到模拟数据
+            default -> jdbc;
         };
     }
 
