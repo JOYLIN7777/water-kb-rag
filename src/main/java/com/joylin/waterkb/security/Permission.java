@@ -3,8 +3,6 @@ import com.joylin.waterkb.service.RolePermissions;
 
 /**
  * 企业级 RBAC 权限码。
- *
- *
  */
 public final class Permission {
 

@@ -16,7 +16,6 @@ import java.util.Set;
 
 /**
  * 统一身份上下文：把"当前请求是谁 / 属于哪个租户 / 用什么方式认证"放进 ThreadLocal。
- *
  */
 @Component
 @Order(2) // JwtAuthFilter 是 @Order(1)，必须先解析 token

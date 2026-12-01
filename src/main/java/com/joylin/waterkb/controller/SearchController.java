@@ -13,7 +13,6 @@ import java.util.Map;
 
 /**
  * 检索实验接口（作品集演示用）：同一问题跑三种检索模式对比 + 查看当前权限上下文。
- *
  */
 @RestController
 @RequestMapping("/api/search")

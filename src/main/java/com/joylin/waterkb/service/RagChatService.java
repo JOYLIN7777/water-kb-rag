@@ -38,7 +38,6 @@ import com.joylin.waterkb.mapper.VectorStoreAdminRepository;
 
 /**
  * RAG 问答核心服务：检索 → 拼装 Prompt → 流式生成（含熔断降级）。
- *
  */
 @Service
 public class RagChatService {
@@ -50,7 +49,9 @@ public class RagChatService {
      */
     private volatile SuggestionPool suggestionPool;
 
-    /** 推荐问题批次池，持有若干批与轮换游标 */
+    /**
+     * 推荐问题批次池，持有若干批与轮换游标
+     */
     private static class SuggestionPool {
         final long createdAt;
         final List<List<String>> batches;
@@ -119,7 +120,6 @@ public class RagChatService {
 
     /**
      * RAG 问答主链路，返回 SSE 事件流。
-     *
      */
     public Flux<ServerSentEvent<String>> chatStream(String sessionId, String question, String parentId, Long modelId) {
         return chatStream(sessionId, question, parentId, modelId, List.of());
@@ -526,7 +526,6 @@ public class RagChatService {
      */
     /**
      * 用户确认查询后，由后端直接执行工具并把真实结果塞进 Prompt。
-     *
      */
     private String applyToolConfirmation(String systemPrompt, String question, String history) {
         String directive = toolConfirmDirective(question, history);
@@ -769,7 +768,10 @@ public class RagChatService {
      * 从回答正文里剥离模型按 prompt 约定输出的「推荐追问」标记块。
      * 不靠正则猜正文问句（"是否现在开始？"这类确认句会被误判），只认专用标记，准确率确定。
      */
-    /** 模型输出空追问块时的兜底：按本轮检索到的文档主题套用不同问法 */
+    /**
+     * 模型偶尔输出空的推荐追问块，前端就没有可点的问题；用本轮检索到的文档主题
+     * 生成兜底追问，保证回答末尾总有下一步引导。
+     */
     private List<String> fallbackFollowUps(String question, List<Document> hits) {
         List<String> out = new ArrayList<>();
         if (hits != null) {
@@ -798,8 +800,8 @@ public class RagChatService {
     }
 
     /**
-     * 构造用户消息：有图片时走多模态（文本 + Media），无图片时退化为纯文本。
-     * 图片为前端传来的 data URL（data:image/png;base64,xxx），限制 4 张、单张 5MB。
+     * 图片以 data URL 随请求传来，必须先解码成字节才能交给 Spring AI 的 Media；
+     * 限制 4 张、单张 5MB 是为了避免超大 base64 撑爆请求体与模型上下文。
      */
     private List<org.springframework.ai.content.Media> imageMedia(List<String> images) {
         List<org.springframework.ai.content.Media> media = new ArrayList<>();

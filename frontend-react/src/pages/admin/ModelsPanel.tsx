@@ -19,6 +19,7 @@ const EDIT_EMPTY = { ...EMPTY, enabled: true }
 export default function ModelsPanel() {
   const [models, setModels] = useState<Model[]>([])
   const [form, setForm] = useState({ ...EMPTY })
+  const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<Model | null>(null)
   const [editForm, setEditForm] = useState({ ...EDIT_EMPTY })
   const [err, setErr] = useState('')
@@ -52,6 +53,7 @@ export default function ModelsPanel() {
     try {
       const j = await http.post<{ message?: string }>('/api/models', body)
       setForm({ ...EMPTY })
+      setCreateOpen(false)
       message.success(j?.message || '配置已添加')
       await load()
     } catch (e: unknown) { message.error('添加失败：' + (errMsg(e) || '')) }
@@ -153,65 +155,10 @@ export default function ModelsPanel() {
 
       <div className="grid models-grid">
         <div className="card">
-          <div className="card-head"><h3>新增模型配置</h3></div>
-          <div className="row">
-            <div className="field" style={{ flex: 2 }}><label><span className="req">*</span>名称</label>
-              <input value={form.name} autoComplete="off" placeholder="如：内网-Qwen3.5-397B"
-                onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-            <div className="field"><label>类型</label>
-              <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
-                <option value="CHAT">CHAT 对话</option>
-                <option value="EMBEDDING" disabled={hasActiveEmb}>
-                  EMBEDDING 向量{hasActiveEmb ? '（已有激活，请先停用）' : ''}
-                </option>
-              </select></div>
-          </div>
-          <div className="field"><label><span className="req">*</span>服务地址</label>
-            <input value={form.baseUrl} autoComplete="off" placeholder="云服务地址或内网模型地址"
-              onChange={e => setForm(f => ({ ...f, baseUrl: e.target.value }))} /></div>
-          <div className="row">
-            <div className="field"><label><span className="req">*</span>模型名</label>
-              <input value={form.model} autoComplete="off" placeholder="qwen-plus / text-embedding-v3"
-                onChange={e => setForm(f => ({ ...f, model: e.target.value }))} /></div>
-            <div className="field"><label>访问密钥（内网可留空）</label>
-              <input type="password" autoComplete="new-password" value={form.apiKey} placeholder="留空表示保持原值"
-                onChange={e => setForm(f => ({ ...f, apiKey: e.target.value }))} /></div>
-          </div>
-          {form.type === 'EMBEDDING' &&
-            <div className="field"><label><span className="req">*</span>向量维度（EMBEDDING 必填）</label>
-              <input type="number" value={form.dimensions} placeholder="1024"
-                onChange={e => setForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
-          {form.type === 'CHAT' &&
-            <div className="field"><label>上下文窗口（tokens）</label>
-              <div className="ctx-multi-pick">
-                {CONTEXT_WINDOW_OPTIONS.map(n => {
-                  const picked: number[] = (() => { try { return JSON.parse(form.contextWindows || '[128000]') } catch { return [128000] } })()
-                  const on = picked.includes(n)
-                  return <label key={n} className={'ctx-pick' + (on ? ' on' : '')}>
-                    <input type="checkbox" checked={on} onChange={() => {
-                      const next = on ? picked.filter(x => x !== n) : [...picked, n].sort((a, b) => a - b)
-                      setForm(f => ({ ...f, contextWindows: JSON.stringify(next.length ? next : [128000]),
-                        contextWindow: String(next.length ? next[0] : 128000) }))
-                    }} />{formatWindow(n)}
-                  </label>
-                })}
-              </div>
-              <span className="form-hint">可多选；问答页模型弹框只列出勾选的档位。</span></div>}
-          <div className="form-actions">
-            <button className="btn btn-sm" onClick={() => {
-              const body = { name: form.name, type: form.type, baseUrl: form.baseUrl,
-                apiKey: form.apiKey, model: form.model, dimensions: form.dimensions ? Number(form.dimensions) : null,
-                contextWindow: form.type === 'CHAT' ? Number(form.contextWindow || 128000) : null,
-                contextWindows: form.type === 'CHAT' ? form.contextWindows : null }
-              void http.post<{ result?: string }>('/api/models/test', body)
-                .then(j => { const r = String(j?.result || ''); if (r.startsWith('OK')) message.success('连接正常：' + r); else message.warning('测试未通过：' + r) })
-                .catch(e => message.error('测试失败：' + errMsg(e)))
-            }}>测试连接</button>
-            <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
-          </div>
-          <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。{hasActiveEmb && '当前已有激活的向量模型，如需新增请先到下方列表停用旧模型。'}</div>
+          <div className="card-head"><h3>模型配置</h3>
+            <button className="btn btn-sm primary-btn" onClick={() => setCreateOpen(true)}>＋ 新增模型配置</button></div>
+          <div className="hint">配置对话模型与文档检索模型。切换模型后立即生效；文档检索模型切换前会校验维度兼容性，避免破坏已有知识库。</div>
         </div>
-
         <div className="card">
           <div className="card-head"><h3>当前生效配置</h3></div>
           <div id="activeBox">
@@ -331,6 +278,68 @@ export default function ModelsPanel() {
             禁用正在使用的配置会同时取消激活，并切换代理到同类型的其他可用模型。
           </div>
         </div>
+      </WbModal>
+
+      <WbModal size="md" title="新增模型配置" open={createOpen} okText="添加" cancelText="取消"
+        onCancel={() => setCreateOpen(false)} onOk={() => void create()}>
+
+          <div className="row">
+            <div className="field" style={{ flex: 2 }}><label><span className="req">*</span>名称</label>
+              <input value={form.name} autoComplete="off" placeholder="如：内网-Qwen3.5-397B"
+                onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
+            <div className="field"><label>类型</label>
+              <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
+                <option value="CHAT">CHAT 对话</option>
+                <option value="EMBEDDING" disabled={hasActiveEmb}>
+                  EMBEDDING 向量{hasActiveEmb ? '（已有激活，请先停用）' : ''}
+                </option>
+              </select></div>
+          </div>
+          <div className="field"><label><span className="req">*</span>服务地址</label>
+            <input value={form.baseUrl} autoComplete="off" placeholder="云服务地址或内网模型地址"
+              onChange={e => setForm(f => ({ ...f, baseUrl: e.target.value }))} /></div>
+          <div className="row">
+            <div className="field"><label><span className="req">*</span>模型名</label>
+              <input value={form.model} autoComplete="off" placeholder="qwen-plus / text-embedding-v3"
+                onChange={e => setForm(f => ({ ...f, model: e.target.value }))} /></div>
+            <div className="field"><label>访问密钥（内网可留空）</label>
+              <input type="password" autoComplete="new-password" value={form.apiKey} placeholder="留空表示保持原值"
+                onChange={e => setForm(f => ({ ...f, apiKey: e.target.value }))} /></div>
+          </div>
+          {form.type === 'EMBEDDING' &&
+            <div className="field"><label><span className="req">*</span>向量维度（EMBEDDING 必填）</label>
+              <input type="number" value={form.dimensions} placeholder="1024"
+                onChange={e => setForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
+          {form.type === 'CHAT' &&
+            <div className="field"><label>上下文窗口（tokens）</label>
+              <div className="ctx-multi-pick">
+                {CONTEXT_WINDOW_OPTIONS.map(n => {
+                  const picked: number[] = (() => { try { return JSON.parse(form.contextWindows || '[128000]') } catch { return [128000] } })()
+                  const on = picked.includes(n)
+                  return <label key={n} className={'ctx-pick' + (on ? ' on' : '')}>
+                    <input type="checkbox" checked={on} onChange={() => {
+                      const next = on ? picked.filter(x => x !== n) : [...picked, n].sort((a, b) => a - b)
+                      setForm(f => ({ ...f, contextWindows: JSON.stringify(next.length ? next : [128000]),
+                        contextWindow: String(next.length ? next[0] : 128000) }))
+                    }} />{formatWindow(n)}
+                  </label>
+                })}
+              </div>
+              <span className="form-hint">可多选；问答页模型弹框只列出勾选的档位。</span></div>}
+          <div className="form-actions">
+            <button className="btn btn-sm" onClick={() => {
+              const body = { name: form.name, type: form.type, baseUrl: form.baseUrl,
+                apiKey: form.apiKey, model: form.model, dimensions: form.dimensions ? Number(form.dimensions) : null,
+                contextWindow: form.type === 'CHAT' ? Number(form.contextWindow || 128000) : null,
+                contextWindows: form.type === 'CHAT' ? form.contextWindows : null }
+              void http.post<{ result?: string }>('/api/models/test', body)
+                .then(j => { const r = String(j?.result || ''); if (r.startsWith('OK')) message.success('连接正常：' + r); else message.warning('测试未通过：' + r) })
+                .catch(e => message.error('测试失败：' + errMsg(e)))
+            }}>测试连接</button>
+            <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
+          </div>
+          <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。{hasActiveEmb && '当前已有激活的向量模型，如需新增请先到下方列表停用旧模型。'}</div>
+        
       </WbModal>
     </>
   )

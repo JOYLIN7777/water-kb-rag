@@ -19,9 +19,6 @@ import com.joylin.waterkb.security.UserContext;
 
 /**
  * ES 混合检索服务（作品集核心）：BM25 全文 + kNN 向量 + RRF 融合 + 行级权限强制过滤。
- *
- *
- *
  */
 @Service
 public class EsHybridSearchService {

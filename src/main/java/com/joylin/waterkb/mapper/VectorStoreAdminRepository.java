@@ -11,7 +11,6 @@ import java.util.Map;
 
 /**
  * 向量库管理操作（文档清单 / 按文件名删除）——底层已从 pgvector 切到 ES。
- *
  */
 @Repository
 public class VectorStoreAdminRepository {

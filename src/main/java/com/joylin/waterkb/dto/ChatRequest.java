@@ -5,7 +5,6 @@ import jakarta.validation.constraints.Size;
 
 /**
  * 问答请求体。
- *
  */
 public record ChatRequest(
 
@@ -20,6 +19,8 @@ public record ChatRequest(
 
         Long modelId,
 
-        /** 本轮附带图片的 data URL（image/jpeg、image/png 等），仅用于多模态问答，不落库 */
+        /**
+         * 本轮附带图片的 data URL（image/jpeg、image/png 等），仅用于多模态问答，不落库
+         */
         java.util.List<String> images) {
 }

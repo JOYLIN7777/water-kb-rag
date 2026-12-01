@@ -22,9 +22,6 @@ import com.joylin.waterkb.model.TreeNode;
 
 /**
  * 会话消息树存储（pi-mono 风格 fork/rewind 的地基）。
- *
- *
- *
  */
 @Service
 public class ConversationTreeStore {
@@ -38,7 +35,6 @@ public class ConversationTreeStore {
 
     /**
      * Redis key = 前缀 + 租户 + 账号 + sessionId。
-     *
      */
     private String key(String prefix, String sessionId) {
         UserContext.CurrentUser u = UserContext.get();
@@ -63,7 +59,6 @@ public class ConversationTreeStore {
 
     /**
      * 追加节点，返回新节点 ID。
-     *
      */
     public String append(String sessionId, String parentId, String role, String content,
                          List<Map<String, Object>> sources, String branch) {
@@ -83,7 +78,6 @@ public class ConversationTreeStore {
 
     /**
      * 带「本轮消耗」的追加（assistant 节点用）。
-     *
      */
     public String append(String sessionId, String tenant, String user, String parentId, String role,
                          String content, List<Map<String, Object>> sources, String branch,
@@ -243,7 +237,6 @@ public class ConversationTreeStore {
 
     /**
      * 兼容旧接口：当前分支的线性消息列表。
-     *
      */
     public List<Map<String, Object>> historyList(String sessionId) {
         List<Map<String, Object>> out = new ArrayList<>();

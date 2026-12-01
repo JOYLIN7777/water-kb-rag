@@ -28,7 +28,6 @@ import java.util.UUID;
 
 /**
  * 认证端点：真实登录（用户名密码 → access + refresh）、刷新、登出、身份回显。
- *
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -258,7 +257,6 @@ public class AuthController {
 
     /**
      * 忘记密码第一步：提交重置申请。
-     *
      */
     @PostMapping("/password-reset/request")
     public ResponseEntity<?> requestPasswordReset(@RequestBody Map<String, String> body,

@@ -64,10 +64,14 @@ public class ModelConfig {
     @Schema(description = "向量维度")
     private Integer dimensions;
 
-    /** 上下文窗口（tokens），问答页圆环按此算占用比例 */
+    /**
+     * 上下文窗口（tokens），问答页圆环按此算占用比例
+     */
     private Integer contextWindow = 128000;
 
-    /** 可选上下文窗口档位（JSON 数组字符串） */
+    /**
+     * 可选上下文窗口档位（JSON 数组字符串）
+     */
     private String contextWindows;
 
     /**
