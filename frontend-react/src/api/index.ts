@@ -139,6 +139,8 @@ export const modelApi = {
   list: () => http.get<Array<Record<string, unknown>>>('/api/models'),
   create: (body: unknown) => http.post('/api/models', body),
   update: (id: number, body: unknown) => http.put(`/api/models/${id}`, body),
+  updateContextWindow: (id: number, contextWindow: number) =>
+    http.put(`/api/models/${id}/context-window`, { contextWindow }),
   remove: (id: number) => http.delete(`/api/models/${id}`),
   activate: (id: number) => http.post(`/api/models/${id}/activate`),
   test: (id: number) => http.post(`/api/models/${id}/test`)

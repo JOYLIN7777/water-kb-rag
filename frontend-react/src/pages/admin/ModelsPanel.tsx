@@ -1,4 +1,5 @@
 /** 后台-模型设置：DOM/class 与旧版 admin.html models 面板 1:1（新增表单 + 当前生效 + 列表三块） */
+import { CONTEXT_WINDOW_OPTIONS, formatWindow } from '@/lib/contextWindow'
 import { useEffect, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
@@ -178,9 +179,10 @@ export default function ModelsPanel() {
                 onChange={e => setForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
           {form.type === 'CHAT' &&
             <div className="field"><label>上下文窗口（tokens）</label>
-              <input type="number" min={1000} value={form.contextWindow} placeholder="128000"
-                onChange={e => setForm(f => ({ ...f, contextWindow: e.target.value }))} />
-              <span className="form-hint">问答页「上下文圆环」按此值计算占用比例，如 128000（128K）、960000（960K）。</span></div>}
+              <select value={form.contextWindow || '128000'} onChange={e => setForm(f => ({ ...f, contextWindow: e.target.value }))}>
+                {CONTEXT_WINDOW_OPTIONS.map(n => <option key={n} value={n}>{formatWindow(n)}</option>)}
+              </select>
+              <span className="form-hint">与问答页模型弹框中的上下文窗口选择同步。</span></div>}
           <button className="primary-btn" onClick={() => void create()}>＋ 添加配置</button>
           <div className="hint">提示：切换文档检索模型前，建议先点「测试」确认服务可用；不同维度的模型不能共用同一个知识库。{hasActiveEmb && '当前已有激活的向量模型，如需新增请先到下方列表停用旧模型。'}</div>
         </div>
@@ -283,8 +285,9 @@ export default function ModelsPanel() {
               onChange={e => setEditForm(f => ({ ...f, dimensions: e.target.value }))} /></div>}
         {editForm.type === 'CHAT' &&
           <div className="field"><label>上下文窗口（tokens）</label>
-            <input type="number" min={1000} value={editForm.contextWindow} placeholder="128000"
-              onChange={e => setEditForm(f => ({ ...f, contextWindow: e.target.value }))} /></div>}
+            <select value={editForm.contextWindow || '128000'} onChange={e => setEditForm(f => ({ ...f, contextWindow: e.target.value }))}>
+              {CONTEXT_WINDOW_OPTIONS.map(n => <option key={n} value={n}>{formatWindow(n)}</option>)}
+            </select></div>}
         <div className="field status-field">
           <label className="field-check"><input type="checkbox" checked={editForm.enabled}
             onChange={e => setEditForm(f => ({ ...f, enabled: e.target.checked }))} />启用该配置</label>
