@@ -1,6 +1,7 @@
 package com.joylin.waterkb.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.joylin.waterkb.datasource.WaterDataProvider;
 import com.joylin.waterkb.mapper.SqlToolMapper;
 import com.joylin.waterkb.model.SqlTool;
 import com.joylin.waterkb.security.Permission;
@@ -25,11 +26,24 @@ public class SqlToolController {
 
     private final SqlToolMapper mapper;
     private final SqlGuard sqlGuard;
+    private final WaterDataProvider provider;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public SqlToolController(SqlToolMapper mapper, SqlGuard sqlGuard) {
+    public SqlToolController(SqlToolMapper mapper, SqlGuard sqlGuard, WaterDataProvider provider) {
         this.mapper = mapper;
         this.sqlGuard = sqlGuard;
+        this.provider = provider;
+    }
+
+    /** 列出数据源中所有表，供后台勾选白名单 */
+    @GetMapping("/tables")
+    public Map<String, Object> tables() {
+        try {
+            return Map.of("source", provider.sourceName(), "tables", provider.listTables());
+        } catch (Exception e) {
+            return Map.of("source", provider.sourceName(), "tables", java.util.List.of(),
+                    "message", "读取表列表失败：" + e.getMessage());
+        }
     }
 
     @GetMapping
