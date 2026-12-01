@@ -515,15 +515,6 @@ export default function IndexPage() {
                       fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content, m.sources) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
-                  {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 &&
-                    <div className="ai-actions-bar">
-                      <button type="button" className="ai-action-btn" title="重新生成本轮回答"
-                        onClick={() => void send(String(msgs[i - 1]?.content || ''))}>
-                        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5">
-                          <path d="M13.5 5.5A5.5 5.5 0 1 0 13 10" /><path d="M13.5 2.5v3h-3" />
-                        </svg>重试
-                      </button>
-                    </div>}
                   {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
                   {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
                   {!m.streaming && i === msgs.length - 1 &&
@@ -534,6 +525,9 @@ export default function IndexPage() {
                         <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
                     </div>}
                 </div>
+                {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 &&
+                  <button type="button" className="retry-inline" title="重新生成本轮回答"
+                    onClick={() => void send(String(msgs[i - 1]?.content || ''))}>↻ 重试</button>}
               </div>
             ))}
           </div>
