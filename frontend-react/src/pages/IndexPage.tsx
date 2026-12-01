@@ -305,21 +305,7 @@ export default function IndexPage() {
     <>
       <header className="topbar">
         <div className="topbar-left"><div className="topbar-title">知识库问答</div></div>
-        <div className="topbar-nav">
-          <div className="ctx-wrap">
-            <button className="ctx-trigger" title="查看上下文用量"
-              onClick={() => setCtxOpen(v => !v)}>上下文 {ctxPct}%</button>
-            {ctxOpen && <div className="ctx-popover">
-              <div className="ctx-pop-head"><b>上下文用量</b>
-                <button className="ctx-close" onClick={() => setCtxOpen(false)}>×</button></div>
-              <div className="ctx-pct">{ctxPct}%</div>
-              <div className="ctx-bar"><span style={{ width: ctxPct + '%' }} /></div>
-              <div className="ctx-numbers">已用 {ctxUsed.toLocaleString()} / {ctxWindow.toLocaleString()} tokens</div>
-              <div className="ctx-note">按当前会话已完成回答的 token 累计估算；窗口大小可在「设置」中调整。</div>
-            </div>}
-          </div>
-          <AdminEntry />
-        </div>
+        <div className="topbar-nav"><AdminEntry /></div>
       </header>
       <div className="scroll-area" id="scrollArea" ref={scrollRef} onScroll={onScrollArea}>
         {!hasMessages && !initializing && !chat.switching ? (
@@ -448,6 +434,16 @@ export default function IndexPage() {
               <button className="composer-tool" onClick={() => fileInput.current?.click()} title="上传文档到知识库">⇪ 上传文档</button>
               <input ref={fileInput} type="file" multiple hidden onChange={e => { void uploadFiles(e.target.files); e.target.value = '' }} />
             </>}
+            {/* 上下文用量圆环：和 WorkBuddy 一样放输入框底部，模型选择左侧 */}
+            <span className="ctx-ring-wrap" onClick={() => setCtxOpen(v => !v)}
+              title={`上下文已用 ${ctxPct}%（${ctxUsed.toLocaleString()} / ${ctxWindow.toLocaleString()} tokens）`}>
+              <svg viewBox="0 0 36 36" className="ctx-ring">
+                <circle className="ctx-ring-bg" cx="18" cy="18" r="15" />
+                <circle className="ctx-ring-fg" cx="18" cy="18" r="15"
+                  strokeDasharray={`${ctxPct} ${100 - ctxPct}`} />
+              </svg>
+              {ctxOpen && <span className="ctx-ring-tip">已用 {ctxPct}% · {ctxUsed.toLocaleString()}/{ctxWindow.toLocaleString()} tokens</span>}
+            </span>
             <span className="model-pick-slot">
               <Select className="model-pick" value={modelId || 0} title="选择本次回答使用的对话模型"
                 disabled={chatModels.length === 0} variant="borderless" size="small"

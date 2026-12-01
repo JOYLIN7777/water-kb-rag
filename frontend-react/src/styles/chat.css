@@ -307,17 +307,13 @@
 .cite-modal-seg:hover{background:#f6f9ff;color:var(--primary)}
 .cite-modal-preview{flex:1;min-width:0;line-height:1.6}
 
-/* 上下文用量浮窗 */
-.ctx-wrap{position:relative;display:inline-flex}
-.ctx-trigger{border:1px solid var(--line);background:#fff;color:var(--ink-2);border-radius:8px;
-  padding:5px 10px;font-size:11.5px;cursor:pointer;white-space:nowrap;transition:all .15s}
-.ctx-trigger:hover{border-color:var(--primary);color:var(--primary)}
-.ctx-popover{position:absolute;right:0;top:calc(100% + 8px);width:260px;z-index:50;
-  background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(20,40,80,.14);padding:14px 16px}
-.ctx-pop-head{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--ink)}
-.ctx-close{border:0;background:none;color:var(--muted);font-size:17px;cursor:pointer;line-height:1;padding:0 2px}
-.ctx-pct{font-size:28px;font-weight:600;color:var(--primary);margin:10px 0 6px;line-height:1}
-.ctx-bar{height:7px;border-radius:5px;background:#eef2f8;overflow:hidden}
-.ctx-bar span{display:block;height:100%;background:linear-gradient(90deg,#3b6ef5,#5b8def);border-radius:5px}
-.ctx-numbers{font-size:11.5px;color:var(--ink-2);margin-top:9px;font-variant-numeric:tabular-nums}
-.ctx-note{font-size:11px;color:var(--muted);line-height:1.6;margin-top:8px;border-top:1px solid #f1f4f9;padding-top:8px}
+/* 上下文用量圆环（输入框底部，模型选择左侧） */
+.ctx-ring-wrap{position:relative;display:inline-flex;align-items:center;cursor:pointer;padding:0 6px 0 2px}
+.ctx-ring{width:22px;height:22px;transform:rotate(-90deg)}
+.ctx-ring circle{fill:none;stroke-width:4}
+.ctx-ring-bg{stroke:#e8edf5}
+.ctx-ring-fg{stroke:var(--primary);stroke-linecap:round;transition:stroke-dasharray .3s}
+.ctx-ring-wrap:hover .ctx-ring-fg{stroke:#2f61e8}
+.ctx-ring-tip{position:absolute;bottom:calc(100% + 8px);left:0;white-space:nowrap;z-index:50;
+  background:#243b5e;color:#fff;font-size:11px;padding:6px 10px;border-radius:7px;pointer-events:none}
+.ctx-ring-tip::after{content:'';position:absolute;left:12px;top:100%;border:5px solid transparent;border-top-color:#243b5e}
