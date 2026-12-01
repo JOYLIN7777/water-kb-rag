@@ -47,6 +47,8 @@ public interface ModelConfigMapper {
                @Param("model") String model, @Param("dimensions") Integer dimensions,
                @Param("enabled") boolean enabled, @Param("contextWindow") Integer contextWindow);
 
+    int updateContextWindow(@Param("id") long id, @Param("contextWindow") Integer contextWindow);
+
     int delete(@Param("id") long id);
 
     int count();
