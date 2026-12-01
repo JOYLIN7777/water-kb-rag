@@ -137,7 +137,10 @@ public class RagChatService {
         // ===== 阶段 0：先取历史，用于消解「需要/继续/展开」这类简短确认 =====
         // 用户答「需要」时若直接拿这两个字去检索，知识库必然检索不到，模型便答非所问。
         // 必须先用上一轮的核心议题改写检索词，并把「用户在确认上一轮提议」注入 prompt。
-        String history = historyChainText(sessionId, parentId);
+        // 历史轮数按所选模型的上下文窗口动态算：窗口越大带的历史越多，
+        // 不再用固定的 history-max-turns（32K 和 256K 带一样多是浪费）。
+        int windowTokens = resolveWindowTokens(modelId);
+        String history = historyChainText(sessionId, parentId, windowTokens);
         boolean bareConfirm = ConversationContextResolver.isBareConfirmation(question);
         String retrievalQuery = bareConfirm ? ConversationContextResolver.rewriteQuery(question, history) : question;
         if (bareConfirm && !retrievalQuery.equals(question)) {
@@ -602,17 +605,49 @@ public class RagChatService {
                 "不要再说「知识库中未找到相关内容」，不要重复询问是否需要。";
     }
 
-    private String historyChainText(String sessionId, String parentId) {
+    /** 取本次所选模型的上下文窗口；取不到时用默认 128K */
+    private int resolveWindowTokens(Long modelId) {
+        try {
+            if (modelId == null) return 128000;   // 跟随默认模型，不做健康检查避免拖慢首轮
+            ModelConfig c = modelConfigRepository.findById(modelId);
+            if (c != null && c.getContextWindow() != null && c.getContextWindow() > 0) {
+                return c.getContextWindow();
+            }
+        } catch (Exception ignored) { /* 取不到就按默认窗口 */ }
+        return 128000;
+    }
+
+    /**
+     * 按窗口大小动态取历史：预留 20% 给历史（其余给系统提示词、检索片段与回答），
+     * 中文按每字符约 1.5 token 估算，从最近一轮往前累加，超预算即停止。
+     * 兜底下限 1 轮，保证「继续/展开」这类简短确认仍能消解指代。
+     */
+    private String historyChainText(String sessionId, String parentId, int windowTokens) {
         try {
             List<TreeNode> nodes = parentId == null || parentId.isBlank()
                     ? historyStore.path(sessionId)
                     : historyStore.pathTo(sessionId, parentId);
-            int from = Math.max(0, nodes.size() - props.getHistoryMaxTurns() * 2);
+            int budgetChars = Math.max(800, (int) (windowTokens * 0.2 / 1.5));
+            int maxTurns = Math.max(1, Math.min(nodes.size() / 2, props.getHistoryMaxTurns() * 8));
+            // 从最新节点往回累加字符，直到超出预算
+            int from = nodes.size();
+            int used = 0;
+            int turns = 0;
+            while (from > 0 && turns < maxTurns) {
+                TreeNode n = nodes.get(from - 1);
+                int cost = n.content() == null ? 0 : n.content().length();
+                if (used + cost > budgetChars && turns > 0) break;
+                used += cost;
+                from--;
+                if ("user".equals(n.role())) turns++;
+            }
+            if (from >= nodes.size()) return "（无）";
             StringBuilder sb = new StringBuilder();
             for (TreeNode n : nodes.subList(from, nodes.size())) {
                 sb.append("user".equals(n.role()) ? "用户" : "助手").append("：")
                         .append(n.content()).append('\n');
             }
+            log.debug("历史上下文按窗口动态裁剪：window={} chars={}/{} turns={}", windowTokens, used, budgetChars, turns);
             return sb.length() > 0 ? sb.toString() : "（无）";
         } catch (Exception e) {
             log.warn("读取对话树上下文失败，按无历史处理", e);
