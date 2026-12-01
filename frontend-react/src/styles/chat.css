@@ -361,7 +361,7 @@
 .model-detail-row:hover{color:var(--primary)}
 .model-detail-value{display:inline-flex;align-items:center;gap:4px;color:var(--primary)}
 .model-ctx-level3{position:absolute;left:100%;top:-14px;margin:0;width:160px;min-height:100%;
-  border:1px solid var(--line);border-left:0;border-radius:0 10px 10px 0;overflow:hidden;background:#fff;
+  border:1px solid var(--line);border-left:0;border-radius:0 12px 12px 0;overflow:hidden;background:#fff;
   box-shadow:0 12px 32px rgba(20,40,80,.12)}
 .model-ctx-back{padding:6px 10px;font-size:11.5px;color:var(--muted);cursor:pointer;border-bottom:1px solid var(--line)}
 .model-ctx-back:hover{background:#f6f9ff;color:var(--primary)}

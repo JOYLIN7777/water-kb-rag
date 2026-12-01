@@ -26,8 +26,17 @@ interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?
 function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
   let clean = stripFollowUpBlock(text)
+  // 模型偶尔在正文裸写「片段1」当主语（如"片段1指出…"），这类内部编号不展示给用户。
+  // 用负向后顾/前瞻排除「（片段N）」这种括号形式，留给下面的角标转换处理。
+  clean = clean.replace(/片段\d+(?:[、,，]\s*片段\d+)*/g, (m, offset: number, full: string) => {
+    const before = full[offset - 1]
+    const after = full[offset + m.length]
+    if (before === '（' || before === '(') return m   // 括号内留给角标转换
+    if (after === '）' || after === ')') return m
+    return ''
+  })
   if (sources?.length) {
-    // 把模型写的「片段2」「来源：片段5」「片段2、5」转成可点击角标
+    // 把模型写的「（片段2）」「（来源：片段5）」转成可点击角标
     clean = clean.replace(/[（(](?:来源[:：]\s*)?片段([\d、,，\s]+)[）)]/g, (_m, ids: string) => {
       const nums = ids.split(/[、,，\s]+/).map(x => Number(x.trim())).filter(n => n >= 1 && n <= sources.length)
       if (!nums.length) return ''
@@ -526,12 +535,13 @@ export default function IndexPage() {
                   {hoverModel && modelOpen && <div className="model-detail-float" style={detailPos ? { left: detailPos.left, top: detailPos.top } : undefined}>
                   <div className="model-menu-detail">
                     <b>{hoverModel.name}</b>
-                    <div className="model-detail-row" onMouseEnter={() => setCtxLevel3(true)}>
+                    <div className="model-detail-row" onMouseEnter={() => { if (hoverModel.id) setCtxLevel3(true) }}>
                       <span>上下文窗口</span>
                       <span className="model-detail-value">
-                        {formatWindow(hoverModel.contextWindow || 128000)} ›
+                        {formatWindow(hoverModel.contextWindow || 128000)}{hoverModel.id ? ' ›' : ''}
                       </span>
                     </div>
+                    {!hoverModel.id && <div className="model-detail-hint">默认模型跟随当前激活模型，如需调整请直接修改对应模型。</div>}
                     {ctxLevel3
                       ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
                         {(() => { try { const p: number[] = JSON.parse(hoverModel.contextWindows || "[]"); return p.length ? p : [hoverModel.contextWindow || 128000] } catch { return [hoverModel.contextWindow || 128000] } })().map(n =>
