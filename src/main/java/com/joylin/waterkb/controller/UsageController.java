@@ -127,7 +127,9 @@ public class UsageController {
                                        @RequestParam(required = false) String month,
                                        @RequestParam(required = false) String date,
                                        @RequestParam(defaultValue = "1") int pageNum,
-                                       @RequestParam(required = false) Integer pageSize) {
+                                       @RequestParam(required = false) Integer pageSize,
+                                       @RequestParam(required = false) String filterUser,
+                                       @RequestParam(required = false) String filterModel) {
         boolean admin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
         boolean dept = rolePermissions.permissionsOf(UserContext.get()).contains("usage:read");
         String tenant = dept ? UserContext.get().tenantId() : null;
@@ -136,7 +138,8 @@ public class UsageController {
         Map<String, Object> result = new LinkedHashMap<>();
         // 前端传 pageSize 时走数据库分页；否则保持旧接口行为（取 limit 条）
         if (pageSize != null) {
-            result.putAll(recorder.recordsPage(scope, pageNum, pageSize, tenant, user, month, date));
+            result.putAll(recorder.recordsPage(scope, pageNum, pageSize, tenant, user, month, date,
+                    filterUser, filterModel));
         } else {
             List<Map<String, Object>> rows = admin ? recorder.recordsByPeriod(scope, limit, month, date)
                     : dept ? recorder.recordsByTenant(scope, limit, tenant, month, date)

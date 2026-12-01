@@ -403,3 +403,10 @@
 .img-lightbox img{max-width:88vw;max-height:84vh;object-fit:contain;border-radius:8px;
   box-shadow:0 20px 60px rgba(0,0,0,.4);cursor:default}
 .img-lightbox-hint{color:rgba(255,255,255,.7);font-size:12px}
+
+/* 多图切换箭头 */
+.img-lightbox{flex-direction:row;gap:20px}
+.img-lightbox-nav{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.3);
+  background:rgba(255,255,255,.12);color:#fff;font-size:26px;line-height:1;cursor:pointer;flex:0 0 auto}
+.img-lightbox-nav:hover{background:rgba(255,255,255,.25)}
+.img-lightbox .img-lightbox-hint{position:absolute;bottom:24px;left:0;right:0;text-align:center}

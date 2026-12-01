@@ -37,6 +37,8 @@ export default function UsagePanel() {
   // 明细筛选：月份(YYYY-MM) + 具体日期(YYYY-MM-DD)，date 优先
   const [filterMonth, setFilterMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const [filterDate, setFilterDate] = useState('')
+  const [filterUser, setFilterUser] = useState('')
+  const [filterModel, setFilterModel] = useState('')
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [total, setTotal] = useState(0)
@@ -54,6 +56,8 @@ export default function UsagePanel() {
     const params = new URLSearchParams({ scope: 'month', limit: '500', pageNum: String(pageNum), pageSize: String(pageSize) })
     if (filterDate) params.set('date', filterDate)
     else if (filterMonth) params.set('month', filterMonth)
+    if (filterUser) params.set('filterUser', filterUser)
+    if (filterModel) params.set('filterModel', filterModel)
     return '/api/usage/records?' + params.toString()
   }
 
@@ -83,7 +87,7 @@ export default function UsagePanel() {
   // 页码/页大小变化重新拉数据
   useEffect(() => { void load() }, [pageNum, pageSize])  // eslint-disable-line react-hooks/exhaustive-deps
   // 筛选条件变化回第一页并立即查询（filterMonth/filterDate 变化时 load 依赖也要带上）
-  useEffect(() => { setPageNum(1); void load() }, [filterMonth, filterDate])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPageNum(1); void load() }, [filterMonth, filterDate, filterUser, filterModel])  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function openDrill(scope: 'today' | 'month') {
     if (!sum?.localDrill) return
@@ -198,6 +202,13 @@ export default function UsagePanel() {
           <span className="usage-filter">
             <label>月份 <input type="month" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterDate('') }} /></label>
             <label>日期 <input type="date" value={filterDate} onChange={e => setFilterDate(e.target.value)} /></label>
+            <label>账号 <input value={filterUser} placeholder="全部账号" style={{ width: 100 }}
+              onChange={e => setFilterUser(e.target.value)} /></label>
+            <label>模型 <select value={filterModel} onChange={e => setFilterModel(e.target.value)}>
+              <option value="">全部模型</option>
+              <option value="qwen-plus">qwen-plus</option>
+              <option value="Qwen3.5-397B-A17B">Qwen3.5-397B-A17B</option>
+            </select></label>
             <button className="btn btn-sm primary-btn" onClick={() => { setPageNum(1); void load() }}>查询</button>
             <span className="hint">日期优先于月份 · 共 {num(total)} 条</span>
           </span>

@@ -23,6 +23,8 @@
                session_id AS "sessionId", question
         FROM model_usage
         WHERE <include refid="scopeFilter"/>
+        <if test="_parameter.containsKey('filterUser') and filterUser != null and filterUser != ''"> AND user_id = #{filterUser} </if>
+        <if test="_parameter.containsKey('filterModel') and filterModel != null and filterModel != ''"> AND model = #{filterModel} </if>
         ORDER BY ts DESC
         LIMIT #{limit}
         <if test="_parameter.containsKey('offset') and offset != null"> OFFSET #{offset} </if>
@@ -30,6 +32,8 @@
 
     <select id="count" resultType="long">
         SELECT COUNT(*) FROM model_usage WHERE <include refid="scopeFilter"/>
+        <if test="_parameter.containsKey('filterUser') and filterUser != null and filterUser != ''"> AND user_id = #{filterUser} </if>
+        <if test="_parameter.containsKey('filterModel') and filterModel != null and filterModel != ''"> AND model = #{filterModel} </if>
     </select>
 
     <select id="tokens" resultType="long">
