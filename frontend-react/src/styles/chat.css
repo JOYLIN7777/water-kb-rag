@@ -307,13 +307,17 @@
 .cite-modal-seg:hover{background:#f6f9ff;color:var(--primary)}
 .cite-modal-preview{flex:1;min-width:0;line-height:1.6}
 
-/* 上下文用量圆环（输入框底部，模型选择左侧） */
-.ctx-ring-wrap{position:relative;display:inline-flex;align-items:center;cursor:pointer;padding:0 6px 0 2px}
-.ctx-ring{width:22px;height:22px;transform:rotate(-90deg)}
-.ctx-ring circle{fill:none;stroke-width:4}
+/* 上下文用量圆环（紧贴模型选择左侧） */
+.ctx-ring-wrap{position:relative;display:inline-flex;align-items:center;cursor:pointer;margin-right:8px;vertical-align:middle}
+.ctx-ring{width:16px;height:16px;transform:rotate(-90deg)}
+.ctx-ring circle{fill:none;stroke-width:5}
 .ctx-ring-bg{stroke:#e8edf5}
 .ctx-ring-fg{stroke:var(--primary);stroke-linecap:round;transition:stroke-dasharray .3s}
 .ctx-ring-wrap:hover .ctx-ring-fg{stroke:#2f61e8}
-.ctx-ring-tip{position:absolute;bottom:calc(100% + 8px);left:0;white-space:nowrap;z-index:50;
-  background:#243b5e;color:#fff;font-size:11px;padding:6px 10px;border-radius:7px;pointer-events:none}
-.ctx-ring-tip::after{content:'';position:absolute;left:12px;top:100%;border:5px solid transparent;border-top-color:#243b5e}
+.ctx-ring-tip{position:absolute;bottom:calc(100% + 10px);left:-8px;width:230px;z-index:50;
+  background:#fff;color:var(--ink-2);border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 10px 28px rgba(20,40,80,.14);padding:11px 13px;display:flex;flex-direction:column;gap:4px;
+  font-size:11.5px;pointer-events:none;line-height:1.5}
+.ctx-ring-tip b{font-size:12.5px;color:var(--ink);margin-bottom:2px}
+.ctx-ring-tip em{font-style:normal;color:var(--muted);font-size:10.5px;margin-top:3px;border-top:1px solid #f1f4f9;padding-top:6px}
+.ctx-ring-tip::after{content:'';position:absolute;left:12px;top:100%;border:6px solid transparent;border-top-color:#fff}
