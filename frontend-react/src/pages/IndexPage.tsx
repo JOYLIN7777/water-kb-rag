@@ -442,7 +442,7 @@ export default function IndexPage() {
   const myQueued = queuedForSession(queuedList, chat.currentId)
   /** 点推荐问题：填入输入框并聚焦，不直接发送（用户可先修改） */
   /** 选图：压缩到最长边 1280px、JPEG 0.8，转 data URL，最多 4 张 */
-  function pickImages(files: FileList | null) {
+  function pickImages(files: FileList | File[] | null) {
     if (!files?.length) return
     const list = Array.from(files).filter(f => f.type.startsWith('image/'))
     if (!list.length) { message.warning('请选择图片文件'); return }
@@ -608,6 +608,19 @@ export default function IndexPage() {
           </div>}
           <textarea id="question" rows={1} placeholder="输入你的问题，Enter 发送，Shift+Enter 换行"
             value={q} ref={inputRef}
+            onPaste={e => {
+              // textarea 原生只粘文本；剪贴板里有图片时主动取出，走和「附图」相同的压缩流程
+              const items = Array.from(e.clipboardData?.items || [])
+              const imageFiles = items
+                .filter(it => it.kind === 'file' && it.type.startsWith('image/'))
+                .map(it => it.getAsFile())
+                .filter((f): f is File => !!f)
+              if (!imageFiles.length) return            // 没图片就交给浏览器默认粘贴文本
+              e.preventDefault()                        // 有图片时阻止默认，避免把 [image] 之类文本塞进输入框
+              const pastedText = e.clipboardData.getData('text/plain')
+              if (pastedText) setQ(v => (v + pastedText).slice(0, 2000))
+              pickImages(imageFiles)
+            }}
             onChange={e => {
               // 超2000字主动截断，用户无需手动删
               setQ(e.target.value.slice(0, 2000))
