@@ -10,7 +10,8 @@ public final class SqlToolConstant {
     public static final String SOURCE_MOCK = "mock";
     public static final String SOURCE_JDBC = "jdbc";
     public static final String SOURCE_HTTP = "http";
-    public static final List<String> SOURCE_TYPES = List.of(SOURCE_MOCK, SOURCE_JDBC, SOURCE_HTTP);
+    // mock 类型已移除：不允许再配置模拟数据源，所有查询必须走真实库/接口
+    public static final List<String> SOURCE_TYPES = List.of(SOURCE_JDBC, SOURCE_HTTP);
 
     public static final String MASK_PLACEHOLDER = "******";
     public static final List<String> SECRET_KEYS = List.of("password", "token");

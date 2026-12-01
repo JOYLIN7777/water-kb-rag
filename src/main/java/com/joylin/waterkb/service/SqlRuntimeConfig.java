@@ -40,7 +40,7 @@ public class SqlRuntimeConfig {
 
     public String sourceType() {
         String type = get().getSourceType();
-        return type == null || type.isBlank() ? SqlToolConstant.SOURCE_MOCK : type;
+        return type == null || type.isBlank() ? SqlToolConstant.SOURCE_JDBC : type;
     }
 
     public String configJson() {
