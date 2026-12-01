@@ -86,6 +86,8 @@ export default function IndexPage() {
   const [ctxOpen, setCtxOpen] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
   const [hoverModel, setHoverModel] = useState<{ id: number; name: string; contextWindow?: number } | null>(null)
+  // 三级菜单：点击模型详情里的「上下文窗口」后展开档位列表
+  const [ctxLevel3, setCtxLevel3] = useState(false)
   const ctxRef = useRef<HTMLSpanElement>(null)
   // 点弹框外部收起
   useEffect(() => {
@@ -476,7 +478,7 @@ export default function IndexPage() {
               <Select className="model-pick" value={modelId || 0} title="选择本次回答使用的对话模型"
                 disabled={chatModels.length === 0} variant="borderless" size="small"
                 placement="topRight" open={modelOpen} onOpenChange={setModelOpen}
-                dropdownStyle={{ width: 0, padding: 0, background: 'transparent', boxShadow: 'none' }}
+                dropdownStyle={{ padding: 0, background: 'transparent', boxShadow: 'none' }}
                 dropdownMatchSelectWidth={false}
                 popupClassName="model-pick-dropdown"
                 options={[{ value: modelId || 0, label: activeModel?.name || '默认模型' }]}
@@ -484,7 +486,7 @@ export default function IndexPage() {
                   <div className="model-menu-list">
                     {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000 }, ...chatModels].map(m =>
                       <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
-                        onMouseEnter={() => setHoverModel(m)}
+                        onMouseEnter={() => { setHoverModel(m); setCtxLevel3(false) }}
                         onClick={() => {
                           setModelId(m.id || null)
                           localStorage.setItem('wrk_chat_model', m.id ? String(m.id) : '')
@@ -500,18 +502,27 @@ export default function IndexPage() {
                   </div>
                   {hoverModel && <div className="model-menu-detail">
                     <b>{hoverModel.name}</b>
-                    <div className="model-detail-row"><span>上下文窗口</span>
-                      <select value={ctxWindow} onClick={e => e.stopPropagation()}
-                        onChange={e => {
-                          const n = Number(e.target.value)
-                          localStorage.setItem('wrk_ctx_window', String(n))
-                          setForce(x => x + 1)
-                        }}>
-                        {[32000, 64000, 128000, 256000, 512000, 960000].map(n =>
-                          <option key={n} value={n}>{n >= 1000000 ? (n / 1000000) + 'M' : Math.round(n / 1000) + 'K'}</option>)}
-                      </select>
+                    <div className="model-detail-row" onClick={e => { e.stopPropagation(); setCtxLevel3(true) }}>
+                      <span>上下文窗口</span>
+                      <span className="model-detail-value">
+                        {ctxWindow >= 1000000 ? (ctxWindow / 1000000) + 'M' : Math.round(ctxWindow / 1000) + 'K'} ›
+                      </span>
                     </div>
-                    <div className="model-detail-hint">当前会话已用 {ctxPct}%，按所选窗口计算占用比例。</div>
+                    {ctxLevel3
+                      ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
+                        <div className="model-ctx-back" onClick={() => setCtxLevel3(false)}>‹ 返回</div>
+                        {[32000, 64000, 128000, 256000, 512000, 960000].map(n =>
+                          <div key={n} className={'model-ctx-option' + (ctxWindow === n ? ' on' : '')}
+                            onClick={() => {
+                              localStorage.setItem('wrk_ctx_window', String(n))
+                              setForce(x => x + 1)
+                              setCtxLevel3(false)
+                            }}>
+                            {n >= 1000000 ? (n / 1000000) + 'M' : Math.round(n / 1000) + 'K'}
+                            {ctxWindow === n && <span>✓</span>}
+                          </div>)}
+                      </div>
+                      : <div className="model-detail-hint">当前会话已用 {ctxPct}%，点击上下文窗口可调整。</div>}
                   </div>}
                 </div>}
               />

@@ -93,8 +93,10 @@ export default function SqlToolsPanel() {
   async function saveDs() {
     try {
       await http.put('/api/sql-tools/datasource', ds)
-      message.success('数据源配置已保存，立即生效')
+      message.success('数据源配置已保存，正在读取表列表…')
       await load()
+      // 保存后自动读取该数据源的表，无需再点「刷新表列表」
+      await loadTables()
     } catch (e: unknown) { message.error(errMsg(e) || '保存失败') }
   }
 
@@ -176,14 +178,14 @@ export default function SqlToolsPanel() {
         {/* 按数据源类型显示不同配置 */}
         {ds.sourceType === 'jdbc' && <div className="ds-config">
           <div className="field"><label>JDBC URL</label>
-            <input value={cfg.url || ''} placeholder="jdbc:postgresql://host:5432/db"
+            <input value={cfg.url || ''} placeholder="jdbc:postgresql://localhost:5432/water_object"
               onChange={e => setCfgField('url', e.target.value)} /></div>
           <div className="row">
-            <div className="field"><label>用户名（只读账号）</label>
-              <input value={cfg.user || ''} placeholder="ro_user"
+            <div className="field"><label>用户名</label>
+              <input value={cfg.user || ''} placeholder="postgres"
                 onChange={e => setCfgField('user', e.target.value)} /></div>
             <div className="field"><label>密码</label>
-              <input type="password" value={cfg.password || ''} placeholder="留空表示保持原值"
+              <input type="password" value={cfg.password || ''} placeholder="本机数据库密码，留空保持原值"
                 onChange={e => setCfgField('password', e.target.value)} /></div>
           </div>
           <div className="field"><label>数据库类型</label>
@@ -194,7 +196,7 @@ export default function SqlToolsPanel() {
               <option value="com.mysql.cj.jdbc.Driver">MySQL</option>
               <option value="oracle.jdbc.OracleDriver">Oracle</option>
             </select></div>
-          <div className="hint">连接信息保存在本系统数据库，密码不明文回显（显示 ****** 表示保持原值）。服务端环境变量 WATER_DB_* 作为兜底。</div>
+          <div className="hint">本机测试库：URL 填 jdbc:postgresql://localhost:5432/water_object，用户 postgres，密码与本项目数据库相同（环境变量 DB_PASSWORD）；容器内网地址用 waterkb-pg。密码不明文回显（****** 表示保持原值）。</div>
         </div>}
 
         {ds.sourceType === 'http' && <div className="ds-config">
