@@ -85,7 +85,7 @@ export default function ChunkPreview({ fileName, onClose }: { fileName: string |
             </div>
             <div className="chunk-search">
               <input value={keyword} onChange={e => setKeyword(e.target.value)}
-                placeholder="搜索分片内容，如：地名 / 水位 / 条款…" />
+                placeholder="搜索分片内容" />
               {q && <span className="chunk-search-count">命中 {shown.length} / {list.length} 片</span>}
               {q && <button className="btn btn-xs" onClick={() => setKeyword('')}>清除</button>}
             </div>

@@ -92,9 +92,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   switchSession: async (id: string) => {
-    // 先用内存态做过渡（流式回答中切走再切回），随后一律以服务端为准
-    // 不清空 messages：切换期间保留旧会话内容，避免欢迎页或空白闪一下
-    set({ currentId: id, switching: true })
+    // 切换瞬间先用该会话的内存缓存顶上：绝不能留着上一个会话的消息，
+    // 否则用户会看到"旧记录赖着不走、新记录迟迟不出来"。没缓存就先清空。
+    const cachedNow = get().bySession[id] || []
+    set({ currentId: id, messages: [...cachedNow], switching: true })
     try {
       const list = await chatApi.history(id)
       const msgs: ChatMessageExt[] = (list || []).map((m, i) => {
