@@ -1,5 +1,7 @@
 package com.joylin.waterkb.mapper;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +20,7 @@ import java.util.Map;
 @Service
 public class UsageRecorder {
 
+    private static final Logger log = LoggerFactory.getLogger(UsageRecorder.class);
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
     private final UsageMapper mapper;
@@ -103,6 +106,12 @@ public class UsageRecorder {
     /** month=YYYY-MM / date=YYYY-MM-DD；date 优先于 month */
     private List<Map<String, Object>> records(String scope, int limit, String tenant, String user,
                                               String month, String date) {
+        return records(scope, limit, tenant, user, month, date, null);
+    }
+
+    /** 带分页偏移的明细查询；offset 为空时不分页 */
+    private List<Map<String, Object>> records(String scope, int limit, String tenant, String user,
+                                              String month, String date, Integer offset) {
         int cap = Math.min(Math.max(limit <= 0 ? 200 : limit, 1), 500);
         LocalDate today = LocalDate.now(ZONE);
         LocalDate from = "month".equalsIgnoreCase(scope) ? today.withDayOfMonth(1) : today;
@@ -127,25 +136,34 @@ public class UsageRecorder {
         }
         boolean scoped = tenant != null && !tenant.isBlank();
         boolean byUser = user != null && !user.isBlank();
-        List<Map<String, Object>> out = new ArrayList<>();
         try {
-            for (Map<String, Object> row : mapper.records(start, end, scoped ? tenant : null, byUser ? user : null, cap)) {
-                Map<String, Object> r = new LinkedHashMap<>();
-                java.sql.Timestamp ts = (java.sql.Timestamp) row.get("ts");
-                r.put("ts", ts == null ? null : ts.toLocalDateTime().toString());
-                r.put("user", row.get("user"));
-                r.put("model", row.get("model"));
-                long pt = ((Number) row.get("promptTokens")).longValue();
-                long ct = ((Number) row.get("completionTokens")).longValue();
-                r.put("promptTokens", pt);
-                r.put("completionTokens", ct);
-                r.put("totalTokens", pt + ct);
-                r.put("durationMs", row.get("durationMs"));
-                r.put("sessionId", row.get("sessionId"));
-                r.put("question", row.get("question"));
-                out.add(r);
-            }
-        } catch (Exception ignored) { }
+            return mapRows(mapper.records(start, end, scoped ? tenant : null,
+                    byUser ? user : null, cap, offset));
+        } catch (Exception e) {
+            log.warn("读取用量明细失败，返回空列表", e);
+            return List.of();
+        }
+    }
+
+    /** 数据库行转前端记录 */
+    private List<Map<String, Object>> mapRows(List<Map<String, Object>> rows) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            java.sql.Timestamp ts = (java.sql.Timestamp) row.get("ts");
+            r.put("ts", ts == null ? null : ts.toLocalDateTime().toString());
+            r.put("user", row.get("user"));
+            r.put("model", row.get("model"));
+            long pt = ((Number) row.get("promptTokens")).longValue();
+            long ct = ((Number) row.get("completionTokens")).longValue();
+            r.put("promptTokens", pt);
+            r.put("completionTokens", ct);
+            r.put("totalTokens", pt + ct);
+            r.put("durationMs", row.get("durationMs"));
+            r.put("sessionId", row.get("sessionId"));
+            r.put("question", row.get("question"));
+            out.add(r);
+        }
         return out;
     }
 
@@ -209,7 +227,58 @@ public class UsageRecorder {
     }
 
     private long count(java.sql.Timestamp start, String tenant, String user) {
-        try { return mapper.count(start, tenant, user); } catch (Exception e) { return 0; }
+        return count(start, null, tenant, user);
+    }
+
+    private long count(java.sql.Timestamp start, java.sql.Timestamp end, String tenant, String user) {
+        try { return mapper.count(start, end, tenant, user); } catch (Exception e) { return 0; }
+    }
+
+    /**
+     * 分页明细：返回当前页记录与符合条件的总数。
+     * 筛选口径与 records 一致（month=YYYY-MM / date=YYYY-MM-DD，date 优先）。
+     */
+    public Map<String, Object> recordsPage(String scope, int pageNum, int pageSize, String tenant,
+                                           String user, String month, String date) {
+        int page = Math.max(1, pageNum);
+        int size = Math.min(200, Math.max(1, pageSize));
+        java.sql.Timestamp[] range = timeRange(scope, month, date);
+        boolean scoped = tenant != null && !tenant.isBlank();
+        boolean byUser = user != null && !user.isBlank();
+        List<Map<String, Object>> rows = mapRows(mapper.records(range[0], range[1],
+                scoped ? tenant : null, byUser ? user : null, size, (page - 1) * size));
+        long total = count(range[0], range[1], scoped ? tenant : null, byUser ? user : null);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("records", rows);
+        out.put("total", total);
+        out.put("pageNum", page);
+        out.put("pageSize", size);
+        return out;
+    }
+
+    /** 计算筛选条件的起止时间，返回 [start, end] */
+    private java.sql.Timestamp[] timeRange(String scope, String month, String date) {
+        LocalDate today = LocalDate.now(ZONE);
+        LocalDate from = "month".equalsIgnoreCase(scope) ? today.withDayOfMonth(1) : today;
+        java.sql.Timestamp start;
+        java.sql.Timestamp end = null;
+        try {
+            if (date != null && !date.isBlank()) {
+                LocalDate d = LocalDate.parse(date.trim());
+                start = java.sql.Timestamp.valueOf(d.atStartOfDay(ZONE).toLocalDateTime());
+                end = java.sql.Timestamp.valueOf(d.plusDays(1).atStartOfDay(ZONE).toLocalDateTime());
+            } else if (month != null && !month.isBlank()) {
+                java.time.YearMonth ym = java.time.YearMonth.parse(month.trim());
+                start = java.sql.Timestamp.valueOf(ym.atDay(1).atStartOfDay(ZONE).toLocalDateTime());
+                end = java.sql.Timestamp.valueOf(ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toLocalDateTime());
+            } else {
+                start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+            }
+        } catch (Exception e) {
+            start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+            end = null;
+        }
+        return new java.sql.Timestamp[]{start, end};
     }
 
     private long tokens(java.sql.Timestamp start, String tenant, String user) {
