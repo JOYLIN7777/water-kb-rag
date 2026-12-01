@@ -77,10 +77,10 @@ export default function UsagePanel() {
     }
   }
   useEffect(() => { void load() }, [])
-  // 筛选条件变化时重新拉最近提问列表
-  // 筛选变化回第一页；页码/页大小变化只重新拉数据
-  useEffect(() => { setPageNum(1) }, [filterMonth, filterDate])
+  // 页码/页大小变化重新拉数据
   useEffect(() => { void load() }, [pageNum, pageSize])  // eslint-disable-line react-hooks/exhaustive-deps
+  // 筛选条件变化回第一页并立即查询（filterMonth/filterDate 变化时 load 依赖也要带上）
+  useEffect(() => { setPageNum(1); void load() }, [filterMonth, filterDate])  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function openDrill(scope: 'today' | 'month') {
     if (!sum?.localDrill) return
@@ -178,6 +178,7 @@ export default function UsagePanel() {
           <span className="usage-filter">
             <label>月份 <input type="month" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterDate('') }} /></label>
             <label>日期 <input type="date" value={filterDate} onChange={e => setFilterDate(e.target.value)} /></label>
+            <button className="btn btn-sm primary-btn" onClick={() => { setPageNum(1); void load() }}>查询</button>
             <span className="hint">日期优先于月份 · 共 {num(total)} 条</span>
           </span>
         </div>
