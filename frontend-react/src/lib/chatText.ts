@@ -64,7 +64,16 @@ export function parseFollowUps(text: string): string[] {
 
 /** 模型偶尔输出「###一、标题」这类标题后不空格的 Markdown，只规范化行首标题，不动正文里的 #。 */
 export function normalizeMarkdown(text: string): string {
-  return String(text || '').replace(/^([ \t]*)(#{1,6})[ \t\u3000]*(?=\S)/gm, '$1$2 ')
+  let s = String(text || '').replace(/^([ \t]*)(#{1,6})[ \t\u3000]*(?=\S)/gm, '$1$2 ')
+  // 模型常用 • / ‣ 当项目符号，marked 只认 -/*/+；不转会导致整行不按列表渲染、加粗也跟着失效
+  s = s.replace(/^([ \t]*)[•‣·][ \t]*/gm, '$1- ')
+  // marked 的 GFM 规则：加粗内容含全角括号（如「**知识大模型（如大禹知水）**」）时
+  // 不会识别为 strong，直接显示 **。先转成 HTML 标签，DOMPurify 会保留 strong。
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, (_m, inner: string) => {
+    if (!/[（）()]/.test(inner)) return `**${inner}**`   // 普通加粗交给 marked
+    return `<strong>${inner}</strong>`
+  })
+  return s
 }
 
 /**

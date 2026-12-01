@@ -218,3 +218,11 @@ COMMENT ON COLUMN sql_datasource.max_rows IS '单次查询最大返回行数';
 COMMENT ON COLUMN sql_datasource.del_flag IS '逻辑删除标记，0正常1删除';
 -- 保证只有一行配置
 CREATE UNIQUE INDEX IF NOT EXISTS uk_sql_datasource_single ON sql_datasource ((true));
+
+-- 系统提示词配置：key=模板路径(如 classpath:prompts/rag-system.st)，value=可编辑模板内容
+CREATE TABLE IF NOT EXISTS prompt_config (
+    prompt_key VARCHAR(200) PRIMARY KEY,
+    content TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(100)
+);

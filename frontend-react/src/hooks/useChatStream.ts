@@ -95,6 +95,15 @@ export function useChatStream(opts: UseChatStreamOptions) {
     const store = latest.bySession[ownerId] || latest.messages
     const at = Date.now()
     const um: ChatMessageExt = { role: 'user', content: query, sources: [], ts: at, images }
+    // 图片不落库：存本地按会话+时间索引，切会话后从 localStorage 恢复显示
+    if (images?.length) {
+      try {
+        const key = 'wrk_images_' + ownerId
+        const saved = JSON.parse(localStorage.getItem(key) || '{}') as Record<string, string[]>
+        saved[query] = images
+        localStorage.setItem(key, JSON.stringify(saved))
+      } catch { /* 隐私模式 */ }
+    }
     const ai: ChatMessageExt = { role: 'assistant', content: '', sources: [], streaming: true, ts: at }
     const next = [...store, um, ai]
     chat.cacheMessages(ownerId, next)

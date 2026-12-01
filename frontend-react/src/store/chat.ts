@@ -108,6 +108,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
           usage: m.usage || undefined,
           nodeId: m.id, parentId: m.parentId,
           ts,
+          images: (() => {
+            if (m.role === 'assistant') return undefined
+            try {
+              const saved = JSON.parse(localStorage.getItem('wrk_images_' + id) || '{}') as Record<string, string[]>
+              return saved[m.content || ''] || undefined
+            } catch { return undefined }
+          })(),
           // 回答完成时刻 = 开始时间 + 本次耗时：切会话/刷新后用它恢复卡片时间
           finishedAt: m.role === 'assistant' ? finishedAtFrom(ts, m.usage?.durationMs) : undefined,
           id: `${id}-${i}`

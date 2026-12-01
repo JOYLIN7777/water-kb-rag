@@ -245,15 +245,18 @@ public class UsageRecorder {
      * 筛选口径与 records 一致（month=YYYY-MM / date=YYYY-MM-DD，date 优先）。
      */
     public Map<String, Object> recordsPage(String scope, int pageNum, int pageSize, String tenant,
-                                           String user, String month, String date) {
+                                           String user, String month, String date,
+                                           String filterUser, String filterModel) {
         int page = Math.max(1, pageNum);
         int size = Math.min(200, Math.max(1, pageSize));
         java.sql.Timestamp[] range = timeRange(scope, month, date);
         boolean scoped = tenant != null && !tenant.isBlank();
         boolean byUser = user != null && !user.isBlank();
+        String fu = filterUser == null || filterUser.isBlank() ? null : filterUser;
+        String fm = filterModel == null || filterModel.isBlank() ? null : filterModel;
         List<Map<String, Object>> rows = mapRows(mapper.records(range[0], range[1],
-                scoped ? tenant : null, byUser ? user : null, size, (page - 1) * size));
-        long total = count(range[0], range[1], scoped ? tenant : null, byUser ? user : null);
+                scoped ? tenant : null, byUser ? user : null, size, (page - 1) * size, fu, fm));
+        long total = mapper.count(range[0], range[1], scoped ? tenant : null, byUser ? user : null, fu, fm);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("records", rows);
         out.put("total", total);
