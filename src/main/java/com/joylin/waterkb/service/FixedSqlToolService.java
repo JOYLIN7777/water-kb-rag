@@ -46,7 +46,7 @@ public class FixedSqlToolService {
     /**
      * 把所有启用的固定 SQL 工具转成 ToolCallback，供 ChatClient 注册
      */
-    public ToolCallback[] toolCallbacks() {
+    public ToolCallback[] toolCallbacks(com.joylin.waterkb.security.UserContext.CurrentUser principal) {
         List<SqlTool> tools;
         try { tools = mapper.findEnabled(); }
         catch (Exception e) { log.warn("加载固定SQL工具失败，本次不注册：{}", e.getMessage()); return new ToolCallback[0]; }
@@ -54,7 +54,7 @@ public class FixedSqlToolService {
         List<ToolCallback> callbacks = new ArrayList<>();
         for (SqlTool t : tools) {
             try {
-                callbacks.add(build(t));
+                callbacks.add(build(t, principal));
             } catch (Exception e) {
                 log.warn("固定SQL工具[{}]构建失败，跳过：{}", t.getName(), e.getMessage());
             }
@@ -62,11 +62,14 @@ public class FixedSqlToolService {
         return callbacks.toArray(new ToolCallback[0]);
     }
 
-    private ToolCallback build(SqlTool tool) {
+    private ToolCallback build(SqlTool tool, com.joylin.waterkb.security.UserContext.CurrentUser principal) {
         String name = "fixed_" + tool.getName().replaceAll("[^A-Za-z0-9_]", "_");
         String desc = "【优先使用】" + tool.getDescription();
         String schema = inputSchema(tool.getParamsJson());
-        return FunctionToolCallback.builder(name, (java.util.function.Function<Map<String, Object>, String>) args -> execute(tool, args))
+        return FunctionToolCallback.builder(name, (java.util.function.Function<Map<String, Object>, String>) args -> {
+                    com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
+                    return execute(tool, args);
+                })
                 .description(desc)
                 // 必须显式指定入参类型：lambda 的泛型在运行时被擦除，框架推断会得到 null
                 .inputType(Map.class)
