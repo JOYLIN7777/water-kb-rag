@@ -14,7 +14,6 @@ import com.joylin.waterkb.audit.AuditFilter;
 
 /**
  * Tool Calling 示例：实时水情查询工具（mock 数据）。
- *
  */
 @Component
 public class WaterInfoTool {

@@ -9,8 +9,6 @@ import java.util.regex.Pattern;
 
 /**
  * 中文段落重叠切片器。
- *
- *
  */
 @Component
 public class ParagraphSplitter {

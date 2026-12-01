@@ -19,8 +19,6 @@ import com.joylin.waterkb.security.PasswordHasher;
 
 /**
  * 忘记密码：用户提交申请 → 管理员核身批准并发放一次性重置码 → 用户凭码自助设置新密码。
- *
- *
  */
 @Service
 public class PasswordResetService {
@@ -63,7 +61,6 @@ public class PasswordResetService {
 
     /**
      * 提交重置申请。
-     *
      */
     public void request(String username, String ip) {
         String name = normalize(username);

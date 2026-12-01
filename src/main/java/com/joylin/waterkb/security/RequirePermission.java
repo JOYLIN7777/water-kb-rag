@@ -8,7 +8,6 @@ import java.lang.annotation.Target;
 
 /**
  * 声明访问接口所需的权限码，由 {@link PermissionInterceptor} 在方法执行前强制校验。
- *
  */
 @Documented
 @Target({ElementType.TYPE, ElementType.METHOD})

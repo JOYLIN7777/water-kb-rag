@@ -4,7 +4,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * RAG 相关可调参数，全部外置到 application.yml 的 rag 前缀下。
- *
  */
 @ConfigurationProperties(prefix = "rag")
 public class RagProperties {

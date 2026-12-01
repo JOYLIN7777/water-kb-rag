@@ -19,7 +19,6 @@ import java.util.Map;
 
 /**
  * 全局异常处理：统一返回 {code, message} 结构与真实 HTTP 状态码。
- *
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {

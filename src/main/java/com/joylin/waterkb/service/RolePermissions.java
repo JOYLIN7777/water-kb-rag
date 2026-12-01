@@ -19,7 +19,6 @@ import com.joylin.waterkb.security.UserContext;
 
 /**
  * 角色 → 权限码映射（企业级 RBAC 的唯一判定处）。
- *
  */
 @Service
 public class RolePermissions {

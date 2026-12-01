@@ -26,7 +26,6 @@ import java.util.Set;
  *       不是数据可见组——真库实测发现兄弟部门的同角色账号会通过组命中越权读到对方文档，
  *       所以数据可见性完全由部门规则 + owner 决定，allowedGroups 仅保留在元数据里不消费。</li>
  * </ul>
- *
  */
 @Service
 public class DocVisibilityService {

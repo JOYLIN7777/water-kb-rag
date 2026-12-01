@@ -19,18 +19,24 @@ import java.util.regex.Pattern;
 @Component
 public class SqlGuard {
 
-    /** 环境变量兜底（后台配置为第一优先） */
+    /**
+     * 环境变量兜底（后台配置为第一优先）
+     */
     @Value("${water.data.allowed-tables:}")
     private String allowedTablesRaw;
 
     @Value("${water.data.max-rows:200}")
     private int maxRows;
 
-    /** 后台管理配置（DB），优先于环境变量 */
+    /**
+     * 后台管理配置（DB），优先于环境变量
+     */
     private final SqlRuntimeConfig runtime;
 
     public SqlGuard(SqlRuntimeConfig runtime) { this.runtime = runtime; }
-    /** 单测用：不接数据库，直接用环境变量/反射注入 */
+    /**
+     * 单测用：不接数据库，直接用环境变量/反射注入
+     */
     public SqlGuard() { this(null); }
 
     private static final Pattern SQL_COMMENT = Pattern.compile("(--[^\\n]*|/\\*[\\s\\S]*?\\*/)");
@@ -56,7 +62,9 @@ public class SqlGuard {
         public String reason() { return reason; }
     }
 
-    /** 校验并规范化 SQL：通过返回可信 SQL，否则返回拒绝原因 */
+    /**
+     * 校验并规范化 SQL：通过返回可信 SQL，否则返回拒绝原因
+     */
     public Result check(String rawSql) {
         if (rawSql == null || rawSql.isBlank()) return Result.deny("SQL 为空");
 

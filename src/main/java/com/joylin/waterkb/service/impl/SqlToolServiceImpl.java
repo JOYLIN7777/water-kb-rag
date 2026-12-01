@@ -144,7 +144,9 @@ public class SqlToolServiceImpl implements SqlToolService {
         return getDatasource();
     }
 
-    /** SQL 模板校验在 Service 层完成，Controller 只负责参数绑定 */
+    /**
+     * SQL 模板校验在 Service 层完成，Controller 只负责参数绑定
+     */
     private void checkTool(SqlToolSaveDTO dto) {
         if (dto.getSqlTemplate() == null || dto.getSqlTemplate().isBlank()) {
             throw new IllegalArgumentException("SQL 模板不能为空");
@@ -153,7 +155,9 @@ public class SqlToolServiceImpl implements SqlToolService {
         if (!result.ok()) throw new IllegalArgumentException("SQL 模板不合法：" + result.reason());
     }
 
-    /** 参数占位符填示例值，供预检用；JSON 非法时按空数组处理 */
+    /**
+     * 参数占位符填示例值，供预检用；JSON 非法时按空数组处理
+     */
     private String fillParams(String sql, String paramsJson) {
         String out = sql == null ? "" : sql;
         try {
@@ -180,7 +184,9 @@ public class SqlToolServiceImpl implements SqlToolService {
         }
     }
 
-    /** 掩码占位符表示保持原值，恢复为库中原密码 */
+    /**
+     * 掩码占位符表示保持原值，恢复为库中原密码
+     */
     private String restoreSecrets(String configJson) {
         SqlDatasource old = mapper.findDatasource();
         if (old == null) return configJson;

@@ -22,7 +22,6 @@ import com.joylin.waterkb.model.ModelConfig;
 
 /**
  * 模型注册表：按数据库中的激活配置动态构造 ChatModel / EmbeddingModel，带缓存。
- *
  */
 @Service
 public class ModelRegistry {

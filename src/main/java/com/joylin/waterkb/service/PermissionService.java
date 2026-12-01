@@ -14,7 +14,6 @@ import com.joylin.waterkb.security.UserContext;
 /**
  * 权限聚合服务：把散落在各处的权限规则聚合成一份"当前用户能做什么"的视图，
  * 供企业治理中心与个人中心可视化展示。
- *
  */
 @Service
 public class PermissionService {

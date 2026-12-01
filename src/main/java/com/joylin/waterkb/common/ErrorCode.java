@@ -2,7 +2,6 @@ package com.joylin.waterkb.common;
 
 /**
  * 统一错误码：后端所有错误响应都引用这里的常量，前端按同一张表映射文案。
- *
  */
 public final class ErrorCode {
     public static final int INVALID_ARGUMENT = 400;
