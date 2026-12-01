@@ -432,10 +432,6 @@
   color:var(--muted);font-size:12px;cursor:pointer;transition:color .15s}
 .retry-inline:hover{color:var(--primary)}
 
-   最小化：一条竖排「提问 N」细标签，无横线噪声
-   hover：展开文字列表，固定高度约 12 条，超出滚动 */
-
-
 
 /* ===== 侧边提问跳转（唯一一套规则） =====
    最小化：竖排「提问 N」细条
