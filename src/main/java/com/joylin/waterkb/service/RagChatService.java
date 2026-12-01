@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -471,10 +472,38 @@ public class RagChatService {
             if (chosen == null || !chosen.isEnabled()) {
                 throw new IllegalStateException("所选 CHAT 模型不可用");
             }
-            // 固定SQL工具（后台配置，优先）与通用Text2SQL工具一起注册给模型
+            // 固定SQL工具（后台配置，优先）与通用工具一起注册给模型。
+            // @Tool 方法在 boundedElastic 线程执行，Filter 的 ThreadLocal 身份到不了那里；
+            // 用 FunctionToolCallback 包一层，先把调用方身份注入执行线程再调原方法。
             ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks();
-            Object[] annotatedTools = { waterInfoTool, text2SqlTool };
-            chatClient = modelRegistry.chatClientFor(chosen, annotatedTools, fixedCallbacks);
+            final com.joylin.waterkb.security.UserContext.CurrentUser principal =
+                    com.joylin.waterkb.security.UserContext.get();
+            ToolCallback wrappedWater = FunctionToolCallback.builder("queryRealtimeWater",
+                    (java.util.function.Function<java.util.Map<String, Object>, String>) args -> {
+                        com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
+                        return waterInfoTool.queryRealtimeWater(String.valueOf(args.getOrDefault("station", "")));
+                    })
+                    .description("查询指定站点（水库/河道/闸站）的实时水情，包含水位（米）、流量（立方米每秒）与数据时间。"
+                            + "当用户询问实时水位、实时流量、当前水情、汛情动态等知识库无法提供的动态信息时调用本工具")
+                    .inputType(java.util.Map.class)
+                    .inputSchema("{\"type\":\"object\",\"properties\":{\"station\":{\"type\":\"string\","
+                            + "\"description\":\"站点名称，例如：云溪水库\"}},\"required\":[\"station\"]}")
+                    .build();
+            ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
+                    (java.util.function.Function<java.util.Map<String, Object>, String>) args -> {
+                        com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
+                        return text2SqlTool.queryHydrologyData(String.valueOf(args.getOrDefault("question", "")));
+                    })
+                    .description("根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），返回真实查询结果。"
+                            + "当用户询问具体水库/站点的实时或历史水位、流量、预报值时调用。只支持SELECT查询，不能修改数据。")
+                    .inputType(java.util.Map.class)
+                    .inputSchema("{\"type\":\"object\",\"properties\":{\"question\":{\"type\":\"string\","
+                            + "\"description\":\"用户的原始问题\"}},\"required\":[\"question\"]}")
+                    .build();
+            ToolCallback[] wrapped = { wrappedWater, wrappedSql };
+            ToolCallback[] all = java.util.stream.Stream.concat(java.util.Arrays.stream(wrapped),
+                    java.util.Arrays.stream(fixedCallbacks)).toArray(ToolCallback[]::new);
+            chatClient = modelRegistry.chatClientFor(chosen, new Object[0], all);
         } catch (Exception ex) {
             breaker.recordFailure();
             if (chosen != null && chosen.getId() != null) modelRegistry.markFailure(chosen.getId());
@@ -484,6 +513,10 @@ public class RagChatService {
             answerBuf.append(fallback);
             return Flux.just(fallback);
         }
+        // 工具调用在 boundedElastic 线程执行，Filter 写入的 ThreadLocal 身份到不了那里。
+        // 订阅时把调用方身份快照注入执行线程，否则权限校验会把正常用户判为"未认证"。
+        final com.joylin.waterkb.security.UserContext.CurrentUser principal =
+                com.joylin.waterkb.security.UserContext.get();
         List<org.springframework.ai.content.Media> media = imageMedia(images);
         return chatClient.prompt()
                 .system(systemPrompt)
