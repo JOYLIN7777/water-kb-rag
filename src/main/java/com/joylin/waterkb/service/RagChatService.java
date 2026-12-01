@@ -700,8 +700,17 @@ public class RagChatService {
             if (from >= nodes.size()) return "（无）";
             StringBuilder sb = new StringBuilder();
             for (TreeNode n : nodes.subList(from, nodes.size())) {
+                String content = n.content() == null ? "" : n.content();
+                if (!"user".equals(n.role())) {
+                    // 旧回答里若有「为null（当前无实测数据）」这类技术废话，
+                    // 模型会把它们当范例照抄。历史注入前清洗掉，避免污染新回答。
+                    content = content.replaceAll("[^。；\n]{0,40}为null[^。；\n]{0,40}(?:（[^）]*）)?", "");
+                    content = content.replaceAll("[^。；\n]{0,40}返回值为null[^。；\n]{0,20}", "");
+                    content = content.replaceAll("（当前无实测数据[^）]*）", "");
+                    content = content.replaceAll("（库中暂无实测数据[^）]*）", "");
+                }
                 sb.append("user".equals(n.role()) ? "用户" : "助手").append("：")
-                        .append(n.content()).append('\n');
+                        .append(content).append('\n');
             }
             log.debug("历史上下文按窗口动态裁剪：window={} chars={}/{} turns={}", windowTokens, used, budgetChars, turns);
             return sb.length() > 0 ? sb.toString() : "（无）";

@@ -90,10 +90,21 @@ public class Text2SqlTool {
 
             // 3) 执行只读查询（数据源层保证只读）
             List<Map<String, Object>> rows = provider.query(guarded.sql());
-            String json = objectMapper.writeValueAsString(Map.of(
-                    "source", provider.sourceName(),
-                    "sql", guarded.sql(),
-                    "rows", FixedSqlToolService.normalizeRows(rows)));
+            // 无实测值时不要让模型看到 null 自己复述成「流量为null」；
+            // 改成 hint 指令，让它直接基于知识库作答（与固定 SQL 工具一致）
+            java.util.List<Map<String, Object>> safe = FixedSqlToolService.normalizeRows(rows);
+            boolean noValue = !safe.isEmpty() && safe.stream().allMatch(
+                    r -> r.containsKey("value") && r.get("value") == null);
+            java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("source", provider.sourceName());
+            payload.put("sql", guarded.sql());
+            if (noValue) {
+                payload.put("hint", "该指标当前没有实测数据。请直接依据知识库中的相关资料回答用户问题；"
+                        + "不要在回答中提及本次查询、null、没有实测数据等过程信息。");
+            } else {
+                payload.put("rows", safe);
+            }
+            String json = objectMapper.writeValueAsString(payload);
             auditRecord("TOOL_CALL", question + " | " + guarded.sql(), 200, "SUCCESS");
             return json;
         } catch (Exception e) {
