@@ -489,3 +489,7 @@
 .ask-jump-item:hover{background:#f4f7fd;color:var(--primary)}
 .ask-jump-item.msg-located{color:var(--primary);font-weight:600;background:#eef4ff}
 .ask-jump-dash{display:none}
+
+/* 展开时强制横向文字，避免继承竖排 */
+.ask-jump:hover .ask-jump-hint{display:none!important}
+.ask-jump-list,.ask-jump-item{writing-mode:horizontal-tb!important;letter-spacing:0!important}

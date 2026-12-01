@@ -125,7 +125,7 @@ public class SqlToolServiceImpl implements SqlToolService {
     public DatasourceVO saveDatasource(DatasourceSaveDTO dto) {
         String type = dto.getSourceType();
         if (!SqlToolConstant.SOURCE_TYPES.contains(type)) {
-            throw new IllegalArgumentException("数据源类型只能是 mock/jdbc/http");
+            throw new IllegalArgumentException("数据源类型只能是 jdbc/http");
         }
         int maxRows = dto.getMaxRows() == null ? SqlToolConstant.DEFAULT_MAX_ROWS : dto.getMaxRows();
         if (maxRows <= 0 || maxRows > SqlToolConstant.MAX_ROWS_LIMIT) {
@@ -209,7 +209,7 @@ public class SqlToolServiceImpl implements SqlToolService {
 
     private DatasourceVO defaultDatasource() {
         DatasourceVO vo = new DatasourceVO();
-        vo.setSourceType(SqlToolConstant.SOURCE_MOCK);
+        vo.setSourceType(SqlToolConstant.SOURCE_JDBC);
         vo.setConfigJson("{}");
         vo.setSchemaText("");
         vo.setAllowedTables("");
