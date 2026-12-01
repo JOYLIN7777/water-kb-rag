@@ -294,3 +294,15 @@
     font-variant-numeric:tabular-nums}
   .char-count.warn{color:#e8890c}
   .char-count.over{color:#e5484d;font-weight:600}
+
+/* 引用来源弹框：点回答顶部「N 文档 / M 片段」打开 */
+.cite-modal{max-height:min(60vh,560px);overflow:auto}
+.cite-modal-group{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden;background:#fff}
+.cite-modal-doc{display:flex;align-items:center;gap:8px;padding:10px 13px;background:#f7f9fc;font-size:12.5px;
+  font-weight:600;color:var(--ink);position:sticky;top:0}
+.cite-modal-doc .cite-num{flex:0 0 auto}
+.cite-modal-count{margin-left:auto;font-size:10.5px;font-weight:400;color:var(--muted)}
+.cite-modal-seg{display:flex;gap:9px;align-items:flex-start;padding:9px 13px 9px 22px;font-size:12px;color:var(--ink-2);
+  cursor:pointer;border-top:1px solid #f1f4f9;transition:background .12s}
+.cite-modal-seg:hover{background:#f6f9ff;color:var(--primary)}
+.cite-modal-preview{flex:1;min-width:0;line-height:1.6}
