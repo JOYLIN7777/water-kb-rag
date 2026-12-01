@@ -3,7 +3,6 @@ package com.joylin.waterkb.datasource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -16,7 +15,6 @@ import java.util.Map;
  * 仅当 water.data.source=http 时启用。
  */
 @Component
-@ConditionalOnProperty(name = "water.data.source", havingValue = "http")
 public class HttpWaterDataProvider implements WaterDataProvider {
 
     private static final Logger log = LoggerFactory.getLogger(HttpWaterDataProvider.class);

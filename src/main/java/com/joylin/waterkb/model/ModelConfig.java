@@ -64,6 +64,9 @@ public class ModelConfig {
     @Schema(description = "向量维度")
     private Integer dimensions;
 
+    /** 上下文窗口（tokens），问答页圆环按此算占用比例 */
+    private Integer contextWindow = 128000;
+
     /**
      * 启用标志。
      */
@@ -198,6 +201,9 @@ public class ModelConfig {
     public void setDimensions(Integer dimensions) {
         this.dimensions = dimensions;
     }
+
+    public Integer getContextWindow() { return contextWindow; }
+    public void setContextWindow(Integer contextWindow) { this.contextWindow = contextWindow; }
 
     /**
      * 获取启用标志。

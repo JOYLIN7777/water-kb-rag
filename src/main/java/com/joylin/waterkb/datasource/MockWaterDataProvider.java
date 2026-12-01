@@ -1,6 +1,5 @@
 package com.joylin.waterkb.datasource;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -11,7 +10,6 @@ import java.util.Map;
  * 配 water.data.source=jdbc 或 http 后自动让位给对应实现。
  */
 @Component
-@ConditionalOnProperty(name = "water.data.source", havingValue = "mock", matchIfMissing = true)
 public class MockWaterDataProvider implements WaterDataProvider {
 
     @Override

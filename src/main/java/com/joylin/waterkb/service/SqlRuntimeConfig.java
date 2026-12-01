@@ -41,6 +41,9 @@ public class SqlRuntimeConfig {
     }
 
     public String sourceType() { return str("sourceType", "mock"); }
+
+    /** 数据源连接配置 JSON（前台配置优先） */
+    public String configJson() { return str("configJson", "{}"); }
     public String schemaText() { return str("schemaText", ""); }
     public String allowedTables() { return str("allowedTables", ""); }
 
