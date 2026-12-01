@@ -32,13 +32,24 @@ export default function UsagePanel() {
   const [drill, setDrill] = useState<'today' | 'month' | null>(null)
   const [records, setRecords] = useState<Record0[]>([])
   const [recent, setRecent] = useState<Record0[]>([])
+  const [allRecent, setAllRecent] = useState<Record0[]>([])
   const [loading, setLoading] = useState(false)
   // 明细筛选：月份(YYYY-MM) + 具体日期(YYYY-MM-DD)，date 优先
   const [filterMonth, setFilterMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const [filterDate, setFilterDate] = useState('')
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [total, setTotal] = useState(0)
+
+  const statsParams = () => {
+    const params = new URLSearchParams({ scope: 'month', limit: '500' })
+    if (filterDate) params.set('date', filterDate)
+    else if (filterMonth) params.set('month', filterMonth)
+    return '/api/usage/records?' + params.toString()
+  }
 
   const recentParams = () => {
-    const params = new URLSearchParams({ scope: 'month', limit: '500' })
+    const params = new URLSearchParams({ scope: 'month', limit: '500', pageNum: String(pageNum), pageSize: String(pageSize) })
     if (filterDate) params.set('date', filterDate)
     else if (filterMonth) params.set('month', filterMonth)
     return '/api/usage/records?' + params.toString()
@@ -47,13 +58,16 @@ export default function UsagePanel() {
   async function load() {
     try {
       // 汇总 + 本月明细一起取：趋势/模型分布/效率都从真实调用记录算，不造数据
-      const [j, r] = await Promise.all([
+      const [j, s2, r] = await Promise.all([
         http.get<Summary>('/api/usage/summary'),
-        http.get<{ records?: Record0[] }>(recentParams()).catch(() => ({ records: [] }))
+        http.get<{ records?: Record0[] }>(statsParams()).catch(() => ({ records: [] })),
+        http.get<{ records?: Record0[]; total?: number }>(recentParams()).catch(() => ({ records: [], total: 0 }))
       ])
       setSum(j)
+      setAllRecent(Array.isArray(s2?.records) ? s2.records : [])
       setScopeLabel(j?.scopeLabel || '')
       setRecent(Array.isArray(r?.records) ? r.records : [])
+      setTotal(Number(r?.total || 0))
       setHint(j?.hint || '')
       setErr('')
     } catch (e: unknown) {
@@ -63,7 +77,9 @@ export default function UsagePanel() {
   }
   useEffect(() => { void load() }, [])
   // 筛选条件变化时重新拉最近提问列表
-  useEffect(() => { void load() }, [filterMonth, filterDate])  // eslint-disable-line react-hooks/exhaustive-deps
+  // 筛选变化回第一页；页码/页大小变化只重新拉数据
+  useEffect(() => { setPageNum(1) }, [filterMonth, filterDate])
+  useEffect(() => { void load() }, [pageNum, pageSize])  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function openDrill(scope: 'today' | 'month') {
     if (!sum?.localDrill) return
@@ -83,23 +99,22 @@ export default function UsagePanel() {
   const noQ = records.filter(r => !String(r.question || '').trim()).length
 
   // 由本月真实调用记录派生：近 7 日趋势 / 平均效率 / 最近提问
-  const recentTokens = recent.reduce((s, r) => s + Number(r.totalTokens || 0), 0)
-  const avgMs = recent.length ? Math.round(recent.reduce((s, r) => s + Number(r.durationMs || 0), 0) / recent.length) : 0
-  const avgTokens = recent.length ? Math.round(recentTokens / recent.length) : 0
+  const recentTokens = allRecent.reduce((s, r) => s + Number(r.totalTokens || 0), 0)
+  const avgMs = allRecent.length ? Math.round(allRecent.reduce((s, r) => s + Number(r.durationMs || 0), 0) / allRecent.length) : 0
+  const avgTokens = recent.length ? Math.round(recentTokens / allRecent.length) : 0
   const trend = (() => {
     const days: Array<{ label: string; n: number }> = []
     const now = new Date()
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now); d.setDate(d.getDate() - i)
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      days.push({ label: key.slice(5), n: recent.filter(r => String(r.ts || '').startsWith(key)).length })
+      days.push({ label: key.slice(5), n: allRecent.filter(r => String(r.ts || '').startsWith(key)).length })
     }
     return days
   })()
   const maxTrend = Math.max(1, ...trend.map(x => x.n))
   const modelRows = sum?.models || []
   const maxModel = Math.max(1, ...modelRows.map(m => Number(m.requests || 0)))
-  const lastQuestions = recent.filter(r => String(r.question || '').trim()).slice(0, 5)
 
   function card(kind: 'todayReq' | 'todayTok' | 'monthReq' | 'monthTok') {
     if (kind === 'todayReq') return <div className="stat-card" key={kind}>
@@ -145,29 +160,44 @@ export default function UsagePanel() {
         <div className="card">
           <div className="card-head"><h3>调用效率</h3></div>
           <div className="usage-kpis">
-            <div><b>{num(recent.length || Number(t.monthRequests || 0))}</b><span>本月调用</span></div>
+            <div><b>{num(allRecent.length || Number(t.monthRequests || 0))}</b><span>本月调用</span></div>
             <div><b>{avgMs ? (avgMs / 1000).toFixed(1) + 's' : '—'}</b><span>平均耗时</span></div>
             <div><b>{avgTokens ? num(avgTokens) : (t.monthTokens ? num(Number(t.monthTokens) / Math.max(1, Number(t.monthRequests || 1))) : '—')}</b><span>平均 Token</span></div>
           </div>
-          <div className="hint">统计自最近 {recent.length} 条真实调用记录，不含模型官方汇总。</div>
+          <div className="hint">统计自最近 {allRecent.length} 条真实调用记录，不含模型官方汇总。</div>
         </div>
       </div>
 
       <div className="card">
-        <div className="card-head"><h3>最近提问</h3>
+        <div className="card-head"><h3>调用明细</h3>
           <span className="usage-filter">
             <label>月份 <input type="month" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterDate('') }} /></label>
             <label>日期 <input type="date" value={filterDate} onChange={e => setFilterDate(e.target.value)} /></label>
-            <span className="hint">日期优先于月份</span>
+            <span className="hint">日期优先于月份 · 共 {num(total)} 条</span>
           </span>
         </div>
-        <div className="recent-questions">
-          {lastQuestions.length === 0 && <div className="empty-inline">所选条件下没有提问记录</div>}
-          {lastQuestions.map((r, i) => <div className="rq-row" key={i}>
-            <span className="rq-time">{tsLocal(r.ts)}</span>
-            <span className="rq-q" title={String(r.question)}>{String(r.question)}</span>
-            <span className="rq-tok">{num(r.totalTokens)} tok</span>
-          </div>)}
+        <table className="data-table">
+          <thead><tr><th>时间</th><th>账号</th><th>问题</th><th>模型</th><th>Token</th><th>耗时</th></tr></thead>
+          <tbody>
+            {recent.length === 0
+              ? <tr><td colSpan={6} className="empty-inline">所选条件下没有调用记录</td></tr>
+              : recent.map((r, i) => <tr key={i}>
+                <td className="rq-time">{tsLocal(r.ts)}</td>
+                <td>{String(r.user || '-')}</td>
+                <td className="rq-q" title={String(r.question)}>{String(r.question || '-')}</td>
+                <td>{String(r.model || '-')}</td>
+                <td>{num(r.totalTokens)}</td>
+                <td>{Number(r.durationMs || 0) / 1000}s</td>
+              </tr>)}
+          </tbody>
+        </table>
+        <div className="usage-pager">
+          <span>第 {pageNum} / {Math.max(1, Math.ceil(total / pageSize))} 页</span>
+          <button className="btn btn-sm" disabled={pageNum <= 1} onClick={() => setPageNum(p => p - 1)}>上一页</button>
+          <button className="btn btn-sm" disabled={pageNum >= Math.ceil(total / pageSize)} onClick={() => setPageNum(p => p + 1)}>下一页</button>
+          <label>每页 <select value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPageNum(1) }}>
+            <option value={10}>10</option><option value={20}>20</option><option value={50}>50</option>
+          </select></label>
         </div>
       </div>
 

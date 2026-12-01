@@ -128,16 +128,29 @@ public class UsageController {
     public Map<String, Object> records(@RequestParam(defaultValue = "today") String scope,
                                        @RequestParam(defaultValue = "200") int limit,
                                        @RequestParam(required = false) String month,
-                                       @RequestParam(required = false) String date) {
+                                       @RequestParam(required = false) String date,
+                                       @RequestParam(defaultValue = "1") int pageNum,
+                                       @RequestParam(required = false) Integer pageSize) {
         boolean admin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
         boolean dept = rolePermissions.permissionsOf(UserContext.get()).contains("usage:read");
-        List<Map<String, Object>> rows = admin ? recorder.recordsByPeriod(scope, limit, month, date)
-                : dept ? recorder.recordsByTenant(scope, limit, UserContext.get().tenantId(), month, date)
-                : recorder.recordsOfUser(scope, limit, UserContext.get().userId(), month, date);
+        String tenant = dept ? UserContext.get().tenantId() : null;
+        String user = admin || dept ? null : UserContext.get().userId();
+
         Map<String, Object> result = new LinkedHashMap<>();
+        // 前端传 pageSize 时走数据库分页；否则保持旧接口行为（取 limit 条）
+        if (pageSize != null) {
+            result.putAll(recorder.recordsPage(scope, pageNum, pageSize, tenant, user, month, date));
+        } else {
+            List<Map<String, Object>> rows = admin ? recorder.recordsByPeriod(scope, limit, month, date)
+                    : dept ? recorder.recordsByTenant(scope, limit, tenant, month, date)
+                    : recorder.recordsOfUser(scope, limit, user, month, date);
+            result.put("records", rows);
+            result.put("count", rows.size());
+            result.put("total", rows.size());
+            result.put("pageNum", 1);
+            result.put("pageSize", limit);
+        }
         result.put("scope", "month".equalsIgnoreCase(scope) ? "month" : "today");
-        result.put("records", rows);
-        result.put("count", rows.size());
         result.put("source", "local");
         result.put("scope", admin ? "all" : dept ? "department" : "self");
         result.put("scopeLabel", admin ? "全部账号" : dept ? "本部门" : "仅本人");

@@ -23,7 +23,9 @@
                session_id AS "sessionId", question
         FROM model_usage
         WHERE <include refid="scopeFilter"/>
-        ORDER BY ts DESC LIMIT #{limit}
+        ORDER BY ts DESC
+        LIMIT #{limit}
+        <if test="_parameter.containsKey('offset') and offset != null"> OFFSET #{offset} </if>
     </select>
 
     <select id="count" resultType="long">

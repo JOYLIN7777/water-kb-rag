@@ -23,12 +23,14 @@ public interface UsageMapper {
      */
     List<Map<String, Object>> records(@Param("start") Timestamp start, @Param("end") Timestamp end,
                                       @Param("tenant") String tenant,
-                                      @Param("user") String user, @Param("limit") int limit);
+                                      @Param("user") String user, @Param("limit") int limit,
+                                      @Param("offset") Integer offset);
 
     /**
      * 请求次数：tenant/user 为空则不过滤
      */
-    long count(@Param("start") Timestamp start, @Param("tenant") String tenant, @Param("user") String user);
+    long count(@Param("start") Timestamp start, @Param("end") Timestamp end,
+               @Param("tenant") String tenant, @Param("user") String user);
 
     /**
      * Token 合计：tenant/user 为空则不过滤
