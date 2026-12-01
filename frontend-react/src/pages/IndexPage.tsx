@@ -73,15 +73,15 @@ export default function IndexPage() {
   const [params] = useSearchParams()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [q, setQ] = useState('')
-  const [openCites, setOpenCites] = useState<Record<string, boolean>>({})
   const [uploadMsg, setUploadMsg] = useState<{ type: string; text: string } | null>(null)
   const [, setUploading] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerFiles, setPickerFiles] = useState<File[]>([])
   const [supportedExts, setSupportedExts] = useState<string[]>([])
   const [chunkDetail, setChunkDetail] = useState<{ fileName: string; index: number; content: string } | null>(null)
+  /** 点「N 文档 / M 片段」打开引用弹框，存该回答的全部引用 */
+  const [citeModal, setCiteModal] = useState<CiteSource[] | null>(null)
   /** 当前点开的引用片段：回答结束后也能看到选中态 */
-  const [activeCite, setActiveCite] = useState<string>('')
   /** 多个可用 CHAT 模型时可按次选择（类似 WorkBuddy），选择保存在本机 */
   const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean }>>([])
   const [modelId, setModelId] = useState<number | null>(() => {
@@ -336,24 +336,7 @@ export default function IndexPage() {
                       {m.usage && localStorage.getItem('wrk_pref_usage') !== '0' &&
                         <span className="ai-usage" title={usageTip(m.usage)}>{usageInner(m.usage)}</span>}
                       {!!m.sources?.length && <button className="icon-btn ai-cite-count" title="点击查看全部引用片段"
-                        onClick={(e) => {
-                          const groups = groupCites(m.sources || [])
-                          const allOpen = groups.every((_, k) => openCites[`${i}-${k}`])
-                          setOpenCites(s => {
-                            const next = { ...s }
-                            groups.forEach((_, k) => { next[`${i}-${k}`] = !allOpen })
-                            return next
-                          })
-                          // 展开时滚到本卡片的引用区；收起时不滚动
-                          if (!allOpen) {
-                            const btn = e.currentTarget as HTMLElement
-                            setTimeout(() => {
-                              const card = btn.closest('.ai-card')
-                              const zone = card?.querySelector('.cite-zone') as HTMLElement | null
-                              zone?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-                            }, 60)
-                          }
-                        }}>▤ {groupCites(m.sources).length} 文档 / {m.sources.length} 片段</button>}
+                        onClick={() => setCiteModal(m.sources || [])}>▤ {groupCites(m.sources).length} 文档 / {m.sources.length} 片段</button>}
                       <button className="icon-btn" title="复制回答到剪贴板"
                         onClick={() => { void navigator.clipboard.writeText(m.content); message.success('回答已复制') }}>复制</button>
                     </span>
@@ -365,33 +348,8 @@ export default function IndexPage() {
                       fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
                     }}
                     dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
-                  {!m.streaming && <div className="cite-zone">
-                    {!!m.sources?.length && <>
-                      <div className="cite-row">
-                        {groupCites(m.sources).map((g, k) => (
-                          <span className={'cite-chip' + (openCites[`${i}-${k}`] ? ' on' : '')}
-                            key={k} title={`展开该文档的 ${g.segs.length} 个引用片段`}
-                            onClick={() => setOpenCites(s => ({ ...s, [`${i}-${k}`]: !s[`${i}-${k}`] }))}>
-                            <span className="cite-num">{k + 1}</span><span className="cite-file">{g.name}</span>
-                            {g.segs.length > 1 && <span className="cite-multi">{g.segs.length}段</span>}
-                          </span>
-                        ))}
-                      </div>
-                      {groupCites(m.sources).map((g, k) => (
-                        <div className={`cite-preview${openCites[`${i}-${k}`] ? ' open' : ''}`} key={k} id={`cite-p-${i}-${k}`}>
-                          {g.segs.map((s, j) => <div className={'cite-seg' + (activeCite === `${i}-${k}-${j}` ? ' on' : '')} key={j}
-                            role="button" title="点击查看该段原文全文"
-                            onClick={() => {
-                              setActiveCite(`${i}-${k}-${j}`)
-                              void showChunkDetail(String(s.fileName || g.name), Number(s.chunkIndex || 0))
-                            }}>
-                            <span className="cite-seg-no">第{Number(s.chunkIndex || 0) + 1}段</span>{s.preview || ''}
-                          </div>)}
-                        </div>
-                      ))}
-                    </>}
-                  </div>}
-                  {/* 推荐追问放最下面：引用是回答依据紧跟正文，追问是下一步引导，作收尾 */}
+                  {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
+                  {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
                   {!m.streaming && (m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).length > 0 &&
                     <div className="followup-zone">
                       <span className="followup-label">你可以继续问</span>
@@ -502,6 +460,24 @@ export default function IndexPage() {
         maxBytes={500 * 1024 * 1024}
         onCancel={() => { setPickerOpen(false); setPickerFiles([]) }}
         onConfirm={(list, subtree) => { void doUploadPicked(list, subtree) }} />
+
+      {/* 引用片段弹框：点回答顶部「N 文档 / M 片段」打开 */}
+      <WbModal size="chunk" title={`引用来源 · ${groupCites(citeModal || []).length} 文档 / ${(citeModal || []).length} 片段`}
+        open={!!citeModal} okText="关闭" cancelText={null}
+        onOk={() => setCiteModal(null)} onCancel={() => setCiteModal(null)}>
+        <div className="cite-modal">
+          {groupCites(citeModal || []).map((g, k) => <div className="cite-modal-group" key={k}>
+            <div className="cite-modal-doc"><span className="cite-num">{k + 1}</span>{g.name}
+              <span className="cite-modal-count">{g.segs.length} 段</span></div>
+            {g.segs.map((s, j) => <div className="cite-modal-seg" key={j}
+              role="button" title="点击查看该段原文全文"
+              onClick={() => void showChunkDetail(String(s.fileName || g.name), Number(s.chunkIndex || 0))}>
+              <span className="cite-seg-no">第{Number(s.chunkIndex || 0) + 1}段</span>
+              <span className="cite-modal-preview">{s.preview || ''}</span>
+            </div>)}
+          </div>)}
+        </div>
+      </WbModal>
 
       <WbModal size="chunk"
         title={chunkDetail ? `原文详情 · ${chunkDetail.fileName} · 第${chunkDetail.index + 1}段` : '原文详情'}
