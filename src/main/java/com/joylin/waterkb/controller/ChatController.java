@@ -132,9 +132,16 @@ public class ChatController {
     }
 
     @GetMapping("/suggestions")
-    public List<String> suggestions(@RequestParam(required = false, defaultValue = "4") int limit) {
-        // 优先让模型基于知识库真实片段整理问题（缓存 10 分钟，句式多样）
-        List<String> byModel = ragChatService.suggestQuestions(SUGGEST_SEEDS, Math.max(1, Math.min(limit, 8)));
+    public List<String> suggestions(@RequestParam(required = false, defaultValue = "4") int limit,
+                                    @RequestParam(required = false, defaultValue = "false") boolean refresh) {
+        String[] seeds = SUGGEST_SEEDS;
+        if (refresh) {
+            // 换一批：轮换种子起点并让模型跳过缓存重新生成
+            int offset = (int) (System.currentTimeMillis() / 1000) % SUGGEST_SEEDS.length;
+            seeds = new String[SUGGEST_SEEDS.length];
+            for (int i = 0; i < seeds.length; i++) seeds[i] = SUGGEST_SEEDS[(i + offset) % seeds.length];
+        }
+        List<String> byModel = ragChatService.suggestQuestions(seeds, Math.max(1, Math.min(limit, 8)), refresh);
         if (!byModel.isEmpty()) return byModel;
 
         // 模型不可用时回退规则：从真实片段提炼主题套不同问法，仍比只套标题好

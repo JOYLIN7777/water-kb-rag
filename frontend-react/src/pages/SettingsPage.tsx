@@ -93,7 +93,10 @@ export default function SettingsPage() {
               <span className="ctx-window-input">
                 <input type="number" min={1} max={2000} step={1} value={ctxShown}
                   onChange={e => changeCtxWindow(e.target.value, ctxUnit)} />
-                <select value={ctxUnit} onChange={e => changeCtxWindow(ctxShown, e.target.value)}>
+                <select value={ctxUnit} onChange={e => {
+                  localStorage.setItem('wrk_ctx_window', e.target.value === 'M' ? '1000000' : '128000')
+                  setCtxWindow(e.target.value === 'M' ? 1000000 : 128000)
+                }}>
                   <option value="K">K</option><option value="M">M</option>
                 </select>
               </span>

@@ -38,7 +38,7 @@ interface ChatState {
   removeSession: (id: string) => Promise<void>
   touchSession: (id: string, title: string, fullQ: string) => void
   cacheMessages: (id: string, msgs: ChatMessageExt[]) => void
-  loadSuggestions: () => Promise<void>
+  loadSuggestions: (refresh?: boolean) => Promise<void>
   reset: () => void
 }
 
@@ -153,10 +153,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     void chatApi.createSession(id, title).catch(() => {})
   },
 
-  loadSuggestions: async () => {
+  loadSuggestions: async (refresh = false) => {
     const defaults = ['云溪水库的汛限水位是多少？', '闸门开启有哪些操作原则？']
     try {
-      const list = await chatApi.suggestions()
+      const list = await chatApi.suggestions(refresh)
       set({ suggestions: Array.isArray(list) && list.length ? list.slice(0, 4) : defaults })
     } catch { set({ suggestions: defaults }) }
   },

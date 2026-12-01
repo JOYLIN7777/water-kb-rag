@@ -289,7 +289,7 @@
       "parent": "console.biz:root",
       "route": "/sql-tools.html",
       "order": 223,
-      "icon": "⌘"
+      "icon": "⚙"
     },
     {
       "code": "sqltool:write",

@@ -170,6 +170,9 @@ CREATE TABLE IF NOT EXISTS sql_tool (
     -- SQL 模板，用 ${param} 占位；执行前替换并过 SqlGuard
     sql_template TEXT NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    del_flag CHAR(1) NOT NULL DEFAULT '0',
+    create_by VARCHAR(64) NOT NULL DEFAULT '',
+    update_by VARCHAR(64) NOT NULL DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -184,7 +187,32 @@ CREATE TABLE IF NOT EXISTS sql_datasource (
     schema_text TEXT NOT NULL DEFAULT '',
     allowed_tables TEXT NOT NULL DEFAULT '',
     max_rows INTEGER NOT NULL DEFAULT 200,
+    del_flag CHAR(1) NOT NULL DEFAULT '0',
+    create_by VARCHAR(64) NOT NULL DEFAULT '',
+    update_by VARCHAR(64) NOT NULL DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+-- 存量库幂等补列
+ALTER TABLE sql_tool ADD COLUMN IF NOT EXISTS del_flag CHAR(1) NOT NULL DEFAULT '0';
+ALTER TABLE sql_tool ADD COLUMN IF NOT EXISTS create_by VARCHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE sql_tool ADD COLUMN IF NOT EXISTS update_by VARCHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE sql_datasource ADD COLUMN IF NOT EXISTS del_flag CHAR(1) NOT NULL DEFAULT '0';
+ALTER TABLE sql_datasource ADD COLUMN IF NOT EXISTS create_by VARCHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE sql_datasource ADD COLUMN IF NOT EXISTS update_by VARCHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE sql_datasource ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+-- 表与字段注释
+COMMENT ON TABLE sql_tool IS '固定SQL查询工具定义';
+COMMENT ON COLUMN sql_tool.name IS '工具名称';
+COMMENT ON COLUMN sql_tool.params_json IS '参数定义JSON数组';
+COMMENT ON COLUMN sql_tool.sql_template IS 'SQL模板，参数以占位';
+COMMENT ON COLUMN sql_tool.del_flag IS '逻辑删除标记，0正常1删除';
+COMMENT ON TABLE sql_datasource IS '水文数据源配置，仅一行有效';
+COMMENT ON COLUMN sql_datasource.source_type IS '数据源类型，mock占位/jdbc直连/http接口';
+COMMENT ON COLUMN sql_datasource.config_json IS '连接信息JSON，密码与令牌脱敏回显';
+COMMENT ON COLUMN sql_datasource.schema_text IS '表结构说明，供模型生成SQL参考';
+COMMENT ON COLUMN sql_datasource.allowed_tables IS '可查询表名白名单，逗号分隔';
+COMMENT ON COLUMN sql_datasource.max_rows IS '单次查询最大返回行数';
+COMMENT ON COLUMN sql_datasource.del_flag IS '逻辑删除标记，0正常1删除';
 -- 保证只有一行配置
 CREATE UNIQUE INDEX IF NOT EXISTS uk_sql_datasource_single ON sql_datasource ((true));

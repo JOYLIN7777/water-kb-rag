@@ -116,7 +116,7 @@ export const chatApi = {
   createSession: (sessionId: string, title = '') =>
     http.post('/api/chat/sessions', { sessionId, title }),
   clearSession: (id: string) => http.delete(`/api/chat/sessions/${encodeURIComponent(id)}`),
-  suggestions: () => http.get<string[]>('/api/chat/suggestions')
+  suggestions: (refresh = false) => http.get<string[]>('/api/chat/suggestions?refresh=' + (refresh ? 'true' : 'false'))
 }
 
 export const docApi = {

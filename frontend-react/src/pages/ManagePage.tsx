@@ -48,14 +48,19 @@ export default function ManagePage() {
   const [page, setPage] = useState(1)
   const [jump, setJump] = useState('')
   const setUpload = useTaskStore(s => s.setUpload)
+  const clearUpload = useTaskStore(s => s.clearUpload)
   const [dragging, setDragging] = useState(false)
   const [chunkFile, setChunkFile] = useState<string | null>(null)
   const [scopeOpen, setScopeOpen] = useState(false)
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
 
   /** 进度常驻右下角；单项失败不中断整批，错误也留在进度里，全部完成才关闭 */
+  const msgTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   function showMsg(type: string, text: string) {
+    if (msgTimer.current) clearTimeout(msgTimer.current)
     setUpload({ type: (type || 'info') as 'info' | 'ok' | 'err', text, running: type === '' })
+    // 完成/失败提示 3 秒后自动收起，不遮挡页面
+    if (type) msgTimer.current = setTimeout(() => clearUpload(), 3000)
   }
 
   async function loadDocs() {
