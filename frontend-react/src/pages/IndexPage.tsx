@@ -574,7 +574,7 @@ export default function IndexPage() {
       </div>
       {/* 右侧提问快捷跳转：默认最小化为竖条，hover展开历史提问列表 */}
       {hasMessages && <div className="ask-jump" id="askJump">
-        <div className="ask-jump-hint">提问</div>
+        <div className="ask-jump-hint">提问 {userMsgs.length}</div>
         <div className="ask-jump-list">
           {userMsgs.map((m, i) => (
             <button key={i} className="ask-jump-item" title={m.content}

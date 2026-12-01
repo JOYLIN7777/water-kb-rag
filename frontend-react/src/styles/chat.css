@@ -461,3 +461,31 @@
 .ask-jump:not(:hover) .ask-jump-dash{width:18px;height:1px;opacity:.45}
 .ask-jump:hover{padding:10px 12px}
 .ask-jump:hover .ask-jump-item{height:auto;padding:6px 2px}
+
+/* ===== 侧边提问跳转：最终版（覆盖上面所有 ask-jump 规则） =====
+   最小化：一条竖排「提问 N」细标签，无横线噪声
+   hover：展开文字列表，固定高度约 12 条，超出滚动 */
+.ask-jump{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:60;
+  width:26px;max-height:70vh;overflow:hidden;display:flex;flex-direction:column;
+  align-items:center;background:rgba(255,255,255,.92);border:1px solid var(--line);
+  border-radius:8px;box-shadow:0 3px 16px rgba(20,40,80,.10);padding:8px 0;
+  transition:width .18s ease,padding .18s ease}
+.ask-jump:hover{width:290px;align-items:stretch;padding:10px 12px}
+/* 最小化只显示竖排提示 */
+.ask-jump-hint{display:block;writing-mode:vertical-rl;letter-spacing:2px;font-size:11px;
+  color:var(--muted);line-height:1.4;white-space:nowrap}
+.ask-jump:hover .ask-jump-hint{display:none}
+/* 列表：最小化隐藏，hover 显示且限高滚动 */
+.ask-jump-list{display:none;width:100%;flex-direction:column;gap:2px;
+  max-height:min(62vh,330px);overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.ask-jump:hover .ask-jump-list{display:flex}
+.ask-jump-list::-webkit-scrollbar{width:4px}
+.ask-jump-list::-webkit-scrollbar-thumb{background:var(--line);border-radius:2px}
+/* 条目：单行文字，hover 变主色 */
+.ask-jump-item{display:block;width:100%;border:0;background:transparent;color:var(--muted);
+  font-size:12px;line-height:1.5;text-align:left;cursor:pointer;padding:5px 6px;border-radius:5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ask-jump-item:hover{background:#f4f7fd;color:var(--primary)}
+.ask-jump-item.msg-located{color:var(--primary);font-weight:600;background:#eef4ff}
+.ask-jump-dash{display:none}
