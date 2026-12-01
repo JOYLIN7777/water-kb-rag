@@ -427,10 +427,17 @@
 .ctx-note{font-size:11px;color:var(--muted)}
 
 /* 上下文窗口可拖动调节 */
-.ctx-slider-wrap{margin:6px 0 12px}
-.ctx-slider-wrap input[type=range]{width:100%;accent-color:#10b981;cursor:pointer}
-.ctx-slider-wrap input[type=range]:disabled{cursor:not-allowed;opacity:.5}
-.ctx-slider-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:2px}
+.ctx-slider-wrap{margin:10px 0 4px;padding:0 2px}
+.ctx-slider-wrap input[type=range]{width:100%;height:3px;appearance:none;-webkit-appearance:none;
+  background:linear-gradient(90deg,var(--primary) 0%,#dfe4ee 100%);border-radius:2px;outline:none;cursor:pointer}
+.ctx-slider-wrap input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;
+  width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--primary);
+  box-shadow:0 1px 3px rgba(0,0,0,.15);cursor:grab}
+.ctx-slider-wrap input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;transform:scale(1.15)}
+.ctx-slider-wrap input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;
+  background:#fff;border:2px solid var(--primary);cursor:grab}
+.ctx-slider-wrap input[type=range]:disabled{cursor:not-allowed;opacity:.4}
+.ctx-slider-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:6px}
 .ctx-slider-labels .on{color:var(--primary);font-weight:600}
 
 /* 回答操作条：成熟设计，右下角轻量图标按钮，hover 显现 */
