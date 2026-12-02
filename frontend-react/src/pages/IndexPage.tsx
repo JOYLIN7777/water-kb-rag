@@ -625,8 +625,19 @@ export default function IndexPage() {
                   el.classList.add('msg-located')
                   setTimeout(() => el.classList.remove('msg-located'), 1800)
                 }
-                setTimeout(() => { jumpClickLock.current = false }, 900)
-              }}><span className="ask-jump-text">{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}</span><span className="ask-jump-dash">—</span></button>
+                // 点击后一直锁定高亮，只有用户手动滚动（滚轮/触摸）才解锁重算
+                const sc = scrollRef.current
+                if (sc) {
+                  const unlock = () => {
+                    jumpClickLock.current = false
+                    sc.removeEventListener('wheel', unlock)
+                    sc.removeEventListener('touchmove', unlock)
+                  }
+                  sc.addEventListener('wheel', unlock, { passive: true })
+                  sc.addEventListener('touchmove', unlock, { passive: true })
+                  setTimeout(unlock, 10000)  // 兜底避免永久锁死
+                }
+              }}><span className="ask-jump-text">{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}</span><span className="ask-jump-dash" /></button>
           })}
         </div>
       </div>}
