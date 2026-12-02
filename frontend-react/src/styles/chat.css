@@ -478,3 +478,9 @@
 /* 问答区底部渐隐：内容滚动到与输入框交界处时透明虚化 */
 .scroll-area{-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 calc(100% - 52px),transparent 100%);
   mask-image:linear-gradient(to bottom,#000 0%,#000 calc(100% - 52px),transparent 100%)}
+
+/* 输入框与聊天框无缝衔接：内容贴到输入框边框，边缘处透明虚化 */
+.scroll-area{padding-bottom:0!important;
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 calc(100% - 88px),transparent 100%)!important;
+  mask-image:linear-gradient(to bottom,#000 0%,#000 calc(100% - 88px),transparent 100%)!important}
+.composer-wrap{padding-top:10px!important;margin-top:0!important;background:transparent!important}
