@@ -77,9 +77,15 @@ public class OrgStore {
                 out.add(m);
             }
         } catch (Exception e) {
-            log.warn("读取组织清单失败：{}", e.getMessage());
+            // 查询失败不能再伪造"顶层组织"：用户会把账号挂到不存在的 org_key，
+            // 且界面与真实数据长期不一致却无任何报错。
+            // 单测环境 mapper 未注入属预期，不刷 ERROR
+            if (mapper == null) return out;
+            log.error("读取组织清单失败（返回空，请检查数据库）：{}", e.getMessage(), e);
+            return out;   // 返回空，前端显示空态而非假组织
         }
         if (out.isEmpty()) {
+            // 仅当库确实是空的（非故障）：启动种子会建 default 组织，这里只是过渡态
             Map<String, Object> fallback = new LinkedHashMap<>();
             fallback.put("key", DEFAULT_KEY);
             fallback.put("name", "顶层组织");

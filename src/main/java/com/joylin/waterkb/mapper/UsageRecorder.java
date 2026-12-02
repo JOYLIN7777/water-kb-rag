@@ -57,7 +57,11 @@ public class UsageRecorder {
                     sessionId == null ? "" : sessionId,
                     question == null ? "" : question,
                     tenantId == null || tenantId.isBlank() ? "default" : tenantId);
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            // 用量是计费/统计依据：静默吞掉会让用量长期失真且无法排查
+            log.error("用量记录写入失败（用户={}, 模型={}, session={}）：{}",
+                    userId, model, sessionId, e.getMessage(), e);
+        }
     }
 
     /**

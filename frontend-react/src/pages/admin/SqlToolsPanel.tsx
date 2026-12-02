@@ -19,7 +19,7 @@ const EMPTY_TOOL = {
   name: '', description: '', paramsJson: '[{"name":"station","desc":"站点名称","required":true}]',
   sqlTemplate: '', enabled: true
 }
-const EMPTY_DS: Datasource = { sourceType: 'mock', configJson: '{}', schemaText: '', allowedTables: '', maxRows: 200 }
+const EMPTY_DS: Datasource = { sourceType: 'jdbc', configJson: '{}', schemaText: '', allowedTables: '', maxRows: 200 }
 
 export default function SqlToolsPanel() {
   const [tools, setTools] = useState<SqlTool[]>([])
@@ -215,8 +215,6 @@ export default function SqlToolsPanel() {
               onChange={e => setCfgField('token', e.target.value)} /></div>
           <div className="hint">接口约定：POST 查询（body 含 sql），GET /tables 返回表名数组；鉴权头 Authorization: Bearer &lt;token&gt;。</div>
         </div>}
-
-        {ds.sourceType === 'mock' && <div className="hint">mock 模式返回占位数据，无需连接配置，用于功能演示。</div>}
 
         <div className="field"><label>表结构说明（可选，供模型生成 SQL 时参考）</label>
           <textarea disabled={!editDs} rows={3} value={ds.schemaText} onChange={e => setDs({ ...ds, schemaText: e.target.value })}
