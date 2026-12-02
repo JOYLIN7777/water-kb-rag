@@ -288,6 +288,13 @@ export default function IndexPage() {
     const el = scrollRef.current
     if (!el) return
     userScrolledUp.current = el.scrollHeight - el.scrollTop - el.clientHeight > 120
+    // 侧栏当前提问 = 视口顶部附近那条（不是固定最后一条）
+    const bubbles = el.querySelectorAll('.msg-group.user')
+    if (!bubbles.length) return
+    const top = el.getBoundingClientRect().top + 120   // 顶部留 120px 容差
+    let idx = 0
+    bubbles.forEach((b, i) => { if ((b as HTMLElement).getBoundingClientRect().top <= top) idx = i })
+    setJumpActive(prev => prev === idx ? prev : idx)
   }
 
   useEffect(() => {
@@ -581,7 +588,7 @@ export default function IndexPage() {
       {/* 右侧提问快捷跳转：默认最小化为竖条，hover展开历史提问列表 */}
       {hasMessages && <div className="ask-jump" id="askJump"
         onMouseEnter={() => {
-          // hover 展开时滚到当前提问；默认最后一条，点过某条则停在那条
+          // hover 展开时滚到当前提问（onScrollArea 已按视口算好 jumpActive）
           const list = jumpListRef.current
           if (!list) return
           const idx = jumpActive < 0 ? list.children.length - 1 : jumpActive

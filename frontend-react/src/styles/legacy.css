@@ -487,3 +487,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   text-decoration:none;border:1px solid transparent}
 .perm-denied-primary{background:var(--primary,#2f6bff);color:#fff}
 .perm-denied-secondary{background:#fff;border-color:var(--line,#e4e9f2);color:var(--ink-2,#475467)}
+
+/* 权限加载骨架：避免刷新时闪空白框架 */
+.app-boot{display:flex;align-items:center;justify-content:center;gap:10px;
+  height:100vh;background:#f5f7fb;color:#8a94a6;font-size:13px}
+.app-boot-spin{width:18px;height:18px;border:2px solid #d6ddea;border-top-color:#3b6ef5;
+  border-radius:50%;animation:appBootSpin .7s linear infinite}
+@keyframes appBootSpin{to{transform:rotate(360deg)}}

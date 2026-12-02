@@ -22,6 +22,9 @@ function WithShell({ children, perm }: { children: React.ReactNode; perm?: strin
     if (!auth.loaded) void auth.loadPermissions()
   }, [auth, navigate])
   if (!isLoggedIn()) return null
+  // 权限未加载完时菜单为空，直接渲染会闪一下「只有框架没有内容」的空白页；
+  // 先给一个极简骨架，等 loaded 后再渲染真实界面。
+  if (!auth.loaded) return <div className="app-boot"><div className="app-boot-spin" /><span>加载中…</span></div>
   // 服务端菜单是权威：菜单里标记 allowed=false 的页面一律拒绝；
   // perm 只在权限接口未返回时兜底，避免权限视图抖动造成误拦。
   if (auth.loaded) {
