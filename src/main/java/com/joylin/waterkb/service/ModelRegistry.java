@@ -60,7 +60,8 @@ public class ModelRegistry {
     /**
      * 调用失败：第一次失败就跳过 60 秒，快速切到下一个可用模型
      */
-    public void markFailure(long modelId) {
+    public synchronized void markFailure(long modelId) {
+        // synchronized：failures++ 在 volatile int 上非原子，并发失败会丢计数
         ModelHealth h = chatHealth.computeIfAbsent(modelId, k -> new ModelHealth());
         h.failures++;
         h.skipUntil = System.currentTimeMillis() + SKIP_MS;

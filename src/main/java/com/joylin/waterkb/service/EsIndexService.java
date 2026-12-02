@@ -86,17 +86,25 @@ public class EsIndexService {
             JsonNode mapping = parse(client.get().uri("/" + props.getIndex() + "/_mapping")
                     .retrieve().body(byte[].class));
             JsonNode fields = mapping.path(props.getIndex()).path("mappings").path("properties");
-            StringBuilder patch = new StringBuilder("{\"properties\":{");
+            // 用 Jackson 构造而非字符串拼接：旧写法只补 tenantId 时会生成
+            // {"properties":{"tenantId":{...},}} —— 尾随逗号非法 JSON，ES 400 被吞，字段永远补不上。
+            com.fasterxml.jackson.databind.node.ObjectNode propsNode =
+                    mapper.createObjectNode();
+            boolean needPatch = false;
             if (fields.path("tenantId").isMissingNode()) {
-                patch.append("\"tenantId\":{\"type\":\"keyword\"},");
+                propsNode.putObject("tenantId").put("type", "keyword");
                 log.info("ES 索引 {} 已补 tenantId 字段", props.getIndex());
+                needPatch = true;
             }
             if (fields.path("visibleSubtree").isMissingNode()) {
-                patch.append("\"visibleSubtree\":{\"type\":\"boolean\"}");
+                propsNode.putObject("visibleSubtree").put("type", "boolean");
                 log.info("ES 索引 {} 已补 visibleSubtree 字段", props.getIndex());
+                needPatch = true;
             }
-            if (patch.charAt(patch.length() - 1) == '{') return; // 两个字段都有，无需补
-            patch.append("}}");
+            if (!needPatch) return;
+            com.fasterxml.jackson.databind.node.ObjectNode patchNode = mapper.createObjectNode();
+            patchNode.set("properties", propsNode);
+            String patch = mapper.writeValueAsString(patchNode);
             client.put().uri("/" + props.getIndex() + "/_mapping")
                     .contentType(JSON_UTF8)
                     .body(patch.toString().getBytes(StandardCharsets.UTF_8))

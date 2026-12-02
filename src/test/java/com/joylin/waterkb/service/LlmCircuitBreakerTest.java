@@ -89,11 +89,9 @@ class LlmCircuitBreakerTest {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        breaker.recordFailure();   // 半开试探失败：失败计数从0重新累计到1，不足阈值
-        assertTrue(breaker.allowCall(), "半开失败一次（计数1<3）仍放行，符合简化实现");
-        // 继续失败到阈值，再次熔断
-        breaker.recordFailure();
-        breaker.recordFailure();
-        assertFalse(breaker.allowCall(), "累计3次失败再次熔断");
+        // 半开试探失败应立即重新熔断：坏模型不能继续被请求 threshold-1 次
+        breaker.allowCall();       // 触发半开试探
+        breaker.recordFailure();   // 半开失败
+        assertFalse(breaker.allowCall(), "半开失败应立即重新熔断");
     }
 }

@@ -247,7 +247,9 @@ public class UsageRecorder {
     public Map<String, Object> recordsPage(String scope, int pageNum, int pageSize, String tenant,
                                            String user, String month, String date,
                                            String filterUser, String filterModel) {
-        int page = Math.max(1, pageNum);
+        // 上界钳制：pageNum 极大时 (page-1)*size 会 int 溢出为负，PostgreSQL OFFSET 负数报错；
+        // 同时防止深分页拖垮数据库。
+        int page = Math.min(10000, Math.max(1, pageNum));
         int size = Math.min(200, Math.max(1, pageSize));
         java.sql.Timestamp[] range = timeRange(scope, month, date);
         boolean scoped = tenant != null && !tenant.isBlank();
