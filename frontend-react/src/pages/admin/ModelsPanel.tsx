@@ -254,8 +254,9 @@ export default function ModelsPanel() {
               <button className="btn btn-sm" onClick={() => {
                 void promptApi.reset().then(() => {
                   void promptApi.get().then(j => { setPromptText(j?.rag?.content || ''); setPromptCustom(false) })
+                    .catch(e => message.error('读取默认提示词失败：' + errMsg(e)))
                   setPromptEdit(false); message.success('已恢复内置默认')
-                })
+                }).catch(e => message.error('恢复默认失败：' + errMsg(e)))
               }}>恢复默认</button>
             </span>}
         </div>

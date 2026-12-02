@@ -37,7 +37,7 @@ export default function AdminLayout() {
     try {
       const j = await http.get<ResetRow[]>('/api/admin/password-resets')
       setPending(Array.isArray(j) ? j : [])
-    } catch { setPending([]) }
+    } catch { setPending([]); message.error('待办加载失败，请稍后重试') }
   }, [auth])
 
   useEffect(() => { void loadResets()   }, [auth.loaded])
