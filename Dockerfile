@@ -36,4 +36,6 @@ EXPOSE 8080
 # 域名的 DNS 常常先返回 IPv6（2408:...）。JDK 的 HttpClient 拿到 IPv6 就直接连，
 # 连不通时报的是 UnresolvedAddressException（看着像"域名解析失败"，其实是没路由），
 # 也不会自动回落 IPv4——表现为上传/问答偶发失败、重试又好了。强制走 IPv4 栈即可。
-ENTRYPOINT ["java", "-Djava.net.preferIPv4Stack=true", "-jar", "/app/app.jar"]
+# 显式堆上限：容器内存有限，无 -Xmx 时 JVM 按宿主内存算堆，大文件解析易 OOM 拖垮容器
+ENV JAVA_OPTS="-Xms256m -Xmx1g"
+ENTRYPOINT ["sh", "-c", "java -Djava.net.preferIPv4Stack=true $JAVA_OPTS -jar /app/app.jar"]

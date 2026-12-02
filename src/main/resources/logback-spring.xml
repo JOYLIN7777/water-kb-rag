@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
-  <springProfile name="!test">
+  <!-- 日志级别分环境：dev 详细、生产 INFO（避免用户问题等敏感内容大量落盘）、test 静默 -->
+  <springProfile name="dev">
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
       <encoder>
         <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-} | %X{userId:-} | %X{tenantId:-}] %logger{36} - %msg%n</pattern>
@@ -10,6 +11,18 @@
     <root level="INFO"><appender-ref ref="CONSOLE"/></root>
     <logger name="com.joylin.waterkb" level="DEBUG"/>
     <logger name="org.springframework.ai" level="INFO"/>
+  </springProfile>
+  <springProfile name="prod | (!dev &amp; !test)">
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+      <encoder>
+        <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-} | %X{userId:-} | %X{tenantId:-}] %logger{36} - %msg%n</pattern>
+        <charset>UTF-8</charset>
+      </encoder>
+    </appender>
+    <root level="INFO"><appender-ref ref="CONSOLE"/></root>
+    <!-- 生产禁止业务包 DEBUG：用户提问原文、SQL 片段会大量落盘 -->
+    <logger name="com.joylin.waterkb" level="INFO"/>
+    <logger name="org.springframework.ai" level="WARN"/>
   </springProfile>
   <springProfile name="test">
     <root level="WARN"/>

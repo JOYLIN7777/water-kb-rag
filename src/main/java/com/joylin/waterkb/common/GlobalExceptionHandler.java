@@ -94,13 +94,14 @@ public class GlobalExceptionHandler {
 
     /**
      * 大模型 API 调用失败：502。
-     * 不吞错误详情——把 API 返回的原始 message 透出，前端可直接看到失败原因
-     * （如 DashScope 的 batch size 限制、Key 无效等）。
+     * 原始 message 可能含 base URL、密钥片段或内网拓扑，绝不能直接回前端；
+     * 详情只写服务端日志（带堆栈），用户凭 requestId 让管理员定位。
      */
     @ExceptionHandler(NonTransientAiException.class)
     public ResponseEntity<ErrorResponseVO> handleAiError(NonTransientAiException e) {
+        log.error("大模型接口调用失败（requestId={}）：{}", org.slf4j.MDC.get("requestId"), e.getMessage(), e);
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                .body(new ErrorResponseVO(AI_UPSTREAM, "大模型接口调用失败：" + e.getMessage()));
+                .body(new ErrorResponseVO(AI_UPSTREAM, "大模型服务暂时不可用，请稍后重试"));
     }
 
     /**

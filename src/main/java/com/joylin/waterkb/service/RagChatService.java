@@ -160,7 +160,8 @@ public class RagChatService {
         boolean bareConfirm = ConversationContextResolver.isBareConfirmation(question);
         String retrievalQuery = bareConfirm ? ConversationContextResolver.rewriteQuery(question, history) : question;
         if (bareConfirm && !retrievalQuery.equals(question)) {
-            log.info("简短确认问题，检索词由「{}」改写为上一轮议题「{}」", question, retrievalQuery);
+            // 用户问题属业务敏感内容：只记长度，不记原文（排障可用 requestId 关联审计）
+            log.info("简短确认问题，检索词改写：原问题{}字 → 上一轮议题{}字", question.length(), retrievalQuery.length());
         }
 
         // ===== 阶段 1：相似度检索 =====
