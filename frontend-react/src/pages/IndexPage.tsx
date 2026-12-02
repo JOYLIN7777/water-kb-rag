@@ -318,9 +318,9 @@ export default function IndexPage() {
       // 必须用「clamp 后的实际窗口起点」判断，不能用原始 prev：
       // prev 可能远超末尾（如 79），而渲染时被 clamp 成 62，
       // 用 prev 判断 idx>=prev+18 永远 false → 窗口卡死在最后18条不跟随。
-      const clamped = Math.max(0, Math.min(prev,
-          Math.max(0, bubbles.length - JUMP_WINDOW),
-          Math.max(0, idx - JUMP_WINDOW + 1)))
+      // 注意这里不能把 clamped 压到 idx-JUMP_WINDOW+1，
+      // 否则 current 永远落在窗口最后一条，加粗横线钉死不动。
+      const clamped = Math.max(0, Math.min(prev, Math.max(0, bubbles.length - JUMP_WINDOW)))
       if (idx < clamped || idx >= clamped + JUMP_WINDOW) {
         return Math.max(0, Math.min(idx - JUMP_CENTER, Math.max(0, bubbles.length - JUMP_WINDOW)))
       }
@@ -520,11 +520,13 @@ export default function IndexPage() {
   const JUMP_WINDOW = 18
   const JUMP_CENTER = 7   // 当前项碰边缘时跳回窗口第8位
   // 防御性 clamp：会话切换/消息数减少时，旧的 jumpWindowStart/jumpActive 可能超出范围，
-  // 导致全部项被判 jump-outside 隐藏、加粗消失。这里保证当前项永远落在窗口内。
+  // 导致加粗项掉出窗口。注意「只在 current 真跑出窗口时才纠正窗口」——
+  // 旧写法把 jumpStart 恒压到 effectiveJump-JUMP_WINDOW+1，
+  // 结果 current 永远钉在窗口最后一条，滚动时加粗横线根本不移动。
   const effectiveJump = jumpActive >= 0 && jumpActive < userMsgs.length ? jumpActive : userMsgs.length - 1
-  const jumpStart = Math.max(0, Math.min(jumpWindowStart,
-    Math.max(0, userMsgs.length - JUMP_WINDOW),
-    Math.max(0, effectiveJump - JUMP_WINDOW + 1)))
+  let jumpStart = Math.max(0, Math.min(jumpWindowStart, Math.max(0, userMsgs.length - JUMP_WINDOW)))
+  if (effectiveJump < jumpStart) jumpStart = effectiveJump
+  if (effectiveJump >= jumpStart + JUMP_WINDOW) jumpStart = effectiveJump - JUMP_WINDOW + 1
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
   // busy 必须按「当前会话」实时派生：新建会话后 currentId 变了，
   // 旧会话仍在回答不该让新会话也显示排队/停止（sending 是全局标志会串台）
