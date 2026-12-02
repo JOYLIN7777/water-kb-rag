@@ -454,7 +454,18 @@ public class RagChatService {
                     + "3. 每个问题 10-30 个字，通顺完整，以中文问号结尾；\n"
                     + "4. 只输出问题本身，每行一个，不要编号、不要解释。\n\n"
                     + context.toString();
-            String raw = client.prompt().system("你是问题生成助手，只输出问题列表。").user(prompt).call().content();
+            // 首页推荐是同步接口：模型熔断打开时直接返回空（controller 有规则兜底），
+            // 避免模型抖动期间每个首页请求都去撞 60s 读超时 × 3 次重试，打满 Tomcat 线程池。
+            if (!breaker.allowCall()) return List.of();
+            String raw;
+            try {
+                raw = client.prompt().system("你是问题生成助手，只输出问题列表。").user(prompt).call().content();
+                breaker.recordSuccess();
+            } catch (Exception e) {
+                breaker.recordFailure();
+                log.warn("推荐问题生成失败，本轮走规则兜底：{}", e.getMessage());
+                return List.of();
+            }
             List<String> out = new ArrayList<>();
             if (raw != null) {
                 for (String line : raw.split("\\r?\\n")) {
@@ -550,8 +561,13 @@ public class RagChatService {
             ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
                     (java.util.function.Function<java.util.Map<String, Object>, String>) args -> {
                         com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
-                        usedToolRef.set(Boolean.TRUE);
-                        return text2SqlTool.queryHydrologyData(String.valueOf(args.getOrDefault("question", "")));
+                        try {
+                            usedToolRef.set(Boolean.TRUE);
+                            return text2SqlTool.queryHydrologyData(String.valueOf(args.getOrDefault("question", "")));
+                        } finally {
+                            // 工具线程池化复用：必须清理，否则下一个用户读到本次身份（越权串台）
+                            com.joylin.waterkb.security.UserContext.clear();
+                        }
                     })
                     .description("根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），返回真实查询结果。"
                             + "当用户询问具体水库/站点的实时或历史水位、流量、预报值时调用。只支持SELECT查询，不能修改数据。")

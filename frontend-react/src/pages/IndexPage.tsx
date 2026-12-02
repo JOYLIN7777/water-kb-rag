@@ -1,4 +1,5 @@
 /** 问答页：DOM/class 与旧版 index.html 1:1，流式/引用/分支/草稿隔离全功能 */
+import { safeGet, safeSet } from '@/lib/storage'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -225,7 +226,7 @@ export default function IndexPage() {
   /** 多个可用 CHAT 模型时可按次选择（类似 WorkBuddy），选择保存在本机 */
   const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean; contextWindow?: number; contextWindows?: string }>>([])
   const [modelId, setModelId] = useState<number | null>(() => {
-    const v = Number(localStorage.getItem('wrk_chat_model'))
+    const v = Number(safeGet('wrk_chat_model'))
     return Number.isFinite(v) && v > 0 ? v : null
   })
 
@@ -249,7 +250,7 @@ export default function IndexPage() {
   const [myCtx, setMyCtx] = useState<{ contextWindow: number; contextWindows: number[] } | null>(null)
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
   const [sliderDraft, setSliderDraft] = useState<number | null>(null)
-  const [retriedIds, setRetriedIds] = useState<Set<number>>(new Set())
+  const [retriedIds, setRetriedIds] = useState<Set<string>>(new Set())
   // 侧栏当前提问下标：默认最后一条；点击某条后切到那条；hover 展开时滚到它
   const [jumpActive, setJumpActive] = useState(-1)
   // 侧栏窗口起点：只有当前项碰到窗口边缘才跳，平时固定不动（当前条在窗口内自由移动）
@@ -279,7 +280,7 @@ export default function IndexPage() {
 
   /** 只有用户本来就贴着底部时才自动跟随；手动上滚看历史时绝不拉回来 */
   function scrollBottom(forceScroll = false) {
-    if (localStorage.getItem('wrk_pref_autoscroll') === '0') return
+    if (safeGet('wrk_pref_autoscroll') === '0') return
     // 用户手动上滚过就锁定，直到自己滚回底部（由 scroll-area 的 onScroll 解锁）
     if (userScrolledUp.current && !forceScroll) return
     requestAnimationFrame(() => {
@@ -314,7 +315,13 @@ export default function IndexPage() {
     // 窗口滞回：当前项在窗口内自由移动；只有碰到上/下边缘才把窗口跳一下，
     // 让当前项回到第 JUMP_CENTER 位，然后继续滚。
     setJumpWindowStart(prev => {
-      if (idx < prev || idx >= prev + JUMP_WINDOW) {
+      // 必须用「clamp 后的实际窗口起点」判断，不能用原始 prev：
+      // prev 可能远超末尾（如 79），而渲染时被 clamp 成 62，
+      // 用 prev 判断 idx>=prev+18 永远 false → 窗口卡死在最后18条不跟随。
+      const clamped = Math.max(0, Math.min(prev,
+          Math.max(0, bubbles.length - JUMP_WINDOW),
+          Math.max(0, idx - JUMP_WINDOW + 1)))
+      if (idx < clamped || idx >= clamped + JUMP_WINDOW) {
         return Math.max(0, Math.min(idx - JUMP_CENTER, Math.max(0, bubbles.length - JUMP_WINDOW)))
       }
       return prev
@@ -618,7 +625,7 @@ export default function IndexPage() {
                     {m.streaming && <span className="ai-state" style={{ color: 'var(--primary)' }}>生成中…</span>}
                     {m.finishedAt && <span className="ai-time">{fullTime(m.finishedAt)}</span>}
                     <span className="ai-card-actions">
-                      {m.usage && localStorage.getItem('wrk_pref_usage') !== '0' &&
+                      {m.usage && safeGet('wrk_pref_usage') !== '0' &&
                         <span className="ai-usage" title={usageTip(m.usage)}>{usageInner(m.usage)}</span>}
                       {!m.streaming && !!m.sources?.length && !m.usage?.usedTool && <button className="icon-btn ai-cite-count" title="点击查看全部引用片段"
                         onClick={() => setCiteModal(m.sources || [])}>▤ {groupCites(m.sources).length} 文档 / {m.sources.length} 片段</button>}
@@ -649,9 +656,9 @@ export default function IndexPage() {
                         <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
                     </div>}
                 </div>
-                {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 && !retriedIds.has(i) &&
+                {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 && !retriedIds.has(m.id || m.nodeId || String(m.ts) + m.content) &&
                   <button type="button" className="retry-inline" title="重新生成本轮回答"
-                    onClick={() => { setRetriedIds(prev => new Set(prev).add(i)); void send(String(msgs[i - 1]?.content || '')) }}>↻ 重试</button>}
+                    onClick={() => { setRetriedIds(prev => new Set(prev).add(m.id || m.nodeId || String(m.ts) + m.content)); void send(String(msgs[i - 1]?.content || '')) }}>↻ 重试</button>}
               </div>
             ))}
           </div>
@@ -856,7 +863,7 @@ export default function IndexPage() {
                       onMouseMove={() => { if (hoverModel?.id !== m.id) { setHoverModel(m); setCtxLevel3(false) } }}
                       onClick={() => {
                         setModelId(m.id || null)
-                        localStorage.setItem('wrk_chat_model', m.id ? String(m.id) : '')
+                        safeSet('wrk_chat_model', m.id ? String(m.id) : '')
                         setModelOpen(false)
                       }}>
                       <span className="model-option-name">{m.name}</span>

@@ -6,7 +6,6 @@ import com.joylin.waterkb.service.RagChatService;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.service.ToolPermissionRegistry;
-import com.joylin.waterkb.service.WaterInfoTool;
 import com.joylin.waterkb.dto.ChatRequest;
 import com.joylin.waterkb.vo.MessageVO;
 import jakarta.validation.Valid;
@@ -43,20 +42,17 @@ public class ChatController {
     private final RagChatService ragChatService;
     private final ConversationTreeStore treeStore;
     private final ChatSessionStore sessionStore;
-    private final WaterInfoTool waterInfoTool;
     private final ToolPermissionRegistry toolPermissions;
     private final com.joylin.waterkb.mapper.ModelConfigRepository models;
 
     public ChatController(RagChatService ragChatService,
                           ConversationTreeStore treeStore,
                           ChatSessionStore sessionStore,
-                          WaterInfoTool waterInfoTool,
                           ToolPermissionRegistry toolPermissions,
                           com.joylin.waterkb.mapper.ModelConfigRepository models) {
         this.ragChatService = ragChatService;
         this.treeStore = treeStore;
         this.sessionStore = sessionStore;
-        this.waterInfoTool = waterInfoTool;
         this.toolPermissions = toolPermissions;
         this.models = models;
     }
@@ -269,15 +265,6 @@ public class ChatController {
         treeStore.clear(sessionId);
         boolean removed = sessionStore.delete(sessionId);
         return new MessageVO(null, null, null, null, null, null, null, true, sessionId, removed, null, null, null, null, null, null, null, null, null, null, null, null);
-    }
-
-    /**
-     * 实时水情工具直调（不经过大模型，用于单独验证工具权限与逻辑）。
-     * 越权时返回 JSON 错误而非水情数据。
-     */
-    @PostMapping("/tool/water")
-    public String queryWater(@RequestParam String station) {
-        return waterInfoTool.queryRealtimeWater(station);
     }
 
     /**

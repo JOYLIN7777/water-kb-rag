@@ -34,7 +34,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
   const [error, setError] = useState('')
   const [queuedList, setQueuedList] = useState<QueuedQuestion[]>([])
   const queuedRef = useRef<QueuedQuestion[]>([])
-  const lastSendRef = useRef<{ q: string; at: number } | null>(null)
+  const lastSendRef = useRef<{ q: string; owner: string; at: number } | null>(null)
   const rafRef = useRef<number | null>(null)
 
   /** 流式刷新：每帧最多重渲染一次，既保持逐字效果又不让高频 token 打爆 React */
@@ -78,8 +78,8 @@ export function useChatStream(opts: UseChatStreamOptions) {
     // 后端 @Size(max=2000)：前端提前拦，避免发一半才报 400
     if (query.length > 2000) { message.warning('问题长度不能超过 2000 字'); return }
     const now = Date.now()
-    if (lastSendRef.current && lastSendRef.current.q === query && now - lastSendRef.current.at < 1500) return
-    lastSendRef.current = { q: query, at: now }
+    if (lastSendRef.current && lastSendRef.current.q === query && lastSendRef.current.owner === ownerId && now - lastSendRef.current.at < 1500) return
+    lastSendRef.current = { q: query, owner: ownerId, at: now }
     onBeforeSend()
     setError('')
     try { localStorage.removeItem(`draft:${scope()}:${ownerId}`) } catch { /* 隐私模式 */ }

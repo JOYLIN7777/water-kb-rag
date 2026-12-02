@@ -184,8 +184,11 @@ public class RolePermissions {
     }
 
     /**
-     * displayName 非空时同时落角色名称，供后台列表/用户管理下拉统一显示
+     * displayName 非空时同时落角色名称，供后台列表/用户管理下拉统一显示。
+     * 事务保证「删旧权限+插新权限+改名」原子性；内存视图在提交后重建，
+     * 避免中途失败把残缺权限载入内存、下一次请求就按错误权限鉴权。
      */
+    @org.springframework.transaction.annotation.Transactional
     public void setPermissions(String role, List<String> permissions, String displayName) {
         String name = normalize(role);
         if (name.isEmpty()) throw new IllegalArgumentException("角色名不能为空");
@@ -203,7 +206,17 @@ public class RolePermissions {
         if (!label.isEmpty()) {
             mapper.upsertName(name, label);
         }
-        refresh();
+        // 事务提交后再重建内存视图：事务回滚时不能让残缺状态进内存。
+        // 两参数重载自调用时没有事务上下文，直接 refresh 保持兼容。
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() { refresh(); }
+                    });
+        } else {
+            refresh();
+        }
     }
 
     /**
