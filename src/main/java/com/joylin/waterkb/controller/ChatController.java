@@ -288,4 +288,31 @@ public class ChatController {
     public List<Map<String, Object>> tools() {
         return toolPermissions.listForCurrentUser();
     }
+
+    /**
+     * 查询当前用户的上下文窗口偏好及可选档位。
+     * 类级 @RequirePermission(CHAT_USE) 已覆盖，所有能问答的用户都可读取自己的偏好。
+     *
+     * @return 当前用户的上下文窗口设置
+     */
+    @GetMapping("/my-context-window")
+    public com.joylin.waterkb.vo.ContextWindowVO myContextWindow() {
+        return ragChatService.myContextWindow();
+    }
+
+    /**
+     * 保存当前用户的上下文窗口偏好（只对当前用户生效，不影响其他用户和全局模型配置）。
+     * 只能选模型设置里配置的可选档位，越界值返回 400。
+     *
+     * @param dto 窗口设置请求体
+     * @return 保存后的当前用户上下文窗口设置
+     */
+    @PutMapping("/my-context-window")
+    public ResponseEntity<com.joylin.waterkb.vo.ContextWindowVO> updateMyContextWindow(
+            @Valid @RequestBody com.joylin.waterkb.dto.ContextWindowUpdateDTO dto) {
+        if (!ragChatService.saveMyContextWindow(dto.contextWindow())) {
+            return ResponseEntity.badRequest().body(ragChatService.myContextWindow());
+        }
+        return ResponseEntity.ok(ragChatService.myContextWindow());
+    }
 }

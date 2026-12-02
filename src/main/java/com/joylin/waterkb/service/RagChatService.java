@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.config.RagProperties;
 import com.joylin.waterkb.mapper.ConversationTreeStore;
+import com.joylin.waterkb.mapper.UserPreferenceStore;
 import com.joylin.waterkb.model.TreeNode;
 import com.joylin.waterkb.model.ModelConfig;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
@@ -91,6 +92,7 @@ public class RagChatService {
     private final ObjectMapper objectMapper;
     private final UsageRecorder usageRecorder;
     private final VectorStoreAdminRepository adminRepository;
+    private final UserPreferenceStore userPreferenceStore;
 
     private final Text2SqlTool text2SqlTool;
     private final FixedSqlToolService fixedSqlToolService;
@@ -108,7 +110,8 @@ public class RagChatService {
                           ObjectMapper objectMapper,
                           ModelConfigRepository modelConfigRepository,
                           UsageRecorder usageRecorder,
-                          VectorStoreAdminRepository adminRepository) {
+                          VectorStoreAdminRepository adminRepository,
+                          UserPreferenceStore userPreferenceStore) {
         this.vectorStore = vectorStore;
         this.modelRegistry = modelRegistry;
         this.modelConfigRepository = modelConfigRepository;
@@ -122,6 +125,7 @@ public class RagChatService {
         this.objectMapper = objectMapper;
         this.usageRecorder = usageRecorder;
         this.adminRepository = adminRepository;
+        this.userPreferenceStore = userPreferenceStore;
         // 不在构造时固定 ChatClient：每次问答从 ModelRegistry 取当前激活模型，
         // 这样管理页切换模型后无需重启容器即可生效。
     }
@@ -161,7 +165,8 @@ public class RagChatService {
 
         // ===== 阶段 1：相似度检索 =====
         // ES 混合检索内部会先把问题交给 EmbeddingModel 向量化，再跑 BM25+kNN+RRF
-        // 检索失败不阻塞问答：降级为无上下文模式（模型只靠自身知识 + 工具）
+        // 检索失败不阻塞问答：降级为"无资料"模式，按 prompt 第1条对知识库类问题明确拒答，
+        // 绝不让模型仅凭自身知识作答（有权限隔离，无权限用户看到内容=越权泄露）
         final List<Document> hits = retrieve(retrievalQuery);
 
         // ===== 阶段 2：拼装知识库上下文 =====
@@ -171,7 +176,10 @@ public class RagChatService {
         if (isDocumentListQuestion(question)) {
             context = documentListContext();
         } else {
-            context = hits.isEmpty() ? "（知识库中未检索到相关内容）" : formatContext(hits);
+            // 没有任何可见资料：注入硬指令，强制模型对知识库类问题拒答，禁止用自身知识编造
+            context = hits.isEmpty()
+                    ? "【知识库检索结果：空】当前用户可见范围内没有任何相关资料。严格按回答要求第1条：涉及具体工程/水库/站点/规程/参数/数据/业务流程的知识库类问题，一律回答「当前知识库中没有相关资料，无法回答该问题」，严禁基于通用知识或自身记忆作答。"
+                    : formatContext(hits);
         }
 
         // ===== 阶段 4：渲染外置 Prompt 模板 =====
@@ -673,16 +681,74 @@ public class RagChatService {
                 "工具没返回数据就如实说明库中暂无实测数据，禁止编造或使用模拟数据。";
     }
 
-    /** 取本次所选模型的上下文窗口；取不到时用默认 128K */
+    /**
+     * 取本次对话生效的上下文窗口：优先当前用户的个人偏好（必须在模型可选档位内），
+     * 未设置或越界则回落模型配置，再兜底 128K。用户偏好是 per-user 的，不影响其他用户。
+     */
     private int resolveWindowTokens(Long modelId) {
+        // 先解析模型的可选档位（用户偏好必须是档位之一，防止绕过 UI 写入任意值）
+        java.util.List<Integer> allowed = java.util.List.of();
+        int modelWindow = UserPreferenceStore.DEFAULT_CONTEXT_WINDOW;
         try {
-            if (modelId == null) return 128000;   // 跟随默认模型，不做健康检查避免拖慢首轮
-            ModelConfig c = modelConfigRepository.findById(modelId);
-            if (c != null && c.getContextWindow() != null && c.getContextWindow() > 0) {
-                return c.getContextWindow();
+            ModelConfig c = modelId == null ? modelConfigRepository.findActive("CHAT") : modelConfigRepository.findById(modelId);
+            if (c != null) {
+                if (c.getContextWindow() != null && c.getContextWindow() > 0) modelWindow = c.getContextWindow();
+                allowed = parseWindowOptions(c.getContextWindows());
             }
         } catch (Exception ignored) { /* 取不到就按默认窗口 */ }
-        return 128000;
+        // 用户个人偏好：命中档位才生效（档位为空时只要 >0 即可）
+        try {
+            Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
+            if (pref != null && pref > 0 && (allowed.isEmpty() || allowed.contains(pref))) return pref;
+        } catch (Exception ignored) { /* 偏好读取失败不影响主流程 */ }
+        // 未设置偏好一律用标准 128K，不跟随模型配置值（模型配置只提供可选档位）
+        return UserPreferenceStore.DEFAULT_CONTEXT_WINDOW;
+    }
+
+    /**
+     * 取当前用户上下文窗口偏好及可选档位，供问答页悬浮卡片展示。
+     *
+     * @return 窗口偏好出参
+     */
+    public com.joylin.waterkb.vo.ContextWindowVO myContextWindow() {
+        java.util.List<Integer> allowed = java.util.List.of();
+        try {
+            ModelConfig c = modelConfigRepository.findActive("CHAT");
+            if (c != null) allowed = parseWindowOptions(c.getContextWindows());
+        } catch (Exception ignored) { /* 取不到档位就用标准档位 */ }
+        if (allowed.isEmpty()) allowed = java.util.List.of(32000, 64000, 128000, 256000, 512000, 960000);
+        // 用户未设置偏好一律标准 128K，不跟随模型配置值
+        Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
+        boolean hasPref = pref != null && pref > 0 && allowed.contains(pref);
+        return new com.joylin.waterkb.vo.ContextWindowVO(
+                hasPref ? pref : UserPreferenceStore.DEFAULT_CONTEXT_WINDOW, allowed, !hasPref);
+    }
+
+    /**
+     * 保存当前用户的上下文窗口偏好。只接受模型可选档位内的值。
+     *
+     * @param window 窗口 tokens
+     * @return 是否保存成功（false 表示不在可选档位内）
+     */
+    public boolean saveMyContextWindow(int window) {
+        java.util.List<Integer> allowed = myContextWindow().contextWindows();
+        if (!allowed.contains(window)) return false;
+        userPreferenceStore.saveContextWindowForCurrentUser(window);
+        return true;
+    }
+
+    /** 解析模型可选窗口档位 JSON 数组（如 "[128000,256000]"）；解析失败返回空列表 */
+    private java.util.List<Integer> parseWindowOptions(String json) {
+        if (json == null || json.isBlank()) return java.util.List.of();
+        try {
+            com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(json);
+            if (!node.isArray()) return java.util.List.of();
+            java.util.List<Integer> out = new java.util.ArrayList<>();
+            node.forEach(n -> { if (n.canConvertToInt()) out.add(n.intValue()); });
+            return out;
+        } catch (Exception e) {
+            return java.util.List.of();
+        }
     }
 
     /**
