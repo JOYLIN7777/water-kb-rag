@@ -70,6 +70,8 @@ export default function ProfilePage() {
   useEffect(() => {
     void (async () => {
       try {
+        // 角色名映射：角色列表未加载时补一次，保证「角色」显示中文名而非 viewer 这种角色码
+        if (!useAuthStore.getState().roleMatrix.length) void auth.loadPermissions()
         // 组织名映射：管理员改名后显示新名字
         try {
           const orgs = await http.get<Array<Record<string, unknown>>>('/api/orgs')
@@ -122,7 +124,7 @@ export default function ProfilePage() {
   }
 
   const tl = (t?: string) => (t ? (orgLabels[t] || t) : '顶层组织')
-  const gl = (g: string) => (orgLabels[g] || g)
+  const gl = (g: string) => auth.groupLabel(g) || orgLabels[g] || g  // 优先用角色名称，非角色码回退组织名
   const name = me?.displayName || me?.user || '演示用户'
   const groups = me?.groups || []
   const msgCount = Object.values(chat.bySession).reduce((n, arr) => n + (Array.isArray(arr) ? arr.length : 0), 0)
