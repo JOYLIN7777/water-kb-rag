@@ -291,6 +291,13 @@ export default function IndexPage() {
     if (!el || jumpClickLock.current) return
     const bubbles = el.querySelectorAll('.msg-group.user')
     if (!bubbles.length) return
+    // 贴底时（看到最新一条问答）直接锁定最后一条：
+    // 最后一个用户气泡上方还有它的回答，用「视口顶部+120」会算成倒数第二条。
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) {
+      const last = bubbles.length - 1
+      setJumpActive(prev => prev === last ? prev : last)
+      return
+    }
     const top = el.getBoundingClientRect().top + 120   // 顶部留 120px 容差
     let idx = 0
     bubbles.forEach((b, i) => { if ((b as HTMLElement).getBoundingClientRect().top <= top) idx = i })
@@ -461,7 +468,7 @@ export default function IndexPage() {
     if (!hasMessages) return
     const el = scrollRef.current
     // 初始按视口算一次
-    const t = setTimeout(() => recomputeJumpByViewport(), 80)
+    const t = setTimeout(() => recomputeJumpByViewport(), 260)  // 晚于 scrollBottom(180ms)，贴底时锁定最新一条
     // 用户主动滚动才重算当前提问；代码 scrollIntoView 不触发 wheel/touch，不会误跳
     const onWheel = () => recomputeJumpByViewport()
     const onTouch = () => recomputeJumpByViewport()
