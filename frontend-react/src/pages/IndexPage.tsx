@@ -601,15 +601,16 @@ export default function IndexPage() {
           // hover 展开时滚到当前提问（onScrollArea 已按视口算好 jumpActive）
           const list = jumpListRef.current
           if (!list) return
-          const idx = jumpActive < 0 ? list.children.length - 1 : jumpActive
-          const el = list.children[idx] as HTMLElement | undefined
+          // 只滚到已选中的当前项；没选中就不动，保持和最小化时的黑横线位置一致
+          if (jumpActive < 0) return
+          const el = list.children[jumpActive] as HTMLElement | undefined
           if (!el) return
           requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest' }))
         }}>
         <div className="ask-jump-hint">提问 {userMsgs.length}</div>
         <div className="ask-jump-list" ref={jumpListRef}>
           {userMsgs.map((m, i) => {
-            const isCurrent = jumpActive < 0 ? i === userMsgs.length - 1 : i === jumpActive
+            const isCurrent = jumpActive >= 0 && i === jumpActive
             return <button key={i}
               className={'ask-jump-item' + (isCurrent ? ' ask-jump-current' : '')}
               title={m.content}
