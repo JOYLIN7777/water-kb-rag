@@ -35,7 +35,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (r.status === 204) return undefined as T
   const ct = r.headers.get('Content-Type') || ''
-  return (ct.includes('application/json') ? await r.json() : await r.text()) as T
+  if (!ct.includes('application/json')) return (await r.text()) as T
+  // 统一响应体 {status,message,data}：解包 data；兼容尚未改造的接口（裸对象/裸List）
+  const json = await r.json() as { data?: unknown; message?: string; status?: number }
+  if (json && typeof json === 'object' && 'data' in json && 'status' in json) {
+    return json.data as T
+  }
+  return json as T
 }
 
 export const http = {

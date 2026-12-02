@@ -117,6 +117,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        mapper.writeValue(response.getWriter(), new com.joylin.waterkb.vo.ErrorResponseVO(UNAUTHORIZED, reason));
+        mapper.writeValue(response.getWriter(), com.joylin.waterkb.vo.ApiResponse.error(UNAUTHORIZED, reason));
     }
 }
