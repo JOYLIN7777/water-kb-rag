@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/api'
-import { encryptPassword, KEY_USER } from '@/api/auth'
+import { encryptPassword, unwrap, KEY_USER } from '@/api/auth'
 import '@/styles/login.css'
 import { errMsg } from '@/lib/error'
 
@@ -48,11 +48,15 @@ export default function LoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: u, password: await encryptPassword(password), encrypted: true })
       })
-      const j = await r.json() as {
+      const j = unwrap<{
         message?: string; accessToken: string; refreshToken: string
         user: string; displayName?: string; groups?: string[]; tenant: string
+      }>(await r.json())
+      if (!r.ok) {
+        setError(j?.message || (r.status === 401 ? '用户名或密码不正确，请重试' : `登录失败（HTTP ${r.status}），请稍后重试`))
+        return
       }
-      if (!r.ok) { setError(j.message || `登录失败（HTTP ${r.status}）`); return }
+      if (!j?.accessToken) { setError('登录响应异常，请刷新页面后重试'); return }
       sessionStorage.setItem('wrk_access_token', j.accessToken)
       sessionStorage.setItem('wrk_refresh_token', j.refreshToken)
       sessionStorage.setItem(KEY_USER, JSON.stringify({
@@ -65,7 +69,7 @@ export default function LoginPage() {
       const landing = await pickLandingPage()
       navigate(landing, { replace: true })
     } catch (err: unknown) {
-      setError('网络异常，请稍后重试：' + (errMsg(err) || ''))
+      setError(errMsg(err) || '登录失败，请稍后重试')
     } finally {
       setBusy(false)
     }

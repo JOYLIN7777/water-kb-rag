@@ -5,6 +5,17 @@ export const KEY_ACCESS = 'wrk_access_token'
 export const KEY_REFRESH = 'wrk_refresh_token'
 export const KEY_USER = 'wrk_user_info'
 
+/**
+ * 统一响应体解包：后端返回 {status,message,data} 时取 data，
+ * 兼容尚未改造的接口（裸对象）。裸 fetch 调用点必须用它，否则字段全是 undefined。
+ */
+export function unwrap<T>(json: unknown): T {
+  if (json && typeof json === 'object' && 'data' in json && 'status' in json) {
+    return (json as { data: T }).data
+  }
+  return json as T
+}
+
 export function getAccess(): string {
   try { return sessionStorage.getItem(KEY_ACCESS) || '' } catch { return '' }
 }
@@ -47,7 +58,12 @@ let cachedKey: CryptoKey | null = null
 let cachedFingerprint = ''
 
 function toBytes(b64: string): Uint8Array {
-  const raw = atob(b64)
+  let raw: string
+  try {
+    raw = atob(b64)
+  } catch {
+    throw new AppError('加密数据格式异常，请刷新页面后重试')
+  }
   const out = new Uint8Array(raw.length)
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i)
   return out
@@ -62,12 +78,28 @@ async function importPublicKey(b64: string): Promise<CryptoKey> {
 }
 
 async function publicKey(forceReload = false): Promise<CryptoKey> {
-  const r = await fetch('/api/auth/public-key')
-  if (!r.ok) throw new AppError('无法获取加密公钥，请稍后重试')
-  const j = await r.json() as { publicKey: string }
-  const fingerprint = j.publicKey
+  let r: Response
+  try {
+    r = await fetch('/api/auth/public-key')
+  } catch {
+    throw new AppError('无法连接服务器，请检查网络后重试')
+  }
+  if (!r.ok) throw new AppError('服务暂时无法获取加密公钥，请稍后重试')
+  let j: { publicKey?: string; algorithm?: string }
+  try {
+    j = unwrap<{ publicKey?: string; algorithm?: string }>(await r.json())
+  } catch {
+    throw new AppError('服务返回异常，请刷新页面后重试')
+  }
+  const fingerprint = j?.publicKey
+  // 友好提示：不再抛 atob 底层异常（用户看不懂）
+  if (!fingerprint) throw new AppError('加密公钥获取失败，请刷新页面重试；若反复出现请联系管理员')
   if (!forceReload && cachedKey && cachedFingerprint === fingerprint) return cachedKey
-  cachedKey = await importPublicKey(fingerprint)
+  try {
+    cachedKey = await importPublicKey(fingerprint)
+  } catch {
+    throw new AppError('加密公钥格式异常，请刷新页面重试')
+  }
   cachedFingerprint = fingerprint
   return cachedKey
 }
@@ -100,7 +132,7 @@ async function doRefresh(): Promise<boolean> {
       body: JSON.stringify({ refreshToken: rt })
     })
     if (!r.ok) return false
-    saveSession(await r.json() as LoginResult)
+    saveSession(unwrap<LoginResult>(await r.json()))
     return true
   } catch { return false }
 }
