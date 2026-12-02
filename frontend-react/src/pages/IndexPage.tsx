@@ -285,18 +285,24 @@ export default function IndexPage() {
     })
   }
   const userScrolledUp = useRef(false)
-  function onScrollArea() {
+  /** 按视口顶部算当前提问（只在用户主动滚动时调用，代码触发的平滑滚动不算） */
+  function recomputeJumpByViewport() {
     const el = scrollRef.current
-    if (!el) return
-    userScrolledUp.current = el.scrollHeight - el.scrollTop - el.clientHeight > 120
-    if (jumpClickLock.current) return   // 点击跳转的平滑滚动期间不抢高亮
-    // 侧栏当前提问 = 视口顶部附近那条（不是固定最后一条）
+    if (!el || jumpClickLock.current) return
     const bubbles = el.querySelectorAll('.msg-group.user')
     if (!bubbles.length) return
     const top = el.getBoundingClientRect().top + 120   // 顶部留 120px 容差
     let idx = 0
     bubbles.forEach((b, i) => { if ((b as HTMLElement).getBoundingClientRect().top <= top) idx = i })
     setJumpActive(prev => prev === idx ? prev : idx)
+  }
+
+  function onScrollArea() {
+    const el = scrollRef.current
+    if (!el) return
+    userScrolledUp.current = el.scrollHeight - el.scrollTop - el.clientHeight > 120
+    // 不在这里重算 jumpActive：点击侧栏后的 scrollIntoView 会触发 scroll，
+    // 若在这里重算会把高亮跳到上一条。只有用户主动滚轮/触摸才重算。
   }
 
   useEffect(() => {
@@ -453,8 +459,19 @@ export default function IndexPage() {
   // 会话/消息切换后主动按视口计算一次当前提问，避免初始停留在「最后一条」兜底
   useEffect(() => {
     if (!hasMessages) return
-    const t = setTimeout(() => onScrollArea(), 80)
-    return () => clearTimeout(t)
+    const el = scrollRef.current
+    // 初始按视口算一次
+    const t = setTimeout(() => recomputeJumpByViewport(), 80)
+    // 用户主动滚动才重算当前提问；代码 scrollIntoView 不触发 wheel/touch，不会误跳
+    const onWheel = () => recomputeJumpByViewport()
+    const onTouch = () => recomputeJumpByViewport()
+    el?.addEventListener('wheel', onWheel, { passive: true })
+    el?.addEventListener('touchmove', onTouch, { passive: true })
+    return () => {
+      clearTimeout(t)
+      el?.removeEventListener('wheel', onWheel)
+      el?.removeEventListener('touchmove', onTouch)
+    }
   }, [chat.currentId, msgs.length])
 
   const userMsgs = msgs.filter(m => m.role === 'user')
