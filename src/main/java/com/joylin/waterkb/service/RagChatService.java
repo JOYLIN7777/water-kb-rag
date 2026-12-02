@@ -400,6 +400,11 @@ public class RagChatService {
 
     public List<String> suggestQuestions(String[] seeds, int count, boolean refresh) {
         long now = System.currentTimeMillis();
+        // 惰性清理过期池：createdAt 之前只存不删，长期运行随用户数无界增长
+        if (suggestionPools.size() > 200) {
+            suggestionPools.entrySet().removeIf(e ->
+                    now - e.getValue().createdAt > 30 * 60 * 1000);
+        }
         String poolKey = suggestionKey();
         SuggestionPool pool = suggestionPools.get(poolKey);
         if (pool != null && now - pool.createdAt < 30 * 60 * 1000 && !pool.batches.isEmpty()) {

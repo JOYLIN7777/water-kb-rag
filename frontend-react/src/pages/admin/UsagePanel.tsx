@@ -5,7 +5,6 @@ import WbModal from '@/components/WbModal'
 import { num, tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/store/auth'
-import { getUser } from '@/api/auth'
 import '@/styles/admin.css'
 import { errMsg } from '@/lib/error'
 
@@ -264,7 +263,7 @@ export default function UsagePanel() {
                       const q = String(r.question || '').trim()
                       // 会话属于别的账号就不能跳：前端拦一道，后端也会按用户隔离会话
                       // 两个来源任一匹配即可：权限视图异步加载时先用 sessionStorage 兜底
-                      const me = authUser?.user || getUser()?.user || ''
+                      const me = authUser?.user || ''  // 不再用 sessionStorage 旧账号兜底（与文件头注释一致）
                       const mine = !!me && String(r.user || '').toLowerCase() === String(me).toLowerCase()
                       const canJump = !!r.sessionId && mine && liveSessions.has(String(r.sessionId))
                       return <tr key={i} className={canJump ? 'usage-row-link' : ''}

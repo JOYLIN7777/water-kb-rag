@@ -26,14 +26,16 @@ public class SqlRuntimeConfig {
         long now = System.currentTimeMillis();
         if (cached != null && now - cachedAt < CACHE_MS) return cached;
         synchronized (this) {
-            if (cached != null && now - cachedAt < CACHE_MS) return cached;
+            // 锁内重新取时间：等待锁期间时间已流逝，用外面的 now 会误判缓存新鲜度
+            long lockedNow = System.currentTimeMillis();
+            if (cached != null && lockedNow - cachedAt < CACHE_MS) return cached;
             try {
                 cached = mapper.findDatasource();
             } catch (Exception e) {
                 log.warn("读取数据源配置失败，沿用上一次缓存", e);
             }
             if (cached == null) cached = new SqlDatasource();
-            cachedAt = now;
+            cachedAt = lockedNow;
             return cached;
         }
     }
