@@ -290,6 +290,11 @@ public class RagChatService {
             FollowUps followUps = degraded[0]
                     ? new FollowUps(answerForStore, List.of())
                     : extractFollowUps(answerForStore);
+            // 无任何可见资料（拒答场景）：模型可能仍输出围绕具体主题的追问，
+            // 点了还是答不出且暴露越权主题。强制换成引导性追问。
+            if (hits.isEmpty() && !isDocumentListQuestion(question)) {
+                followUps = new FollowUps(answerForStore, List.of());
+            }
 
             Map<String, Object> nodes = null;
             try {
@@ -966,10 +971,11 @@ public class RagChatService {
             }
         }
         if (out.isEmpty() && question != null && !question.isBlank()) {
-            String topic = question.replaceAll("[？?。！!]$", "");
-            if (topic.length() > 24) topic = topic.substring(0, 24);
-            out.add("关于" + topic + "，还有哪些注意事项？");
-            out.add("相关制度对这类问题有哪些具体规定？");
+            // 没有任何可见资料（拒答场景）：不能围绕用户问题硬造追问，
+            // 否则「关于XX还有哪些注意事项」点了还是答不出，且暴露了越权主题。
+            // 只给能真正解决的引导性问题。
+            out.add("如何上传相关资料到知识库？");
+            out.add("如何确认我对知识库的访问权限？");
         }
         return out;
     }

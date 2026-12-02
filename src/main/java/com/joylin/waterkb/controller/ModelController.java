@@ -1,6 +1,7 @@
 package com.joylin.waterkb.controller;
 
 import com.joylin.waterkb.model.ModelConfig;
+import com.joylin.waterkb.vo.MessageVO;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.service.ModelRegistry;
 import com.joylin.waterkb.security.Permission;
@@ -73,16 +74,16 @@ public class ModelController {
 
     @PostMapping
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> create(@RequestBody ModelConfig body) {
+    public MessageVO create(@RequestBody ModelConfig body) {
         validate(body);
         repository.insert(body.getName(), body.getType(), body.getBaseUrl(), body.getApiKey(),
                 body.getModel(), body.getDimensions(), false, body.getContextWindow(), body.getContextWindows());
-        return Map.of("message", "模型配置已创建", "name", body.getName());
+        return new MessageVO("模型配置已创建", null, null, null, body.getName(), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @PutMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> update(@PathVariable long id, @RequestBody ModelConfig body) {
+    public MessageVO update(@PathVariable long id, @RequestBody ModelConfig body) {
         validate(body);
         if (repository.update(id, body.getName(), body.getType(), body.getBaseUrl(), body.getApiKey(),
                 body.getModel(), body.getDimensions(), body.isEnabled(), body.getContextWindow(), body.getContextWindows()) == 0) {
@@ -95,17 +96,17 @@ public class ModelController {
             if (!current.isEnabled()) repository.deactivate(id);
             registry.invalidate();
         }
-        return Map.of("message", "模型配置已更新", "id", id);
+        return new MessageVO("模型配置已更新", null, id, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @DeleteMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> delete(@PathVariable long id) {
+    public MessageVO delete(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
         if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
         if (c.isActive()) throw new IllegalArgumentException("不能删除正在使用的模型，请先激活其他配置");
         repository.delete(id);
-        return Map.of("message", "已删除", "id", id);
+        return new MessageVO("已删除", null, id, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -118,7 +119,7 @@ public class ModelController {
      */
     @PutMapping("/{id}/context-window")
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> updateContextWindow(@PathVariable long id,
+    public MessageVO updateContextWindow(@PathVariable long id,
                                                    @RequestBody Map<String, Object> body) {
         Object raw = body.get("contextWindow");
         Integer window = raw instanceof Number n ? n.intValue()
@@ -127,19 +128,19 @@ public class ModelController {
             throw new IllegalArgumentException("模型配置不存在：" + id);
         }
         registry.invalidate();
-        return Map.of("message", "上下文窗口已更新", "contextWindow", window);
+        return new MessageVO("上下文窗口已更新", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, window, null, null, null, null);
     }
 
     @PostMapping("/{id}/activate")
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> activate(@PathVariable long id) {
+    public MessageVO activate(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
         if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
         if (!c.isEnabled()) throw new IllegalArgumentException("该配置已禁用，无法激活");
         registry.validateBeforeActivate(c);
         if (repository.activate(id) == 0) throw new IllegalArgumentException("激活失败：" + id);
         registry.invalidate();
-        return Map.of("message", "已激活：" + c.getName(), "type", c.getType());
+        return new MessageVO("已激活：" + c.getName(), null, null, null, null, null, c.getType(), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -149,13 +150,13 @@ public class ModelController {
      */
     @PostMapping("/{id}/set-default")
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> setDefault(@PathVariable long id) {
+    public MessageVO setDefault(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
         if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
         if (!c.isEnabled()) throw new IllegalArgumentException("已禁用的模型不能设为默认");
         if (repository.setDefault(id) == 0) throw new IllegalArgumentException("设置失败：" + id);
         registry.invalidate();
-        return Map.of("message", "已设为全局默认：" + c.getName(), "id", id);
+        return new MessageVO("已设为全局默认：" + c.getName(), null, id, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -165,12 +166,12 @@ public class ModelController {
      */
     @PostMapping("/{id}/deactivate")
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> deactivate(@PathVariable long id) {
+    public MessageVO deactivate(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
         if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
         if (repository.deactivate(id) == 0) throw new IllegalArgumentException("取消激活失败：" + id);
         registry.invalidate();
-        return Map.of("message", "已取消激活：" + c.getName(), "type", c.getType());
+        return new MessageVO("已取消激活：" + c.getName(), null, null, null, null, null, c.getType(), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -183,22 +184,22 @@ public class ModelController {
      */
     @PostMapping("/test")
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> testDraft(@RequestBody ModelConfig body) {
+    public MessageVO testDraft(@RequestBody ModelConfig body) {
         validate(body);
         String result = registry.test(body);
-        return Map.of("name", body.getName(), "type", body.getType(), "result", result == null ? "测试失败" : result);
+        return new MessageVO(null, null, null, null, body.getName(), null, body.getType(), null, null, null, null, null, null, null, null, null, null, null, result == null ? "测试失败" : result, null, null, null);
     }
 
     @PostMapping("/{id}/test")
     @RequirePermission(Permission.MODEL_WRITE)
-    public Map<String, Object> test(@PathVariable long id) {
+    public MessageVO test(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
         if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
         String result = registry.test(c);
         // 测试成功即解除跳过；测试失败立即标记，后续提问直接走其它可用模型
         if (result != null && result.startsWith("OK")) registry.markSuccess(id);
         else registry.markFailure(id);
-        return Map.of("name", c.getName(), "type", c.getType(), "result", result);
+        return new MessageVO(null, null, null, null, c.getName(), null, c.getType(), null, null, null, null, null, null, null, null, null, null, null, result, null, null, null);
     }
 
     private void validate(ModelConfig c) {

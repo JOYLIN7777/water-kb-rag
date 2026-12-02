@@ -57,9 +57,9 @@ public class SqlToolController {
 
     @DeleteMapping("/{id}")
     @RequirePermission(Permission.SQL_TOOL_WRITE)
-    public Map<String, Object> delete(@PathVariable long id) {
+    public com.joylin.waterkb.vo.MessageVO delete(@PathVariable long id) {
         service.delete(id);
-        return Map.of("deleted", true);
+        return new com.joylin.waterkb.vo.MessageVO(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true, null);
     }
 
     @GetMapping("/datasource")

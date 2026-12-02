@@ -177,7 +177,7 @@ export default function RolesPanel() {
         <div className="field"><label><span className="req">*</span>角色名称（中文，显示在角色列表与用户管理）</label>
           <input value={roleName} maxLength={32} autoComplete="off" placeholder="例如：防汛值班员"
             onChange={e => setRoleName(e.target.value)} /></div>
-        <div className="field"><label>角色标识（英文，赋给用户后生效）</label>
+        <div className="field"><label><span className="req">*</span>角色标识（英文，赋给用户后生效）</label>
           <input value={roleCode} maxLength={32} autoComplete="off" placeholder="例如：operator"
             onChange={e => setRoleCode(e.target.value)} /></div>
         <div className="field"><label>默认权限</label>
