@@ -44,9 +44,12 @@ public class ProductionConfigGuard {
      */
     @PostConstruct
     public void check() {
-        boolean prod = env.acceptsProfiles(org.springframework.core.env.Profiles.of("prod"));
-        if (!prod) {
-            log.warn("非生产环境：允许使用默认演示凭据与降级开关");
+        // 白名单思维：只有显式声明 dev/test profile 或 ALLOW_DEMO_CREDENTIALS=true 才允许演示凭据。
+        // 旧实现只看 prod profile，但项目根本没有 prod 配置文件——忘切 profile 就能带默认密钥上线。
+        boolean demoAllowed = env.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "test"))
+                || Boolean.parseBoolean(System.getenv("ALLOW_DEMO_CREDENTIALS"));
+        if (demoAllowed) {
+            log.warn("开发/测试环境：允许使用演示凭据（切勿在生产环境设置 ALLOW_DEMO_CREDENTIALS）");
             return;
         }
         StringBuilder errors = new StringBuilder();
@@ -63,7 +66,8 @@ public class ProductionConfigGuard {
             errors.append("生产环境禁止REQUIRE_LOGIN=false（X-User头降级可绕过认证）; ");
         }
         if (errors.length() > 0) {
-            throw new IllegalStateException("生产配置校验失败：" + errors);
+            throw new IllegalStateException("生产配置校验失败：" + errors
+                    + "本地开发请设置 SPRING_PROFILES_ACTIVE=dev；生产请通过环境变量注入上述配置");
         }
     }
 }

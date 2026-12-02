@@ -34,7 +34,7 @@ public class JwtService {
     private final boolean enabled;
 
     public JwtService(ObjectMapper mapper,
-                      @Value("${security.jwt.secret:water-kb-rag-dev-secret-change-in-prod}") String secret,
+                      @Value("${security.jwt.secret}") String secret,
                       @Value("${security.jwt.enabled:true}") boolean enabled) {
         this.mapper = mapper;
         this.secret = secret.getBytes(StandardCharsets.UTF_8);

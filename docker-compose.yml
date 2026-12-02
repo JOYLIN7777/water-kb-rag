@@ -77,7 +77,10 @@ services:
       DB_PORT: 5432
       DB_NAME: waterkb
       DB_USER: postgres
-      DB_PASSWORD: rag123
+      # 生产部署必须显式设置 DB_PASSWORD，本地默认 rag123（配合 dev profile）
+      DB_PASSWORD: ${DB_PASSWORD:-rag123}
+      # 本地默认 dev profile 允许演示凭据；生产部署显式设 SPRING_PROFILES_ACTIVE=prod
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       # host.docker.internal = 宿主机；若启用 docker-redis profile 则改成 redis
       REDIS_HOST: ${REDIS_HOST:-host.docker.internal}
       REDIS_PORT: 6379
