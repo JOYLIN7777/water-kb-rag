@@ -693,16 +693,27 @@ export default function IndexPage() {
               title={m.content}
               onClick={() => {
                 setJumpActive(gi)
+                // 同步窗口：点击的项可能不在当前18条窗口内，不同步的话渲染 clamp 会
+                // 把窗口拉回旧位置，加粗项瞬间跳到别的问题上。
+                setJumpWindowStart(Math.max(0, Math.min(gi - JUMP_CENTER,
+                    Math.max(0, userMsgs.length - JUMP_WINDOW))))
                 jumpClickLock.current = true
                 const el = document.querySelectorAll('.msg-group.user')[gi] as HTMLElement | undefined
                 if (el) {
-                  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  // block:'start' 而非 'center'：recompute 按「视口顶部+120px」判定当前项，
+                  // center 会把目标项放到视口中间(~285px)，超阈值→算成上一条→加粗跳走。
+                  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   el.classList.add('msg-located')
                   setTimeout(() => el.classList.remove('msg-located'), 1800)
                 }
-                // 平滑滚动结束（或用户中途接管）后解锁；用 scroll 事件而非 wheel，
-                // 否则拖拽滚动条/键盘翻页时锁一直不释放，横条卡死。
-                setTimeout(() => { jumpClickLock.current = false }, 800)
+                // 滚动真正结束才解锁（scrollend 现代浏览器支持），兜底 1.2s；
+                // 固定短超时会在平滑滚动未结束时释放锁，recompute 抢先把加粗项改掉。
+                const sc = scrollRef.current
+                const unlock = () => { jumpClickLock.current = false }
+                if (sc) {
+                  sc.addEventListener('scrollend', unlock, { once: true })
+                  setTimeout(() => { sc.removeEventListener('scrollend', unlock); unlock() }, 1200)
+                } else setTimeout(unlock, 800)
               }}><span className="ask-jump-text">{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}</span><span className="ask-jump-dash" /></button>
           })}
         </div>
