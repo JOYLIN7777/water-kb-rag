@@ -1,4 +1,5 @@
 /** 个人中心：DOM/class 与旧版 profile.html 1:1，JWT 有效期/修改密码逻辑完整 */
+import { safeGet, safeSet, safeRemove } from '@/lib/storage'
 import { useEffect, useRef, useState } from 'react'
 import { Modal, message } from 'antd'
 import { http } from '@/api/http'
@@ -88,7 +89,7 @@ export default function ProfilePage() {
         setGender(j?.gender || '')
         setPhone(j?.phone || '')
         setAvatarInput(j?.avatar || '')
-        setPreset(localStorage.getItem(AVATAR_KEY) || '')
+        setPreset(safeGet(AVATAR_KEY) || '')
         updateToken()
         // 文档数属于当前账号可见范围，取不到就显示 0，不影响页面其它信息
         void http.get<unknown[]>('/api/docs/list')
@@ -170,7 +171,7 @@ export default function ProfilePage() {
   function clearDrafts() {
     const prefix = `draft:${scope()}:`
     const keys = Object.keys(localStorage).filter(k => k.startsWith(prefix))
-    keys.forEach(k => localStorage.removeItem(k))
+    keys.forEach(k => safeRemove(k))
     message.success(keys.length ? `已清除 ${keys.length} 条未发送草稿` : '当前没有待清除的草稿')
   }
 
@@ -284,8 +285,8 @@ export default function ProfilePage() {
           try {
             const avatar = avatarInput || preset
             await http.put('/api/auth/profile', { gender, phone, avatar })
-            if (preset) localStorage.setItem(AVATAR_KEY, preset)
-            else localStorage.removeItem(AVATAR_KEY)
+            if (preset) safeSet(AVATAR_KEY, preset)
+            else safeRemove(AVATAR_KEY)
             setMe(m => m ? { ...m, gender, phone, avatar } : m)
             auth.updateProfile({ gender, phone, avatar })   // 侧栏头像即时同步
             setProfileOpen(false)

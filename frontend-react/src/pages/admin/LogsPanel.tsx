@@ -60,7 +60,7 @@ export default function LogsPanel({ type }: { type: 'login' | 'audit' }) {
     try {
       if (isLogin) {
         const j = await http.get<LogRow[]>('/api/admin/login-logs?limit=' + limit)
-        setRows(j)
+        setRows(Array.isArray(j) ? j : [])
       } else {
         const j = await http.get<{ logs?: LogRow[] }>('/api/audit/logs?limit=' + limit)
         setRows(Array.isArray(j?.logs) ? j.logs : [])

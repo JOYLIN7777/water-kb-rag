@@ -152,7 +152,7 @@ export default function SqlToolsPanel() {
               <td className="name">{t.name}</td>
               <td title={t.description}>{t.description || '—'}</td>
               <td>{(() => { try { return (JSON.parse(t.paramsJson || '[]') as Param[]).map(p => p.name).join('、') || '—' } catch { return '—' } })()}</td>
-              <td className="sql-preview" title={t.sqlTemplate}>{t.sqlTemplate.slice(0, 50)}{t.sqlTemplate.length > 50 ? '…' : ''}</td>
+              <td className="sql-preview" title={String(t.sqlTemplate || '')}>{String(t.sqlTemplate || '').slice(0, 50)}{String(t.sqlTemplate || '').length > 50 ? '…' : ''}</td>
               <td><span className={'tag ' + (t.enabled ? '' : 'off')}>{t.enabled ? '启用' : '停用'}</span></td>
               <td><div className="tool-ops">
                 <button className="btn btn-xs" onClick={() => openEdit(t)}>编辑</button>

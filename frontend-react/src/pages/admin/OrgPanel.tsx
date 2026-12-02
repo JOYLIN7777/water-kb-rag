@@ -96,7 +96,7 @@ export default function OrgPanel() {
     }
     walk('', 0)
     const k = kw.trim().toLowerCase()
-    return k ? out.filter(r => r.o.name.toLowerCase().includes(k) || String(r.o.key).toLowerCase().includes(k)) : out
+    return k ? out.filter(r => String(r.o.name || '').toLowerCase().includes(k) || String(r.o.key || '').toLowerCase().includes(k)) : out
   }, [rows, folded, kw])
 
   /** 上级组织用 TreeSelect：树形展示、可展开收起；编辑时排除自己与子孙（防环） */
