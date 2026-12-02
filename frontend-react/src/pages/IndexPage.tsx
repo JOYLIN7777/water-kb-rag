@@ -46,7 +46,10 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
     })
   }
   const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
-  return DOMPurify.sanitize(markSuggestions(html))
+  const safe = DOMPurify.sanitize(markSuggestions(html))
+  // 所有链接新标签页打开；rel 防止 opener 被滥用
+  return safe.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
+    /target=/i.test(attrs) ? `<a ${attrs}>` : `<a ${attrs} target="_blank" rel="noopener noreferrer">`)
 }
 
 /** 问答时间统一显示完整年月日时分秒：提问在气泡上方、回答在卡片头部，层级分明 */

@@ -84,10 +84,21 @@ export function normalizeMarkdown(text: string): string {
  * 会生成一个横跨整段的 <a>，把无关正文全染成蓝色链接。显式 [text](url) 可精确界定边界。
  */
 export function escapeBareUrls(text: string): string {
-  // 匹配 www.xxx 或裸域名 xxx.gov.cn（末段是 2+ 字母的顶级域），前面需是空白/左括号
+  let out = String(text || '')
+  // ① 完整 URL（http/https，可带端口、路径、#、?）先显式包成 Markdown 链接。
+  //    marked 的 autolink 遇到「https://host:port/path#login）属于…」会把后面整段中文
+  //    吞进 <a>，整段变蓝。显式 [url](url) 能精确界定边界。
+  //    终止条件排除中文、全角标点与常见半角标点，避免把「）、，。」算进 URL。
+  out = out.replace(/(^|[\s（(【「])(https?:\/\/[^\s<>)（）【」，。；、]+)/g, (_m, pre, url) => {
+    // 去掉 URL 末尾可能粘连的半角标点
+    const clean = url.replace(/[.,;:!?]+$/, '')
+    return `${pre}[${clean}](${clean})`
+  })
+  // ② 裸域名（www.xxx 或 xxx.gov.cn）同样处理
   const bare = /(^|[\s（(【「])((?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g
-  return String(text || '').replace(bare, (m, pre, domain) => {
-    const url = domain.startsWith('www.') ? 'http://' + domain : 'http://' + domain
+  return out.replace(bare, (m, pre, domain) => {
+    // 已经被 ① 包成 Markdown 链接的不再处理（前面是 '[' 或 '(' 的不是空白边界）
+    const url = 'http://' + domain
     return `${pre}[${domain}](${url})`
   })
 }
