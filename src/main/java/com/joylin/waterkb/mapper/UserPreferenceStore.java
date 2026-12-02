@@ -46,6 +46,7 @@ public class UserPreferenceStore {
         try {
             if (!redisDown) {
                 String raw = redis.opsForValue().get(key);
+                redisDown = false;   // 成功即自愈：Redis 抖动后不能永久不再读
                 if (raw == null) return null;
                 return parse(raw);
             }
@@ -69,6 +70,7 @@ public class UserPreferenceStore {
         memoryFallback.put(key, value);
         try {
             if (!redisDown) redis.opsForValue().set(key, value);
+            redisDown = false;   // 成功即自愈
         } catch (Exception e) {
             redisDown = true;
             log.debug("Redis 不可用，上下文窗口偏好降级内存保存：{}", e.getMessage());
@@ -86,6 +88,7 @@ public class UserPreferenceStore {
         memoryFallback.remove(key);
         try {
             if (!redisDown) redis.delete(key);
+            redisDown = false;   // 成功即自愈
         } catch (Exception e) {
             log.debug("清除上下文窗口偏好失败：{}", e.getMessage());
         }

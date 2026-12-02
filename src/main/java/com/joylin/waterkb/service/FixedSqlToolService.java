@@ -70,8 +70,13 @@ public class FixedSqlToolService {
         String schema = inputSchema(tool.getParamsJson());
         return FunctionToolCallback.builder(name, (java.util.function.Function<Map<String, Object>, String>) args -> {
                     com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
-                    usedToolRef.set(Boolean.TRUE);
-                    return execute(tool, args);
+                    try {
+                        usedToolRef.set(Boolean.TRUE);
+                        return execute(tool, args);
+                    } finally {
+                        // 工具线程是池化复用的：不清就是跨用户身份串台（越权）
+                        com.joylin.waterkb.security.UserContext.clear();
+                    }
                 })
                 .description(desc)
                 // 必须显式指定入参类型：lambda 的泛型在运行时被擦除，框架推断会得到 null

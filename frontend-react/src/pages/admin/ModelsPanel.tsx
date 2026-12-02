@@ -207,7 +207,8 @@ export default function ModelsPanel() {
                     <span className="mono">{m.baseUrl}</span>
                     <span className="mono">{m.model}</span>
                   </td>
-                  <td><span className="mono">{m.apiKey}</span></td>
+                  <td><span className="mono">{m.apiKey && typeof m.apiKey === 'string' && m.apiKey.length > 8
+                      ? m.apiKey.slice(0, 4) + '••••' + m.apiKey.slice(-4) : m.apiKey}</span></td>
                   <td>
                     <span className={'tag ' + (m.active && m.enabled !== false ? 'active' : 'off')}>
                       {m.enabled === false ? '已禁用' : (m.active ? '使用中' : '待命')}

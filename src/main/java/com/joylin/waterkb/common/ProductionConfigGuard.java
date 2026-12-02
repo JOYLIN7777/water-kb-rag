@@ -23,6 +23,8 @@ public class ProductionConfigGuard {
     private final String dbPassword;
     private final String authUsers;
     private final boolean requireLogin;
+    /** 水情数据源：生产禁止 mock（随机假水位流入防汛业务） */
+    private final String waterSource;
 
     /**
      * 构造配置守卫。
@@ -31,12 +33,14 @@ public class ProductionConfigGuard {
                                  @Value("${security.jwt.secret:}") String jwtSecret,
                                  @Value("${spring.datasource.password:}") String dbPassword,
                                  @Value("${security.auth.users:}") String authUsers,
-                                 @Value("${security.auth.require-login:true}") boolean requireLogin) {
+                                 @Value("${security.auth.require-login:true}") boolean requireLogin,
+                                 @Value("${water.data.source:jdbc}") String waterSource) {
         this.env = env;
         this.jwtSecret = jwtSecret;
         this.dbPassword = dbPassword;
         this.authUsers = authUsers;
         this.requireLogin = requireLogin;
+        this.waterSource = waterSource;
     }
 
     /**
@@ -64,6 +68,9 @@ public class ProductionConfigGuard {
         }
         if (!requireLogin) {
             errors.append("生产环境禁止REQUIRE_LOGIN=false（X-User头降级可绕过认证）; ");
+        }
+        if ("mock".equalsIgnoreCase(waterSource == null ? "" : waterSource.trim())) {
+            errors.append("生产环境禁止WATER_DATA_SOURCE=mock（返回随机假水位，防汛业务不可用）; ");
         }
         if (errors.length() > 0) {
             throw new IllegalStateException("生产配置校验失败：" + errors

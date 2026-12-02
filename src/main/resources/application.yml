@@ -139,7 +139,7 @@ rag:
 # 切到真实数据源后，模型可通过 queryHydrologyData 工具按自然语言查水位/流量/预报
 water:
   data:
-    source: ${WATER_DATA_SOURCE:mock}
+    source: ${WATER_DATA_SOURCE:jdbc}
     # 模型生成 SQL 时可知的表结构（真实接入后按水文库实际表填写）
     schema: ${WATER_DATA_SCHEMA:}
     # 表名白名单（逗号分隔，模型只能查这些表）

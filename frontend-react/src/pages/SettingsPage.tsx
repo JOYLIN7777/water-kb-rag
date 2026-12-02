@@ -1,4 +1,5 @@
 /** 设置页：DOM/class 与旧版 settings.html 1:1 */
+import { safeGet, safeSet } from '@/lib/storage'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '@/store/auth'
@@ -32,12 +33,12 @@ export default function SettingsPage() {
     : SETTINGS.filter(s => auth.has(s.perm))
   const [prefs, setPrefs] = useState<Record<string, boolean>>(() => {
     const out: Record<string, boolean> = {}
-    for (const p of PREFS) out[p.key] = localStorage.getItem(p.key) !== '0'
+    for (const p of PREFS) out[p.key] = safeGet(p.key) !== '0'
     return out
   })
   function togglePref(key: string) {
     const next = !prefs[key]
-    localStorage.setItem(key, next ? '1' : '0')
+    safeSet(key, next ? '1' : '0')
     setPrefs(s => ({ ...s, [key]: next }))
   }
 

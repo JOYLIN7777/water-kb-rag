@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.util.Set;
 import com.joylin.waterkb.security.JwtAuthFilter;
 import com.joylin.waterkb.service.AuditService;
-import com.joylin.waterkb.service.WaterInfoTool;
 
 /**
  * 审计拦截器：所有 /api/** 请求自动落审计，无需在各 Controller 逐一埋点。
@@ -33,7 +32,6 @@ public class AuditFilter extends OncePerRequestFilter {
      */
     private static final Set<String> SKIP = Set.of(
             "/api/search/health", "/api/health", "/api/audit/logs", "/api/audit/stats",
-            // 工具直调由 WaterInfoTool 自己埋点：HTTP 恒 200 但业务可能 DENIED，
             // Filter 只看状态码会误记 SUCCESS，跳过避免重复/失真
             "/api/chat/tool/water");
 

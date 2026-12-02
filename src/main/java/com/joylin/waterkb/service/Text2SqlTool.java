@@ -20,7 +20,7 @@ import java.util.Map;
 /**
  * 只读 Text2SQL 工具：用户用自然语言问"某水库最新水位/流量/预报"，
  * 模型据表结构生成 SQL → SqlGuard 四道闸门校验 → 数据源执行只读查询 → 结果回灌模型。
- * 与 WaterInfoTool（mock）并存，由模型按需选用；本工具受独立权限位控制。
+ * 真实水文数据查询工具（已移除 mock 水情工具）；本工具受独立权限位控制。
  */
 @Component
 public class Text2SqlTool {

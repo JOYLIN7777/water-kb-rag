@@ -1,6 +1,7 @@
 /** 找回密码：两步式流程，DOM/class 与旧版 forgot.html 1:1 */
 import { useState } from 'react'
 import { http } from '@/api/http'
+import { encryptPassword } from '@/api/auth'
 import '@/styles/forgot.css'
 import { errMsg } from '@/lib/error'
 
@@ -46,7 +47,9 @@ export default function ForgotPage() {
     setBusy(true); setErr(''); setOk('')
     try {
       const j = await http.post<{ message?: string }>('/api/auth/password-reset/confirm', {
-        username: u, code: c, newPassword: pwd1
+        username: u, code: c,
+        // 与登录/改密码一致：RSA-OAEP 加密后传输，后端 passwordOf 统一解密
+        newPassword: await encryptPassword(pwd1), encrypted: true
       })
       showOk(j.message || '密码已重置，2 秒后返回登录页，请用新密码登录')
       setTimeout(() => { location.href = '/login.html' }, 2000)

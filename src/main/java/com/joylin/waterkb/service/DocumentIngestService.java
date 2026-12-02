@@ -387,13 +387,36 @@ public class DocumentIngestService {
     /**
      * 执行外部命令并取 stdout；非 0 退出码视为失败
      */
+    /** OCR 外部进程超时（秒）：畸形文件不能无限占用请求线程 */
+    private static final long OCR_TIMEOUT_SECONDS = 60;
+    /** 外部进程输出上限（字节）：防止 stderr 狂刷撑爆堆 */
+    private static final int OCR_OUTPUT_LIMIT = 10 * 1024 * 1024;
+
     private String run(java.nio.file.Path dir, String... cmd) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(dir.toFile()).redirectErrorStream(true);
         Process proc = pb.start();
-        String out = new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        int code = proc.waitFor();
-        if (code != 0) throw new IllegalStateException(cmd[0] + " 退出码 " + code + "：" + out.trim());
-        return out;
+        // 读取放到守护线程：若进程卡住不退出，主线程超时后 destroyForcibly 会让流 EOF，
+        // 避免 readNBytes 在请求线程上无限阻塞。
+        java.util.concurrent.Future<byte[]> outFuture = java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> {
+                    try (java.io.InputStream in = proc.getInputStream()) {
+                        return in.readNBytes(OCR_OUTPUT_LIMIT);
+                    } catch (Exception e) { return new byte[0]; }
+                });
+        try {
+            if (!proc.waitFor(OCR_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+                proc.destroyForcibly();
+                throw new IllegalStateException(cmd[0] + " 超时（" + OCR_TIMEOUT_SECONDS + "s），已强制终止");
+            }
+            String out = new String(outFuture.get(5, java.util.concurrent.TimeUnit.SECONDS),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            if (proc.exitValue() != 0) {
+                throw new IllegalStateException(cmd[0] + " 退出码 " + proc.exitValue() + "：" + out.trim());
+            }
+            return out;
+        } finally {
+            if (proc.isAlive()) proc.destroyForcibly();
+        }
     }
 
     /**

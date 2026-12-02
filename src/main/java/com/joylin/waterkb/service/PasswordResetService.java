@@ -156,21 +156,28 @@ public class PasswordResetService {
         for (Map<String, Object> row : rows) {
             Object hash = row.get("codeHash");
             if (hash != null && hasher.matches(input, String.valueOf(hash))) {
+                // 先用条件 UPDATE 原子抢占重置码（status='APPROVED' AND used_at IS NULL）：
+                // 抢占成功才改密码，避免并发两个请求都用同一个码，也避免改密码成功后 markUsed 失败。
+                if (mapper.markUsed(((Number) row.get("id")).longValue()) == 0) {
+                    return "该重置码已被使用或作废，请重新提交申请";
+                }
                 if (!users.resetPassword(name, newPassword)) return "新密码不符合要求或账号不可用";
-                mapper.markUsed(((Number) row.get("id")).longValue());
                 log.info("账号 {} 通过重置码完成了密码重置", name);
                 return null;
             }
-            // 记一次失败；连续错满上限就把单子作废，防暴力猜码
+        }
+        // 所有候选码都不匹配才记失败（旧实现第一个不匹配就 return，多码用户输对也会失败）
+        int maxAttempts = 0;
+        for (Map<String, Object> row : rows) {
             int attempts = ((Number) row.get("attempts")).intValue() + 1;
             mapper.addAttempt(((Number) row.get("id")).longValue(), MAX_ATTEMPTS);
-            if (attempts >= MAX_ATTEMPTS) {
-                log.warn("账号 {} 的重置申请 #{} 因连续输错已作废", name, row.get("id"));
-                return "重置码连续输错 " + MAX_ATTEMPTS + " 次，本次申请已作废，请重新提交申请";
-            }
-            return "重置码不正确，还可以再试 " + (MAX_ATTEMPTS - attempts) + " 次";
+            maxAttempts = Math.max(maxAttempts, attempts);
         }
-        return "重置码不正确";
+        if (maxAttempts >= MAX_ATTEMPTS) {
+            log.warn("账号 {} 的重置码连续输错已达上限，相关申请已作废", name);
+            return "重置码连续输错 " + MAX_ATTEMPTS + " 次，相关申请已作废，请重新提交申请";
+        }
+        return "重置码不正确，还可以再试 " + (MAX_ATTEMPTS - maxAttempts) + " 次";
     }
 
     private String queryStatus(long id) {
