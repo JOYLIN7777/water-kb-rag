@@ -43,9 +43,15 @@ public class EsIndexService {
         this.props = props;
         this.mapper = mapper;
         this.visibility = visibility;
+        // 必须设超时：ES 假死时默认无限等待会挂住请求线程，与 SSE 并发叠加可打满线程池
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(java.time.Duration.ofSeconds(3));
+        factory.setReadTimeout(java.time.Duration.ofSeconds(10));
         this.client = RestClient.builder()
                 .baseUrl(props.getUrl())
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, JSON_UTF8.toString())
+                .requestFactory(factory)
                 .build();
     }
 
