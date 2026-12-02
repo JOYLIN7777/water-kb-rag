@@ -438,10 +438,11 @@
    hover：展开文字列表，固定高度可滚动 */
 .ask-jump{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:60;
   width:26px;display:flex;flex-direction:column;align-items:center;
-  background:rgba(255,255,255,.94);border:1px solid var(--line);
-  border-radius:8px;box-shadow:0 3px 16px rgba(20,40,80,.10);padding:8px 0;
+  background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;
   overflow:visible;transition:width .18s ease}
-.ask-jump:hover{width:290px;align-items:stretch;padding:10px 12px}
+.ask-jump:hover{width:290px;align-items:stretch;padding:10px 12px;
+  background:rgba(255,255,255,.94);border:1px solid var(--line);
+  border-radius:8px;box-shadow:0 3px 16px rgba(20,40,80,.10)}
 .ask-jump-hint{display:none}
 /* 最小化：列表始终显示，只露小横线；固定 18 条，顶部渐隐 */
 .ask-jump-list{display:flex;width:100%;flex-direction:column;gap:4px;overflow:hidden;
