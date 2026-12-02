@@ -251,6 +251,8 @@ export default function IndexPage() {
   const [retriedIds, setRetriedIds] = useState<Set<number>>(new Set())
   // 侧栏当前提问下标：默认最后一条；点击某条后切到那条；hover 展开时滚到它
   const [jumpActive, setJumpActive] = useState(-1)
+  // 侧栏窗口起点：只有当前项碰到窗口边缘才跳，平时固定不动（当前条在窗口内自由移动）
+  const [jumpWindowStart, setJumpWindowStart] = useState(0)
   const jumpListRef = useRef<HTMLDivElement>(null)
   const jumpClickLock = useRef(false)  // 点击跳转后短暂锁定，避免滚动重算覆盖高亮
   const userActiveScroll = useRef(false)  // 用户主动滚动标记（在scroll事件里重算，wheel里算会滞后）
@@ -293,17 +295,25 @@ export default function IndexPage() {
     if (!el || jumpClickLock.current) return
     const bubbles = el.querySelectorAll('.msg-group.user')
     if (!bubbles.length) return
+    let idx: number
     // 贴底时（看到最新一条问答）直接锁定最后一条：
-    // 最后一个用户气泡上方还有它的回答，用「视口顶部+120」会算成倒数第二条。
+    // 最后一个用户气泡下方还有它的回答，用「视口顶部+120」会算成倒数第二条。
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) {
-      const last = bubbles.length - 1
-      setJumpActive(prev => prev === last ? prev : last)
-      return
+      idx = bubbles.length - 1
+    } else {
+      const top = el.getBoundingClientRect().top + 120   // 顶部留 120px 容差
+      idx = 0
+      bubbles.forEach((b, i) => { if ((b as HTMLElement).getBoundingClientRect().top <= top) idx = i })
     }
-    const top = el.getBoundingClientRect().top + 120   // 顶部留 120px 容差
-    let idx = 0
-    bubbles.forEach((b, i) => { if ((b as HTMLElement).getBoundingClientRect().top <= top) idx = i })
     setJumpActive(prev => prev === idx ? prev : idx)
+    // 窗口滞回：当前项在窗口内自由移动；只有碰到上/下边缘才把窗口跳一下，
+    // 让当前项回到第 JUMP_CENTER 位，然后继续滚。
+    setJumpWindowStart(prev => {
+      if (idx < prev || idx >= prev + JUMP_WINDOW) {
+        return Math.max(0, Math.min(idx - JUMP_CENTER, Math.max(0, bubbles.length - JUMP_WINDOW)))
+      }
+      return prev
+    })
   }
 
   function onScrollArea() {
@@ -493,10 +503,8 @@ export default function IndexPage() {
   // 侧栏固定 18 条窗口：最小化和展开是同一批，当前项固定落在第 13 条，
   // 这样两边视角一一对应，不会「最小化看前18条、展开却滚到第60条」
   const JUMP_WINDOW = 18
-  const JUMP_CENTER = 7   // 当前项落在窗口第8位，展开限高内一定可见
-  const jumpStart = Math.max(0, Math.min(
-    (jumpActive < 0 ? userMsgs.length - 1 : jumpActive) - JUMP_CENTER,
-    Math.max(0, userMsgs.length - JUMP_WINDOW)))
+  const JUMP_CENTER = 7   // 当前项碰边缘时跳回窗口第8位
+  const jumpStart = jumpWindowStart
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
   // busy 必须按「当前会话」实时派生：新建会话后 currentId 变了，
   // 旧会话仍在回答不该让新会话也显示排队/停止（sending 是全局标志会串台）
