@@ -15,6 +15,11 @@ import {
 import { mapWithConcurrency } from './concurrent'
 
 describe('normalizeMarkdown', () => {
+  it('并列加粗小标题统一顶格，去掉不一致的列表符号', () => {
+    const out = normalizeMarkdown('**预报**：加快建设\n- **预警**：强化分析\n**预演**：依托模型\n- **预案**：优化调度')
+    expect(out).toBe('**预报**：加快建设\n**预警**：强化分析\n**预演**：依托模型\n**预案**：优化调度')
+  })
+
   it('给标题后不空格的 Markdown 补空格', () => {
     expect(normalizeMarkdown('###一、总体要求')).toBe('### 一、总体要求')
     expect(normalizeMarkdown('####1.小节')).toBe('#### 1.小节')
