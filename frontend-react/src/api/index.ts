@@ -169,7 +169,6 @@ export const adminApi = {
   passwordResets: () => http.get<unknown[]>('/api/admin/password-resets'),
   approveReset: (id: string) => http.post(`/api/admin/password-resets/${encodeURIComponent(id)}/approve`),
   rejectReset: (id: string) => http.post(`/api/admin/password-resets/${encodeURIComponent(id)}/reject`),
-  exportUsers: () => http.get<Blob>('/api/admin/users/export'),
 
   orgs: () => http.get<Array<Record<string, unknown>>>('/api/orgs'),
   createOrg: (body: unknown) => http.post('/api/admin/orgs', body),

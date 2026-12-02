@@ -146,10 +146,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const workbenchFromServer = auth.menus.filter(m => m.allowed && m.group === 'workbench:root'
     && String(m.href).replace(/^\//, '') !== 'profile.html'
     && !TOOL_PAGES.includes(String(m.href)))
-  const workbenchItems = workbenchFromServer.length ? workbenchFromServer : [
-    { href: 'index.html', name: '智能问答', allowed: auth.has('chat:use') },
-    { href: 'manage.html', name: '知识库文档', allowed: auth.has('doc:read') }
-  ].filter(m => m.allowed)
+  // 服务端菜单是唯一来源：拿不到就显示空，不造兜底菜单掩盖契约问题
+  const workbenchItems = workbenchFromServer
 
   const adminGroups = auth.navGroups
     .filter(g => g.code.startsWith('console.'))

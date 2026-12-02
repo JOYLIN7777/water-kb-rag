@@ -83,17 +83,31 @@ public class PermissionCatalog {
         this.seedMapper = seedMapper;
     }
 
+    /** 结构同步版本：只在老库迁移到新导航时跑一次，之后不再覆盖管理员改过的结构 */
+    private static final String STRUCTURE_VERSION = "2026-12-02-perm-node-structure-once";
+
     @PostConstruct
     public void init() {
         List<Map<String, Object>> builtins = builtInNodes();
+        // 内置节点缺失时补种（已有节点不动）
         for (Map<String, Object> n : builtins) {
             seedMapper.seedPermissionNode(n);
         }
-        // 存量内置节点按真实导航重排（结构字段以种子为准，避免老库层级对不上页面）；
-        // 名称只在仍是旧名时改，管理员改过的显示名保留。
-        for (Map<String, Object> n : builtins) {
-            seedMapper.syncPermissionNode(n);
+        // 结构同步（父节点/路由/排序/图标）只做一次版本化迁移：
+        // 旧实现每次启动都 UPDATE，管理员在后台改过的层级/路由/排序/图标重启后全被覆盖。
+        try {
+            if (seedMapper.hasMigration(STRUCTURE_VERSION) == 0) {
+                for (Map<String, Object> n : builtins) {
+                    seedMapper.syncPermissionNode(n);
+                }
+                seedMapper.markMigration(STRUCTURE_VERSION);
+            }
+        } catch (Exception e) {
+            // 表不可用时跳过，下次启动重试（版本未标记）
+            org.slf4j.LoggerFactory.getLogger(PermissionCatalog.class)
+                    .warn("权限节点结构同步跳过：{}", e.getMessage());
         }
+        // 旧名改新名：SQL 层限定只改仍是旧名的记录（幂等，不覆盖管理员改过的显示名）
         RENAMES.forEach((code, pair) -> seedMapper.renamePermissionNode(code, pair[0], pair[1]));
     }
 

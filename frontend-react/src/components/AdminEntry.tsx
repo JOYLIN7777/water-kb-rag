@@ -6,13 +6,6 @@ import type { MenuItem } from '@/types'
 /** 后台入口目标页：只认真正的管理权限码。
  *  原来把 usage:read 也列进去，审计员/分析员只因为能看用量统计，
  *  就在问答页看到「管理后台」按钮，点进去侧栏几乎全是空白——属于越权露出入口。 */
-/** 兜底：仅在 /api/auth/permissions 未返回菜单时启用，正常路径一律服务端优先 */
-const FALLBACK_PAGES: Array<[string, string]> = [
-  ['admin:access', 'users.html'], ['user:read', 'users.html'], ['org:read', 'org.html'],
-  ['role:read', 'roles.html'], ['perm:read', 'perms.html'], ['admin:docs', 'docs.html'],
-  ['model:read', 'models.html'], ['usage:read', 'usage.html'],
-  ['loginlog:read', 'loginlogs.html'], ['audit:read', 'audit.html']
-]
 /** 后台页路径：由服务端菜单 group=console.* 推导，这里只留最小兜底 */
 const ADMIN_PATHS = /admin\.html|admin-profile\.html|users\.html|org\.html|roles\.html|perms\.html|docs\.html|models\.html|usage\.html|loginlogs\.html|audit\.html/
 
@@ -33,10 +26,9 @@ export default function AdminEntry() {
   const consoleItems = consoleMenus(auth)
   const firstAdmin = consoleItems[0]
   // 只有 console.* 分组里有可用页面才露入口；纯业务权限（usage:read 等）不再触发入口
-  const target = auth.loaded && auth.has('chat:use')
-    ? (firstAdmin ? String(firstAdmin.href).replace(/^\//, '')
-       : auth.menus.length ? undefined : (FALLBACK_PAGES.find(p => auth.has(p[0])) || [])[1])
-    : undefined
+  // 服务端菜单是唯一来源：没有可用的后台页就不露入口，不靠前端猜路径
+  const target = auth.loaded && auth.has('chat:use') && firstAdmin
+    ? String(firstAdmin.href).replace(/^\//, '') : undefined
 
   if (inAdmin || !target) return <span id="adminEntrySlot" className="admin-slot" />
   return (

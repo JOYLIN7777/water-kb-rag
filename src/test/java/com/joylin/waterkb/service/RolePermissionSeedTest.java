@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.common.RoleSeedInitializer;
 import com.joylin.waterkb.mapper.RolePermissionMapper;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
 import org.junit.jupiter.api.Test;
@@ -12,40 +13,64 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
- * 角色种子初始化：用户改过的权限在重启后不能被种子补回来。
+ * 角色权限真相源：运行期 RolePermissions 只读库；种子只在全新库写一次。
  */
 class RolePermissionSeedTest {
 
     @Test
-    void 已初始化角色不再写种子权限() {
+    void 运行期只从库加载不写种子() {
         RolePermissionMapper mapper = mock(RolePermissionMapper.class);
         SchemaSeedMapper seed = mock(SchemaSeedMapper.class);
-        PermissionCatalog catalog = mock(PermissionCatalog.class);
-        // 库里 viewer 已有一条权限（用户删过其他种子权限后的状态）
         when(mapper.listAllPermissions()).thenReturn(List.of(Map.of("role", "viewer", "permission", "chat:use")));
         when(mapper.listAllNames()).thenReturn(List.of());
 
-        RolePermissions rp = new RolePermissions(catalog, mapper, seed);
+        RolePermissions rp = new RolePermissions(mock(PermissionCatalog.class), mapper);
         rp.init();
 
-        // viewer 已有权限记录 → 不得再调用 seedRolePermission（否则删掉的权限会复活）
-        verify(seed, never()).seedRolePermission(eq("viewer"), anyString());
-        // 角色名称仍可安全写入（ON CONFLICT DO NOTHING）
-        verify(seed, atLeastOnce()).seedRoleName(eq("viewer"), anyString());
+        // 只查询库，不触发任何种子写入
+        verify(seed, never()).seedRolePermission(anyString(), anyString());
+        verify(mapper).listAllPermissions();
     }
 
     @Test
-    void 全新角色仍然写全部种子权限() {
-        RolePermissionMapper mapper = mock(RolePermissionMapper.class);
-        SchemaSeedMapper seed = mock(SchemaSeedMapper.class);
-        PermissionCatalog catalog = mock(PermissionCatalog.class);
-        when(mapper.listAllPermissions()).thenReturn(List.of());
-        when(mapper.listAllNames()).thenReturn(List.of());
+    void 现有库升级只打版本标记不写种子() {
+        RolePermissionMapper roleMapper = mock(RolePermissionMapper.class);
+        SchemaSeedMapper seedMapper = mock(SchemaSeedMapper.class);
+        // 已有角色数据（模拟用户改过权限的库）
+        when(seedMapper.hasMigration(anyString())).thenReturn(0);
+        when(roleMapper.listAllNames()).thenReturn(List.of(Map.of("role", "viewer", "roleName", "只读用户")));
+        when(roleMapper.listAllPermissions()).thenReturn(List.of(Map.of("role", "viewer", "permission", "chat:use")));
 
-        RolePermissions rp = new RolePermissions(catalog, mapper, seed);
-        rp.init();
+        new RoleSeedInitializer(roleMapper, seedMapper).init();
 
-        // viewer 种子有 4 条权限，全新库应全部写入
-        verify(seed, times(4)).seedRolePermission(eq("viewer"), anyString());
+        verify(seedMapper, never()).seedRolePermission(anyString(), anyString());
+        verify(seedMapper).markMigration(anyString());
+    }
+
+    @Test
+    void 全新空库写一次种子并打标记() {
+        RolePermissionMapper roleMapper = mock(RolePermissionMapper.class);
+        SchemaSeedMapper seedMapper = mock(SchemaSeedMapper.class);
+        when(seedMapper.hasMigration(anyString())).thenReturn(0);
+        when(roleMapper.listAllNames()).thenReturn(List.of());
+        when(roleMapper.listAllPermissions()).thenReturn(List.of());
+
+        new RoleSeedInitializer(roleMapper, seedMapper).init();
+
+        // viewer 种子 4 条权限，全新库应全部写入
+        verify(seedMapper, times(4)).seedRolePermission(eq("viewer"), anyString());
+        verify(seedMapper).markMigration(anyString());
+    }
+
+    @Test
+    void 已有版本标记直接跳过() {
+        RolePermissionMapper roleMapper = mock(RolePermissionMapper.class);
+        SchemaSeedMapper seedMapper = mock(SchemaSeedMapper.class);
+        when(seedMapper.hasMigration(anyString())).thenReturn(1);
+
+        new RoleSeedInitializer(roleMapper, seedMapper).init();
+
+        verifyNoInteractions(roleMapper);
+        verify(seedMapper, never()).markMigration(anyString());
     }
 }
