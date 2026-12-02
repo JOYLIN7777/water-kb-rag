@@ -17,7 +17,6 @@ export interface ChatMessageExt extends ChatMessage {
 }
 
 interface ChatState {
-  suggestionPoolIndex: number
   sessions: SessionItem[]
   currentId: string
   messages: ChatMessageExt[]          // 当前会话消息（视图）
@@ -44,7 +43,6 @@ interface ChatState {
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
-  suggestionPoolIndex: 0,
   sessions: [],
   currentId: '',
   messages: [],
@@ -167,21 +165,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   loadSuggestions: async (refresh = false) => {
-    // 本地兜底批次：换一批时先瞬时轮换，不等后端，避免首次建池时的卡顿感
-    const pools = [
-      ['云溪水库的汛限水位是多少？', '闸门开启有哪些操作原则？', '水库调度遵循哪些基本原则？', '数字孪生在水利中有哪些应用？'],
-      ['大王滩水库的主要功能是什么？', '防洪限制水位如何动态调整？', '水库溢洪道有哪些调度规则？', '水质监测数据如何解读？'],
-      ['洪水预报调度包含哪些关键环节？', '设备预警的触发条件是什么？', '水利工程除险加固有哪些要求？', '水土保持设计遵循哪些规范？'],
-      ['知识库支持哪些文档格式？', '如何实现多轮追问与会话分支？', '引用片段如何定位到原文？', '系统支持图片问答吗？']
-    ]
-    const idx = refresh ? (get().suggestionPoolIndex + 1) % pools.length : get().suggestionPoolIndex
-    if (refresh) {
-      set({ suggestionPoolIndex: idx, suggestions: pools[idx] })  // 先本地瞬时切换
-    }
+    // 推荐问题必须来自后端基于当前用户可见知识库生成；不再用硬编码假问题兜底，
+    // 否则无文档用户也会看到假推荐。后端返回空就清空，界面据此不显示推荐区。
     try {
       const list = await chatApi.suggestions(refresh)
-      if (Array.isArray(list) && list.length) set({ suggestions: list.slice(0, 4) })
-    } catch { /* 本地兜底已显示，后端失败不影响 */ }
+      set({ suggestions: Array.isArray(list) ? list.slice(0, 4) : [] })
+    } catch {
+      set({ suggestions: [] })   // 后端失败也不显示假推荐
+    }
   },
 
   reset: () => {

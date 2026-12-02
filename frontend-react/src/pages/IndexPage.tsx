@@ -581,13 +581,15 @@ export default function IndexPage() {
             <div className="welcome-mark has-logo"><img className="brand-logo" src="/assets/logo.svg" alt="" /></div>
             <h1>水利知识库智能问答</h1>
             <p>上传规程、报告或表格文档后，基于知识库内容提问。回答下方会标注引用的原文片段，支持多轮追问与会话分支。</p>
-            <div className="quick-list" id="quickList">
-              {chat.suggestions.map((s, i) => <button className="quick-item" key={i} onClick={() => fillQuestion(s)}>{s}</button>)}
-            </div>
-            <div className="quick-tip" id="quickTip">
-              点击问题直接提问 ·
-              <button className="quick-refresh" onClick={() => void chat.loadSuggestions(true)}>换一批</button>
-            </div>
+            {chat.suggestions.length > 0 && <>
+              <div className="quick-list" id="quickList">
+                {chat.suggestions.map((s, i) => <button className="quick-item" key={i} onClick={() => fillQuestion(s)}>{s}</button>)}
+              </div>
+              <div className="quick-tip" id="quickTip">
+                点击问题直接提问 ·
+                <button className="quick-refresh" onClick={() => void chat.loadSuggestions(true)}>换一批</button>
+              </div>
+            </>}
           </div>
         ) : (
           <div className="messages" id="messages">

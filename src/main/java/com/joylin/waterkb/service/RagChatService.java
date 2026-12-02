@@ -46,8 +46,19 @@ public class RagChatService {
 
     /**
      * 推荐问题批次池：一次生成多批，换一批时直接轮换，不再实时调模型。
+     * 按用户可见范围分区（tenant+user），杜绝 A 用户生成的推荐串给 B 用户——
+     * 检索本身虽按权限过滤，但池是缓存，不隔离就等于绕过权限。
      */
-    private volatile SuggestionPool suggestionPool;
+    private final java.util.concurrent.ConcurrentHashMap<String, SuggestionPool> suggestionPools =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 当前用户推荐池的 key：tenant+user 完全隔离（同部门不同用户也不共用） */
+    private String suggestionKey() {
+        com.joylin.waterkb.security.UserContext.CurrentUser u = com.joylin.waterkb.security.UserContext.get();
+        if (u == null) return "anonymous";
+        return (u.tenantId() == null ? "default" : u.tenantId()) + "::"
+                + (u.userId() == null ? "anonymous" : u.userId());
+    }
 
     /**
      * 推荐问题批次池，持有若干批与轮换游标
@@ -375,7 +386,8 @@ public class RagChatService {
 
     public List<String> suggestQuestions(String[] seeds, int count, boolean refresh) {
         long now = System.currentTimeMillis();
-        SuggestionPool pool = suggestionPool;
+        String poolKey = suggestionKey();
+        SuggestionPool pool = suggestionPools.get(poolKey);
         if (pool != null && now - pool.createdAt < 30 * 60 * 1000 && !pool.batches.isEmpty()) {
             // 换一批直接从池里轮换，零模型调用；非刷新取当前批次
             return refresh ? pool.next() : pool.batches.get(0);
@@ -446,7 +458,7 @@ public class RagChatService {
                 batches.add(List.copyOf(out.subList(i, Math.min(i + count, out.size()))));
             }
             SuggestionPool fresh = new SuggestionPool(batches);
-            suggestionPool = fresh;
+            suggestionPools.put(poolKey, fresh);
             // 首次已经消费了第 0 批，游标后移一位，避免下次刷新拿到同一批
             fresh.cursor.incrementAndGet();
             return batches.get(0);
