@@ -24,7 +24,8 @@ export async function streamChat(
   if (!r.ok) {
     let m = '请求失败'
     try { m = (await r.json() as { message?: string }).message || m } catch { /* 非JSON */ }
-    throw new AppError(m, r.status)
+    // 401 用中文友好提示，屏蔽后端英文技术文案
+    throw new AppError(r.status === 401 ? '登录已过期，请重新登录' : m, r.status)
   }
   if (!r.body) throw new AppError('浏览器不支持流式响应')
   const reader = r.body.getReader()

@@ -31,7 +31,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!r.ok) {
     let backendMsg: string | undefined
     try { backendMsg = (await r.json() as { message?: string }).message } catch { /* 非 JSON */ }
-    throw new AppError(msg(r.status, backendMsg), r.status)
+    // 401 的后端文案是英文技术描述（Invalid or expired bearer token），
+    // 统一用中文友好提示；其余错误优先展示后端的具体原因（如"知识库中不存在文档：XX"）
+    const text = r.status === 401 ? msg(401) : msg(r.status, backendMsg)
+    throw new AppError(text, r.status)
   }
   if (r.status === 204) return undefined as T
   const ct = r.headers.get('Content-Type') || ''

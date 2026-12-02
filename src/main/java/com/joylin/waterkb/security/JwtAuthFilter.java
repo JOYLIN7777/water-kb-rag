@@ -117,6 +117,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        mapper.writeValue(response.getWriter(), com.joylin.waterkb.vo.ApiResponse.error(UNAUTHORIZED, reason));
+        // 日志保留英文原因便于排查，响应给用户用中文友好提示
+        String userMessage = "登录已过期或无效，请重新登录";
+        mapper.writeValue(response.getWriter(), com.joylin.waterkb.vo.ApiResponse.error(UNAUTHORIZED, userMessage));
     }
 }
