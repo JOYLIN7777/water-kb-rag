@@ -80,9 +80,20 @@ public class UsageController {
 
         try {
             LocalDate today = LocalDate.now(ZONE);
-            JsonNode day = call(range(today.atStartOfDay(ZONE), today.plusDays(1).atStartOfDay(ZONE), "day"));
-            JsonNode month = call(range(today.withDayOfMonth(1).atStartOfDay(ZONE),
-                    today.plusMonths(1).withDayOfMonth(1).atStartOfDay(ZONE), "month"));
+            // 两次官方 API 并发（各 15s 超时）：串行时打开用量页最长阻塞 30s
+            var dayFuture = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    return call(range(today.atStartOfDay(ZONE), today.plusDays(1).atStartOfDay(ZONE), "day"));
+                } catch (Exception e) { throw new java.util.concurrent.CompletionException(e); }
+            });
+            var monthFuture = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    return call(range(today.withDayOfMonth(1).atStartOfDay(ZONE),
+                            today.plusMonths(1).withDayOfMonth(1).atStartOfDay(ZONE), "month"));
+                } catch (Exception e) { throw new java.util.concurrent.CompletionException(e); }
+            });
+            JsonNode day = dayFuture.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            JsonNode month = monthFuture.get(20, java.util.concurrent.TimeUnit.SECONDS);
 
             Map<String, Object> dayTotals = new LinkedHashMap<>();
             accumulate(dayTotals, day);

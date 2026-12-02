@@ -25,7 +25,15 @@ public class HttpWaterDataProvider implements WaterDataProvider {
     @Value("${water.data.http.token:}")
     private String token;
 
-    private final RestClient client = RestClient.create();
+    /** 外部水文接口超时：假死时不能无限挂住请求线程 */
+    private final RestClient client;
+    {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(java.time.Duration.ofSeconds(3));
+        factory.setReadTimeout(java.time.Duration.ofSeconds(10));
+        client = RestClient.builder().requestFactory(factory).build();
+    }
 
     @Override
     public String sourceName() { return "http"; }

@@ -64,8 +64,14 @@ public class ChatController {
      */
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> chat(@RequestBody @Valid ChatRequest req) {
+        // 请求线程先捕获身份快照：subscribeOn 会把后续计算移到 boundedElastic 线程，
+        // 那里没有 Filter 的 ThreadLocal，不带上就会变成 anonymous（多租户串台）。
+        final com.joylin.waterkb.security.UserContext.CurrentUser principal =
+                com.joylin.waterkb.security.UserContext.get();
         // 全部 CHAT 模型被禁用时明确告诉用户，而不是让它变成一次「连接中断」网络错误
         return Flux.defer(() -> {
+            // boundedElastic 线程恢复身份；流结束统一清理，避免线程复用串给下一个请求
+            com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
             com.joylin.waterkb.model.ModelConfig chosen = req.modelId() == null
                     ? models.findActive("CHAT") : models.findById(req.modelId());
             if (chosen == null || !"CHAT".equalsIgnoreCase(chosen.getType()) || !chosen.isEnabled()) {
@@ -74,7 +80,11 @@ public class ChatController {
                         .build());
             }
             return ragChatService.chatStream(req.sessionId(), req.question(), req.parentId(), req.modelId(), req.images());
-        });
+        }).doFinally(sig -> com.joylin.waterkb.security.UserContext.clear())
+          .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic());
+        // subscribeOn：把前置检索（Embedding+ES+查库）offload 到 boundedElastic，
+        // 避免 SSE 订阅时这些同步重活占住 Tomcat 请求线程；身份快照在 chatStream 开头
+        // 同步捕获（那时还在请求线程的子任务里，ThreadLocal 可见），不会被这里影响。
     }
 
     /**
