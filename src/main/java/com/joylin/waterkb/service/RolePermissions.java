@@ -104,10 +104,17 @@ public class RolePermissions {
     public void init() {
         if (mapper == null) return;
         try {
-            // 种子仅首次写入：库里已有该角色就不覆盖（后台改过的名称/权限保留）
+            // 种子仅「首次初始化」写入：库里该角色已有的权限记录原样保留，
+            // 包括用户主动删掉的种子权限——重启绝不能把它补回来（否则后台改权限像没改一样）。
+            java.util.Set<String> initializedRoles = new java.util.LinkedHashSet<>();
+            for (Map<String, Object> row : mapper.listAllPermissions()) {
+                Object role = row.get("role");
+                if (role != null) initializedRoles.add(String.valueOf(role).trim());
+            }
             for (Seed seed : loadSeeds()) {
-                seedMapper.seedRoleName(seed.code, seed.name);
-                if (!"admin".equals(seed.code) && !seed.permissions.contains("*")) {
+                seedMapper.seedRoleName(seed.code, seed.name);   // 名称只首次写，ON CONFLICT DO NOTHING
+                if (!"admin".equals(seed.code) && !seed.permissions.contains("*")
+                        && !initializedRoles.contains(seed.code)) {
                     for (String perm : seed.permissions) {
                         seedMapper.seedRolePermission(seed.code, perm);
                     }
