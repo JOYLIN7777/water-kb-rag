@@ -69,6 +69,10 @@ export function normalizeMarkdown(text: string): string {
   let s = String(text || '').replace(/^([ \t]*)(#{1,6})[ \t\u3000]*(?=\S)/gm, '$1$2 ')
   // 模型常用 • / ‣ 当项目符号，marked 只认 -/*/+；不转会导致整行不按列表渲染、加粗也跟着失效
   s = s.replace(/^([ \t]*)[•‣·][ \t]*/gm, '$1- ')
+  // 并列加粗小标题（**预报**：/ **预警**：…）模型有时加 - 有时不加，
+  // marked 会把带 - 的渲染成带圆点列表项、不带的顶格，同一层级显示不一致。
+  // 统一去掉这类行的列表符号，全部顶格加粗。
+  s = s.replace(/^[ \t]*(?:[-*+]|\d+\.)[ \t]+(\*\*[^*\n]+\*\*[：:])/gm, '$1')
   // marked 的 GFM 规则：加粗内容含全角括号（如「**知识大模型（如大禹知水）**」）时
   // 不会识别为 strong，直接显示 **。先转成 HTML 标签，DOMPurify 会保留 strong。
   s = s.replace(/\*\*([^*\n]+)\*\*/g, (_m, inner: string) => {
