@@ -167,9 +167,18 @@ public class DocumentIngestService {
         // 分批向量化入库：DashScope embedding 接口限制单次请求最多 10 条文本，
         // 一次性全量提交会报 400（batch size is invalid），必须按批切分
         int batchSize = Math.max(1, props.getEmbeddingBatchSize());
-        for (int start = 0; start < docs.size(); start += batchSize) {
-            int end = Math.min(start + batchSize, docs.size());
-            vectorStore.add(docs.subList(start, end));
+        int batchNo = 0;
+        try {
+            for (int start = 0; start < docs.size(); start += batchSize) {
+                int end = Math.min(start + batchSize, docs.size());
+                vectorStore.add(docs.subList(start, end));
+                batchNo++;
+            }
+        } catch (Exception e) {
+            // 记录已成功写入的批次数：排障时能判断"残缺到哪一批"，
+            // 不在这里自动删旧切片——重传失败时保留旧版本比留下空白更安全。
+            log.error("文档入库失败：{}，已写入 {} 批后中断，请重新上传完整文档", fileName, batchNo, e);
+            throw e;
         }
         log.info("文档入库完成：{}，共 {} 个切片（{} 批），{} 字符",
                 fileName, chunks.size(), (chunks.size() + batchSize - 1) / batchSize, text.length());
@@ -424,7 +433,8 @@ public class DocumentIngestService {
      * 文件名通过 Metadata.RESOURCE_NAME_KEY 传入，帮助 Tika 更准确地检测格式。
      */
     private String extractByTika(String fileName, byte[] bytes) throws IOException {
-        BodyContentHandler handler = new BodyContentHandler(-1); // -1 = 不限制输出长度
+        // 限制 Tika 输出 10MB：-1 不限制时，超大/畸形文档可撑爆 JVM 堆
+        BodyContentHandler handler = new BodyContentHandler(10 * 1024 * 1024);
         Metadata metadata = new Metadata();
         metadata.set(TikaCoreProperties.RESOURCE_NAME_KEY, fileName);
         try (InputStream in = new ByteArrayInputStream(bytes)) {
