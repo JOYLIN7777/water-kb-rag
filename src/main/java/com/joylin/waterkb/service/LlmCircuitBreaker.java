@@ -30,22 +30,40 @@ public class LlmCircuitBreaker {
     /**
      * 当前是否允许调用大模型。
      */
+    /** 半开试探标记：熔断到期后的第一次调用，失败即立即重新熔断 */
+    private volatile boolean halfOpen = false;
+
     public boolean allowCall() {
         // 熔断期未过：直接拒绝，快速失败，避免每个请求都去撞超时
-        return System.currentTimeMillis() >= openUntilEpochMs;
+        synchronized (this) {
+            if (System.currentTimeMillis() < openUntilEpochMs) return false;
+            if (consecutiveFailures.get() == 0 && openUntilEpochMs > 0) halfOpen = true;
+            return true;
+        }
     }
 
     /**
      * 调用成功：清零失败计数，回到关闭状态
      */
-    public void recordSuccess() {
+    public synchronized void recordSuccess() {
+        // 与 recordFailure 同一把锁：并发下成功清零与失败累加不能交错，
+        // 否则坏模型的失败计数会被并发成功清掉，熔断阈值失效。
         consecutiveFailures.set(0);
+        halfOpen = false;
+        openUntilEpochMs = 0L;   // 半开成功：彻底关闭熔断
     }
 
     /**
      * 调用失败：累计连续失败次数，达到阈值则打开熔断。
      */
     public synchronized void recordFailure() {
+        // 半开试探失败：立即重新熔断，不等累计到阈值（否则坏模型会继续被请求 threshold-1 次）
+        if (halfOpen) {
+            halfOpen = false;
+            openUntilEpochMs = System.currentTimeMillis() + props.getBreakerOpenSeconds() * 1000L;
+            consecutiveFailures.set(0);
+            return;
+        }
         int n = consecutiveFailures.incrementAndGet();
         if (n >= props.getBreakerFailureThreshold()) {
             openUntilEpochMs = System.currentTimeMillis() + props.getBreakerOpenSeconds() * 1000L;

@@ -178,8 +178,16 @@ public class EsHybridSearchService {
         return sb.toString();
     }
 
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON_MAPPER =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
     private static String jsonString(String s) {
-        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r") + "\"";
+        // 手写转义漏了 tab/退格/翻页及 0x00-0x1F 控制字符：用户问题含这些字符时
+        // 生成非法 ES DSL → 400 → 检索静默返回空，被误判为"知识库无资料"。
+        try {
+            return JSON_MAPPER.writeValueAsString(s == null ? "" : s);
+        } catch (Exception e) {
+            return "\"\"";  // 理论上不会发生
+        }
     }
 }
