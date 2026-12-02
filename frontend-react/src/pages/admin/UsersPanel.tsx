@@ -78,8 +78,8 @@ export default function UsersPanel() {
   const orgTreeData = (): OrgTreeNode[] => {
     const build = (parent: string): OrgTreeNode[] =>
       orgChildren(parent).map(o => ({ value: o.key, title: o.name, children: build(o.key) }))
-    const nodes = build('')
-    return nodes.length ? nodes : [{ value: 'default', title: '顶层组织' }]
+    // 组织数据以服务端为准：为空就显示空，不造假的顶层组织
+    return build('')
   }
 
   const filtered = useMemo(() => {

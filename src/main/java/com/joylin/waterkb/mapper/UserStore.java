@@ -246,8 +246,10 @@ public class UserStore {
     public boolean changePassword(String username, String oldPassword, String newPassword) {
         UserAccount u = authenticate(username, oldPassword);
         if (u == null || newPassword == null || newPassword.length() < 8) return false;
-        users.put(u.username(), new UserAccount(
-                u.username(), hasher.hash(newPassword), u.groups(), u.tenant(), u.displayName(), u.enabled()));
+        UserAccount next = new UserAccount(
+                u.username(), hasher.hash(newPassword), u.groups(), u.tenant(), u.displayName(), u.enabled());
+        users.put(u.username(), next);
+        persist(next);   // 必须落库，否则重启后用户自助改的密码丢失（与 resetPassword 一致）
         log.info("用户 {} 密码已更新", u.username());
         return true;
     }

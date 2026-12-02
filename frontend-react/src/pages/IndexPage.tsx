@@ -245,7 +245,6 @@ export default function IndexPage() {
   const imageInput = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [attachImages, setAttachImages] = useState<string[]>([])
-  const [ctxOverrides, setCtxOverrides] = useState<Record<number, number>>({})
   // 当前用户自己的上下文窗口偏好（per-user，不影响其他用户）
   const [myCtx, setMyCtx] = useState<{ contextWindow: number; contextWindows: number[] } | null>(null)
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
@@ -822,9 +821,11 @@ export default function IndexPage() {
                   <div className="ctx-foot">{(ctxWindow / 1000).toFixed(0)}K 上下文 · {ctxWindow >= 200000 ? '超长' : '标准'}</div>
                   {(() => {
                     const m = chatModels.find(x => x.id === modelId) || chatModels.find(x => x.active)
-                    let steps: number[] = []
-                    try { steps = JSON.parse(m?.contextWindows || '[]') as number[] } catch { steps = [] }
-                    if (!steps.length) steps = [32000, 64000, 128000, 256000]
+                    // 档位以后端下发的用户偏好为准，前端不写死（避免前后端双份真相源）
+                    const steps: number[] = myCtx?.contextWindows?.length
+                      ? myCtx.contextWindows
+                      : myCtx?.contextWindow ? [myCtx.contextWindow] : []
+                    if (!steps.length) return null
                     const idx = Math.max(0, steps.indexOf(ctxWindow))
                     const commit = () => {
                       if (sliderDraft == null || !m?.id) return
@@ -833,7 +834,6 @@ export default function IndexPage() {
                       if (target === ctxWindow) return
                       void chatApi.updateMyContextWindow(target).then(v => {
                         setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows })
-                        setCtxOverrides(prev => ({ ...prev, [m.id]: target }))
                         message.success('已设为 ' + formatWindow(target))
                       }).catch((err: unknown) => message.error('调整失败：' + errMsg(err)))
                     }
@@ -866,7 +866,7 @@ export default function IndexPage() {
               {modelOpen && <div className="model-menu" style={detailPos ? { left: detailPos.left, top: detailPos.top } : undefined}>
                 <div className="model-menu-list">
                   {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000 }, ...chatModels].map(m => {
-                    const shown = ctxOverrides[m.id] ?? m.contextWindow ?? 128000
+                    const shown = m.contextWindow ?? 128000
                     return <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
                       onMouseMove={() => { if (hoverModel?.id !== m.id) { setHoverModel(m); setCtxLevel3(false) } }}
                       onClick={() => {
@@ -900,7 +900,6 @@ export default function IndexPage() {
                                 void chatApi.updateMyContextWindow(n).then(v => {
                                   setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows })
                                   setHoverModel(prev => prev ? { ...prev, contextWindow: n } : prev)
-                                  setCtxOverrides(prev => ({ ...prev, [hoverModel.id]: n }))
                                   message.success('上下文窗口已更新')
                                 }).catch((e: unknown) => message.error('更新失败：' + errMsg(e)))
                               }

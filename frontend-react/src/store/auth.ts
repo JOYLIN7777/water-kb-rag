@@ -35,7 +35,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   loading: false,
 
   has: (perm) => {
-    if (!perm) return true
+    // 企业级默认拒绝：传空权限码说明调用方有 bug，不能当放行
+    if (!perm) return false
     if (get().isAdmin()) return true
     return get().permissions.includes(perm)
   },
