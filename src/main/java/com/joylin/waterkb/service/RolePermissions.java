@@ -1,7 +1,7 @@
 package com.joylin.waterkb.service;
 
 import com.joylin.waterkb.mapper.RolePermissionMapper;
-import com.joylin.waterkb.mapper.SchemaSeedMapper;
+import com.joylin.waterkb.common.RoleSeeds;
 
 import jakarta.annotation.PostConstruct;
 import org.springframework.context.annotation.DependsOn;
@@ -26,38 +26,9 @@ public class RolePermissions {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RolePermissions.class);
 
     /**
-     * 角色种子从 roles.json 读取（仅首次启动写入 role_definitions / role_permissions），
-     * 运行期一律以库为准：后台角色定义页可直接新增角色、改名、改权限，不需要改代码。
-     */
-    private static final class Seed {
-        final String code, name;
-        final java.util.Set<String> permissions;
-        Seed(String code, String name, java.util.Set<String> permissions) {
-            this.code = code; this.name = name; this.permissions = permissions;
-        }
-    }
-    private static java.util.List<Seed> loadSeeds() {
-        try (java.io.InputStream in = RolePermissions.class.getClassLoader().getResourceAsStream("roles.json")) {
-            if (in == null) throw new IllegalStateException("roles.json 不存在");
-            com.fasterxml.jackson.databind.JsonNode root =
-                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(in);
-            java.util.List<Seed> out = new java.util.ArrayList<>();
-            for (com.fasterxml.jackson.databind.JsonNode n : root.path("roles")) {
-                java.util.Set<String> perms = new java.util.LinkedHashSet<>();
-                for (com.fasterxml.jackson.databind.JsonNode p : n.path("permissions")) perms.add(p.asText());
-                out.add(new Seed(n.path("code").asText(), n.path("name").asText(), perms));
-            }
-            return out;
-        } catch (Exception e) {
-            throw new IllegalStateException("角色种子读取失败：" + e.getMessage(), e);
-        }
-    }
-
-    /**
      * 可为 null：单测与无数据库环境只用内置默认
      */
     private final RolePermissionMapper mapper;
-    private final SchemaSeedMapper seedMapper;
     /**
      * 权限节点目录：自定义权限码的合法性校验来源
      */
@@ -77,12 +48,13 @@ public class RolePermissions {
      * 无数据库环境（单测）：用 roles.json 种子初始化内存视图，不写库
      */
     public RolePermissions() {
-        this.catalog = null; this.mapper = null; this.seedMapper = null;
+        this.catalog = null; this.mapper = null;
         Map<String, Set<String>> fromSeed = new LinkedHashMap<>();
         Map<String, String> names = new LinkedHashMap<>();
-        for (Seed seed : loadSeeds()) {
-            names.put(seed.code, seed.name);
-            if (!seed.permissions.contains("*")) fromSeed.put(seed.code, seed.permissions);
+        // 单测环境无数据库，用种子定义建内存视图（不写库）
+        for (RoleSeeds.Seed seed : RoleSeeds.load()) {
+            names.put(seed.code(), seed.name());
+            if (!seed.permissions().contains("*")) fromSeed.put(seed.code(), seed.permissions());
         }
         this.effective = Map.copyOf(fromSeed);
         this.roleNames = Map.copyOf(names);
@@ -91,39 +63,20 @@ public class RolePermissions {
     /**
      * 兼容单测：不接 Mapper。
      */
-    public RolePermissions(PermissionCatalog catalog) { this(catalog, null, null); }
+    public RolePermissions(PermissionCatalog catalog) { this(catalog, null); }
 
     @Autowired
-    public RolePermissions(PermissionCatalog catalog, RolePermissionMapper mapper, SchemaSeedMapper seedMapper) {
+    public RolePermissions(PermissionCatalog catalog, RolePermissionMapper mapper) {
         this.catalog = catalog;
         this.mapper = mapper;
-        this.seedMapper = seedMapper;
     }
 
     @PostConstruct
     public void init() {
-        if (mapper == null) return;
-        try {
-            // 种子仅「首次初始化」写入：库里该角色已有的权限记录原样保留，
-            // 包括用户主动删掉的种子权限——重启绝不能把它补回来（否则后台改权限像没改一样）。
-            java.util.Set<String> initializedRoles = new java.util.LinkedHashSet<>();
-            for (Map<String, Object> row : mapper.listAllPermissions()) {
-                Object role = row.get("role");
-                if (role != null) initializedRoles.add(String.valueOf(role).trim());
-            }
-            for (Seed seed : loadSeeds()) {
-                seedMapper.seedRoleName(seed.code, seed.name);   // 名称只首次写，ON CONFLICT DO NOTHING
-                if (!"admin".equals(seed.code) && !seed.permissions.contains("*")
-                        && !initializedRoles.contains(seed.code)) {
-                    for (String perm : seed.permissions) {
-                        seedMapper.seedRolePermission(seed.code, perm);
-                    }
-                }
-            }
-            refresh();
-        } catch (Exception e) {
-            // 持久化表不可用时保持空视图（默认拒绝），不臆造权限
-        }
+        // 数据库是唯一真相源：只从库加载，不在运行期写种子。
+        // 首次建库的角色种子由 RoleSeedInitializer 用版本标记做一次性初始化，
+        // 之后用户改的权限/名称重启绝不被覆盖。
+        refresh();
     }
 
     /**
