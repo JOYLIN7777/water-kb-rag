@@ -117,7 +117,12 @@ export const chatApi = {
   createSession: (sessionId: string, title = '') =>
     http.post('/api/chat/sessions', { sessionId, title }),
   clearSession: (id: string) => http.delete(`/api/chat/sessions/${encodeURIComponent(id)}`),
-  suggestions: (refresh = false) => http.get<string[]>('/api/chat/suggestions?refresh=' + (refresh ? 'true' : 'false'))
+  suggestions: (refresh = false) => http.get<string[]>('/api/chat/suggestions?refresh=' + (refresh ? 'true' : 'false')),
+  /** 当前用户的上下文窗口偏好及可选档位（per-user，不影响其他用户） */
+  myContextWindow: () => http.get<import('@/types').ContextWindowVO>('/api/chat/my-context-window'),
+  /** 保存当前用户的上下文窗口偏好，只能选模型配置的可选档位 */
+  updateMyContextWindow: (contextWindow: number) =>
+    http.put<import('@/types').ContextWindowVO>('/api/chat/my-context-window', { contextWindow })
 }
 
 export const docApi = {

@@ -11,7 +11,7 @@ import { tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
-import { uploadDocument, modelApi } from '@/api'
+import { uploadDocument, chatApi } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
 import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps, escapeBareUrls } from '@/lib/chatText'
 import { mapWithConcurrency } from '@/lib/concurrent'
@@ -246,6 +246,8 @@ export default function IndexPage() {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [attachImages, setAttachImages] = useState<string[]>([])
   const [ctxOverrides, setCtxOverrides] = useState<Record<number, number>>({})
+  // 当前用户自己的上下文窗口偏好（per-user，不影响其他用户）
+  const [myCtx, setMyCtx] = useState<{ contextWindow: number; contextWindows: number[] } | null>(null)
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
   const [sliderDraft, setSliderDraft] = useState<number | null>(null)
   const [retriedIds, setRetriedIds] = useState<Set<number>>(new Set())
@@ -344,6 +346,10 @@ export default function IndexPage() {
       // 推荐词/模型列表/格式列表都是非关键数据，并行拉取不阻塞首屏渲染。
       await chat.bootstrap()
       void chat.loadSuggestions()
+      // 拉当前用户自己的上下文窗口偏好（per-user），失败就用模型默认
+      void chatApi.myContextWindow()
+        .then(v => setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows }))
+        .catch(() => setMyCtx(null))
       // 所有角色都能拿可选模型列表；可选哪些由管理员在模型设置里配置
       void http.get<Array<{ id: number; name: string; model: string; active?: boolean; isDefault?: boolean; contextWindow?: number; contextWindows?: string }>>('/api/chat/models')
         .then(list => setChatModels((Array.isArray(list) ? list : [])
@@ -474,9 +480,10 @@ export default function IndexPage() {
   }
 
   const msgs = chat.messages
-  // 上下文窗口以模型配置为准；悬浮卡片调整后同步到模型配置，两处保持一致
+  // 上下文窗口优先当前用户自己的偏好；未设置才用模型配置默认值（128K）
   const activeModel = chatModels.find(m => m.id === modelId) || chatModels.find(m => m.active)
   const ctxWindow = (() => {
+    if (myCtx?.contextWindow && myCtx.contextWindow > 0) return myCtx.contextWindow
     const fromModel = Number(activeModel?.contextWindow || 0)
     return Number.isFinite(fromModel) && fromModel > 0 ? fromModel : 128000
   })()
@@ -824,8 +831,8 @@ export default function IndexPage() {
                       const target = steps[sliderDraft]
                       setSliderDraft(null)
                       if (target === ctxWindow) return
-                      void modelApi.updateContextWindow(m.id, target).then(() => {
-                        setChatModels(list => list.map(x => x.id === m.id ? { ...x, contextWindow: target } : x))
+                      void chatApi.updateMyContextWindow(target).then(v => {
+                        setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows })
                         setCtxOverrides(prev => ({ ...prev, [m.id]: target }))
                         message.success('已设为 ' + formatWindow(target))
                       }).catch((err: unknown) => message.error('调整失败：' + errMsg(err)))
@@ -890,8 +897,8 @@ export default function IndexPage() {
                           <div key={n} className={'model-ctx-option' + ((hoverModel.contextWindow || 0) === n ? ' on' : '')}
                             onClick={() => {
                               if (hoverModel.id) {
-                                void modelApi.updateContextWindow(hoverModel.id, n).then(() => {
-                                  setChatModels(list => list.map(m => m.id === hoverModel.id ? { ...m, contextWindow: n } : m))
+                                void chatApi.updateMyContextWindow(n).then(v => {
+                                  setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows })
                                   setHoverModel(prev => prev ? { ...prev, contextWindow: n } : prev)
                                   setCtxOverrides(prev => ({ ...prev, [hoverModel.id]: n }))
                                   message.success('上下文窗口已更新')

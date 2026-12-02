@@ -128,3 +128,13 @@ export interface ChatMessage {
   /** 本轮附带的图片 data URL（多模态问答，仅本地展示不落库） */
   images?: string[]
 }
+
+/** 当前用户上下文窗口偏好出参（后端 ContextWindowVO） */
+export interface ContextWindowVO {
+  /** 当前生效的窗口 tokens；未设置时为系统默认 128000 */
+  contextWindow: number
+  /** 可选窗口档位 tokens，来自模型设置 */
+  contextWindows: number[]
+  /** 是否尚未设置用户偏好、走系统默认值 */
+  defaulted: boolean
+}
