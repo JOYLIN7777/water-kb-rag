@@ -256,8 +256,10 @@ export default function IndexPage() {
   const [jumpWindowStart, setJumpWindowStart] = useState(0)
   const jumpListRef = useRef<HTMLDivElement>(null)
   const jumpClickLock = useRef(false)  // 点击跳转后短暂锁定，避免滚动重算覆盖高亮
-  const userActiveScroll = useRef(false)  // 用户主动滚动标记（在scroll事件里重算，wheel里算会滞后）
-  const userScrollTimer = useRef<number | null>(null)
+  // 代码主动滚动标记：只在 scrollBottom 等程序滚动时置位，scroll 事件消费一次即清。
+  // 旧实现反过来用 wheel/touch 标记「用户在滚」+160ms 超时，惯性滚动/拖拽滚动条/键盘翻页
+  // 都不发 wheel 或超时后失效，导致横条不跟随——改为默认跟随、只排除代码滚动。
+  const programmaticScroll = useRef(false)
   const jumpHovered = useRef(false)  // 侧栏是否展开（展开时主区滚动要同步列表scrollTop）
 
   // 自绘模型浮层：点击浮层与触发器以外区域时自动收起
@@ -287,6 +289,7 @@ export default function IndexPage() {
         const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
         if (!nearBottom) return
       }
+      programmaticScroll.current = true
       el.scrollTop = el.scrollHeight
     })
   }
@@ -331,10 +334,13 @@ export default function IndexPage() {
     const el = scrollRef.current
     if (!el) return
     userScrolledUp.current = el.scrollHeight - el.scrollTop - el.clientHeight > 120
-    // 只在用户主动滚动期间重算：scroll 事件里 scrollTop 已是新值；
-    // wheel 事件里 scrollTop 还是旧值，算出来会滞后一条。
-    // 代码触发的 scrollIntoView 不设 userActiveScroll，所以不会误跳高亮。
-    if (userActiveScroll.current) recomputeJumpByViewport()
+    // 默认所有滚动都重算横条（滚轮/拖拽/键盘/触屏/惯性全覆盖）。
+    // 只排除代码主动滚动：scrollBottom 的标记消费一次即清；jumpClick 有独立锁。
+    if (programmaticScroll.current) {
+      programmaticScroll.current = false
+      return
+    }
+    recomputeJumpByViewport()
   }
 
   useEffect(() => {
@@ -496,23 +502,9 @@ export default function IndexPage() {
   // 会话/消息切换后主动按视口计算一次当前提问，避免初始停留在「最后一条」兜底
   useEffect(() => {
     if (!hasMessages) return
-    const el = scrollRef.current
     // 初始按视口算一次
     const t = setTimeout(() => recomputeJumpByViewport(), 260)  // 晚于 scrollBottom(180ms)，贴底时锁定最新一条
-    // wheel/touch 只标记「用户在滚」，真正重算放在 onScrollArea（scroll事件里scrollTop已是新值）
-    const markUserScroll = () => {
-      userActiveScroll.current = true
-      if (userScrollTimer.current) clearTimeout(userScrollTimer.current)
-      userScrollTimer.current = window.setTimeout(() => { userActiveScroll.current = false }, 160)
-    }
-    el?.addEventListener('wheel', markUserScroll, { passive: true })
-    el?.addEventListener('touchmove', markUserScroll, { passive: true })
-    return () => {
-      clearTimeout(t)
-      if (userScrollTimer.current) clearTimeout(userScrollTimer.current)
-      el?.removeEventListener('wheel', markUserScroll)
-      el?.removeEventListener('touchmove', markUserScroll)
-    }
+    return () => clearTimeout(t)
   }, [chat.currentId, msgs.length])
 
   const userMsgs = msgs.filter(m => m.role === 'user')
@@ -699,16 +691,9 @@ export default function IndexPage() {
                   el.classList.add('msg-located')
                   setTimeout(() => el.classList.remove('msg-located'), 1800)
                 }
-                const sc = scrollRef.current
-                if (sc) {
-                  const unlock = () => {
-                    jumpClickLock.current = false
-                    sc.removeEventListener('wheel', unlock); sc.removeEventListener('touchmove', unlock)
-                  }
-                  sc.addEventListener('wheel', unlock, { passive: true })
-                  sc.addEventListener('touchmove', unlock, { passive: true })
-                  setTimeout(unlock, 8000)
-                }
+                // 平滑滚动结束（或用户中途接管）后解锁；用 scroll 事件而非 wheel，
+                // 否则拖拽滚动条/键盘翻页时锁一直不释放，横条卡死。
+                setTimeout(() => { jumpClickLock.current = false }, 800)
               }}><span className="ask-jump-text">{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}</span><span className="ask-jump-dash" /></button>
           })}
         </div>
