@@ -250,6 +250,7 @@ export default function IndexPage() {
   const [myCtx, setMyCtx] = useState<{ contextWindow: number; contextWindows: number[] } | null>(null)
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
   const [sliderDraft, setSliderDraft] = useState<number | null>(null)
+  const sliderCommittingRef = useRef(false)  // 同步防重：三重事件提交只发一次请求
   const [retriedIds, setRetriedIds] = useState<Set<string>>(new Set())
   // 侧栏当前提问下标：默认最后一条；点击某条后切到那条；hover 展开时滚到它
   const [jumpActive, setJumpActive] = useState(-1)
@@ -833,14 +834,19 @@ export default function IndexPage() {
                     if (!steps.length) return null
                     const idx = Math.max(0, steps.indexOf(ctxWindow))
                     const commit = () => {
+                      if (sliderCommittingRef.current) return
                       if (sliderDraft == null || !m?.id) return
+                      // 同步锁：onPointerUp/onKeyUp/onBlur 可能同一交互里连续触发，
+                      // setState 是异步的，必须靠 ref 立即置位才能防重复请求
+                      sliderCommittingRef.current = true
                       const target = steps[sliderDraft]
                       setSliderDraft(null)
-                      if (target === ctxWindow) return
+                      if (target === ctxWindow) { sliderCommittingRef.current = false; return }
                       void chatApi.updateMyContextWindow(target).then(v => {
                         setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows })
                         message.success('已设为 ' + formatWindow(target))
                       }).catch((err: unknown) => message.error('调整失败：' + errMsg(err)))
+                        .finally(() => { sliderCommittingRef.current = false })
                     }
                     return <div className="ctx-slider-wrap">
                       <input type="range" min={0} max={steps.length - 1} step={1}

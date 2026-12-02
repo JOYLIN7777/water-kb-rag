@@ -14,7 +14,7 @@ export async function streamChat(
   signal?: AbortSignal,
   modelId?: number | null,
   images?: string[]
-): Promise<void> {
+): Promise<boolean> {
   const r = await fetch('/api/chat/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -31,6 +31,7 @@ export async function streamChat(
   const reader = r.body.getReader()
   const decoder = new TextDecoder('utf-8')
   let buffer = ''
+  let sawDone = false
   // 事件块解析抽出来：正常流和流尾残留 buffer 共用，避免最后一段丢事件
   const flushBlocks = () => {
     let i: number
@@ -43,7 +44,7 @@ export async function streamChat(
         if (line.startsWith('event:')) event = line.slice(6).trim()
         else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
       }
-      if (dataLines.length) onEvent(event, dataLines.join('\n'))
+      if (dataLines.length) { if (event === 'done') sawDone = true; onEvent(event, dataLines.join('\n')) }
     }
   }
   while (true) {
@@ -61,8 +62,9 @@ export async function streamChat(
     for (const line of buffer.split('\n')) {
       if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
     }
-    if (dataLines.length) onEvent('message', dataLines.join('\n'))
+    if (dataLines.length) { if (buffer.includes('event: done')) sawDone = true; onEvent('message', dataLines.join('\n')) }
   }
+  return sawDone
 }
 
 /** 上传（XHR 进度），includeSubtree 对齐旧版可见范围 */
