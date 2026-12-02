@@ -85,6 +85,8 @@ services:
       REDIS_HOST: ${REDIS_HOST:-host.docker.internal}
       REDIS_PORT: 6379
       # Key 从启动 compose 的 shell 环境变量读取，不写进文件、不进 Git
+      # 水情数据源：生产必须真实数据源，mock 仅开发演示
+      WATER_DATA_SOURCE: ${WATER_DATA_SOURCE:-jdbc}
       AI_API_KEY: ${AI_API_KEY}
       # 登录密码加密用的 RSA 私钥（PKCS#8 Base64）：所有实例共用一把，重启/多实例登录不受影响。
       # 本地生成：openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0

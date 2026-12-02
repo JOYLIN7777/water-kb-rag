@@ -126,15 +126,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
       // （提问+部分回答已在内存，服务端 done 前还没写库）。此时若用服务端旧历史覆盖，
       // 刚在回答的那轮就会消失。条数追平（回答完成已落库）后才允许服务端覆盖。
       const cached = get().bySession[id] || []
-      if (shouldKeepCached(cached.length, msgs.length)) {
-        // 用内存流式态恢复视图：不恢复的话 messages 还停在切走前的那个会话，
-        // 切回来就是空的/别人的记录——这正是"切走再切回看不到刚回答的内容"。
-        set({ messages: [...cached] })
+      // 异步返回时用户可能已切到别的会话：只写缓存，绝不覆盖当前视图
+      // （否则快速 A→B 时，A 的慢响应会把 B 的历史顶掉，出现会话串台）
+      const stale = get().currentId !== id
+      if (stale || shouldKeepCached(cached.length, msgs.length)) {
+        set(s => ({ bySession: { ...s.bySession, [id]: shouldKeepCached(cached.length, msgs.length) ? cached : msgs } }))
+        if (!stale) set({ messages: [...cached] })
         return
       }
       set(s => ({ messages: msgs, bySession: { ...s.bySession, [id]: msgs } }))
     } catch { /* 服务端暂不可用，保留内存过渡态 */ }
-    finally { set({ switching: false }) }
+    finally { if (get().currentId === id) set({ switching: false }) }
   },
 
   removeSession: async (id: string) => {

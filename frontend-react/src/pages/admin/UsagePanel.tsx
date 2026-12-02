@@ -1,5 +1,5 @@
 /** 后台-用量统计：DOM/class 与旧版 admin.html usage 面板 1:1（4 张卡片 + 按模型表 + 钻取明细） */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import WbModal from '@/components/WbModal'
 import { num, tsLocal } from '@/lib/ui'
@@ -83,11 +83,14 @@ export default function UsagePanel() {
       setRecent([])
     }
   }
-  useEffect(() => { void load() }, [])
-  // 页码/页大小变化重新拉数据
-  useEffect(() => { void load() }, [pageNum, pageSize])  // eslint-disable-line react-hooks/exhaustive-deps
-  // 筛选条件变化回第一页并立即查询（filterMonth/filterDate 变化时 load 依赖也要带上）
-  useEffect(() => { setPageNum(1); void load() }, [filterMonth, filterDate, filterUser, filterModel])  // eslint-disable-line react-hooks/exhaustive-deps
+  // 单一 effect：原三个 effect 挂载时各跑一次 load()，首屏发 12 个请求且响应互相覆盖。
+  // 筛选变化回第一页的语义合并进来：用 ref 跳过首次渲染，避免 setPageNum(1) 多发一轮。
+  const firstRender = useRef(true)
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; void load(); return }
+    if (filterMonth || filterDate || filterUser || filterModel) setPageNum(1)
+    void load()
+  }, [pageNum, pageSize, filterMonth, filterDate, filterUser, filterModel])  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function openDrill(scope: 'today' | 'month') {
     if (!sum?.localDrill) return
@@ -206,8 +209,10 @@ export default function UsagePanel() {
               onChange={e => setFilterUser(e.target.value)} /></label>
             <label>模型 <select value={filterModel} onChange={e => setFilterModel(e.target.value)}>
               <option value="">全部模型</option>
-              <option value="qwen-plus">qwen-plus</option>
-              <option value="Qwen3.5-397B-A17B">Qwen3.5-397B-A17B</option>
+              {Array.from(new Set(
+                (sum?.models ? Object.keys(sum.models) : [])
+                  .concat((Array.isArray(recent) ? recent : []).map((r: { model?: string }) => r.model || '').filter(Boolean))
+              )).map(name => <option key={name} value={name}>{name}</option>)}
             </select></label>
             <button className="btn btn-sm primary-btn" onClick={() => { setPageNum(1); void load() }}>查询</button>
             <span className="hint">日期优先于月份 · 共 {num(total)} 条</span>

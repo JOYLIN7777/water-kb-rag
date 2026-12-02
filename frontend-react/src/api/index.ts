@@ -31,10 +31,8 @@ export async function streamChat(
   const reader = r.body.getReader()
   const decoder = new TextDecoder('utf-8')
   let buffer = ''
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+  // 事件块解析抽出来：正常流和流尾残留 buffer 共用，避免最后一段丢事件
+  const flushBlocks = () => {
     let i: number
     while ((i = buffer.indexOf('\n\n')) !== -1) {
       const block = buffer.slice(0, i)
@@ -47,6 +45,23 @@ export async function streamChat(
       }
       if (dataLines.length) onEvent(event, dataLines.join('\n'))
     }
+  }
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+    flushBlocks()
+  }
+  // 流结束：flush decoder 尾部字节（跨 chunk 截断的多字节字符）+ 残留事件块
+  buffer += decoder.decode().replace(/\r\n/g, '\n')
+  flushBlocks()
+  // 剩余不足一个完整块：按最后一个事件处理（后端可能不以 \n\n 结尾）
+  if (buffer.trim()) {
+    const dataLines: string[] = []
+    for (const line of buffer.split('\n')) {
+      if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
+    }
+    if (dataLines.length) onEvent('message', dataLines.join('\n'))
   }
 }
 

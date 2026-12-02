@@ -26,6 +26,11 @@ public class UserContext extends OncePerRequestFilter {
      */
     public static final String JWT_PRINCIPAL = "water.rag.jwt.principal";
 
+    /** 是否允许 X-User/X-Groups/X-Tenant 降级头：仅显式 dev/test profile 或 ALLOW_DEMO_CREDENTIALS=true */
+    private final org.springframework.core.env.Environment env;
+
+    public UserContext(org.springframework.core.env.Environment env) { this.env = env; }
+
     private static final ThreadLocal<CurrentUser> CURRENT = new ThreadLocal<>();
 
     public static CurrentUser get() {
@@ -36,7 +41,9 @@ public class UserContext extends OncePerRequestFilter {
     public static void clear() { CURRENT.remove(); }
 
     /**
-     * 供单测注入上下文（生产请求由 Filter 设置）
+     * 供单测与工具线程注入上下文。
+     * 注意：工具线程是池化复用的，调用方必须在 finally 中调用 {@link #clear()} 清理，
+     * 否则下一个任务会读到上一个用户的身份（跨用户越权）。
      */
     public static void CURRENT_TEST(CurrentUser user) { CURRENT.set(user); }
 
@@ -47,7 +54,15 @@ public class UserContext extends OncePerRequestFilter {
         if (jwtPrincipal instanceof CurrentUser cu) {
             CURRENT.set(cu);
         } else {
-            // 演示头：X-User / X-Groups / X-Tenant（生产由 JWT 覆盖，这里保留便于作品集现场演示）
+            // 演示头仅在显式 dev/test 环境放行；生产环境禁止信任客户端可控的 header
+            // （X-Groups: admin 可伪造管理员），一律按匿名处理。
+            boolean demoAllowed = env.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "test"))
+                    || Boolean.parseBoolean(System.getenv("ALLOW_DEMO_CREDENTIALS"));
+            if (!demoAllowed) {
+                CURRENT.set(CurrentUser.ANONYMOUS);
+                try { chain.doFilter(request, response); } finally { CURRENT.remove(); }
+                return;
+            }
             String user = request.getHeader("X-User");
             String groups = request.getHeader("X-Groups");
             String tenant = request.getHeader("X-Tenant");
