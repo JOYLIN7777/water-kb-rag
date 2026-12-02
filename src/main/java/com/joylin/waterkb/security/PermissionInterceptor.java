@@ -57,7 +57,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        mapper.writeValue(response.getWriter(), Map.of("code", FORBIDDEN, "message", "没有操作权限"));
+        mapper.writeValue(response.getWriter(), new com.joylin.waterkb.vo.ErrorResponseVO(FORBIDDEN, "没有操作权限"));
         return false;
     }
 }

@@ -8,6 +8,7 @@ import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.service.ToolPermissionRegistry;
 import com.joylin.waterkb.service.WaterInfoTool;
 import com.joylin.waterkb.dto.ChatRequest;
+import com.joylin.waterkb.vo.MessageVO;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -176,9 +177,9 @@ public class ChatController {
      * 清空某会话的整棵树（所有分支一起删）。
      */
     @DeleteMapping("/history")
-    public Map<String, Object> clear(@RequestParam String sessionId) {
+    public MessageVO clear(@RequestParam String sessionId) {
         treeStore.clear(sessionId);
-        return Map.of("cleared", true, "sessionId", sessionId);
+        return new MessageVO(null, null, null, null, null, null, null, null, sessionId, null, true, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     // ==================== 会话清单（永久存储） ====================
@@ -233,12 +234,12 @@ public class ChatController {
 
      */
     @PostMapping("/sessions")
-    public Map<String, Object> createSession(@RequestBody Map<String, Object> body) {
+    public MessageVO createSession(@RequestBody Map<String, Object> body) {
         String id = String.valueOf(body.getOrDefault("sessionId", "")).trim();
         if (id.isEmpty()) throw new IllegalArgumentException("sessionId 不能为空");
         String title = body.get("title") == null ? "" : String.valueOf(body.get("title"));
         sessionStore.upsert(id, title);
-        return Map.of("ok", true, "sessionId", id);
+        return new MessageVO(null, null, null, null, null, null, null, true, id, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -247,7 +248,7 @@ public class ChatController {
 
      */
     @PutMapping("/sessions/{sessionId}")
-    public Map<String, Object> touchSession(@PathVariable String sessionId,
+    public MessageVO touchSession(@PathVariable String sessionId,
                                             @RequestBody(required = false) Map<String, Object> body) {
         Object title = body == null ? null : body.get("title");
         if (title == null || String.valueOf(title).isBlank()) {
@@ -255,7 +256,7 @@ public class ChatController {
         } else {
             sessionStore.rename(sessionId, String.valueOf(title));
         }
-        return Map.of("ok", true, "sessionId", sessionId);
+        return new MessageVO(null, null, null, null, null, null, null, true, sessionId, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -264,10 +265,10 @@ public class ChatController {
 
      */
     @DeleteMapping("/sessions/{sessionId}")
-    public Map<String, Object> deleteSession(@PathVariable String sessionId) {
+    public MessageVO deleteSession(@PathVariable String sessionId) {
         treeStore.clear(sessionId);
         boolean removed = sessionStore.delete(sessionId);
-        return Map.of("ok", true, "sessionId", sessionId, "removed", removed);
+        return new MessageVO(null, null, null, null, null, null, null, true, sessionId, removed, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**

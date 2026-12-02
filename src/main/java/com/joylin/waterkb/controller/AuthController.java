@@ -2,6 +2,7 @@ package com.joylin.waterkb.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.joylin.waterkb.service.AuditService;
+import com.joylin.waterkb.vo.MessageVO;
 import com.joylin.waterkb.service.JwtService;
 import com.joylin.waterkb.service.LoginCryptoService;
 import com.joylin.waterkb.service.PasswordResetService;
@@ -209,12 +210,12 @@ public class AuthController {
 
      */
     @PutMapping("/profile")
-    public Map<String, Object> updateProfile(@RequestBody Map<String, String> body) {
+    public MessageVO updateProfile(@RequestBody Map<String, String> body) {
         String me = UserContext.get().userId();
         if (me == null || me.isBlank()) throw new IllegalArgumentException("请先登录");
         boolean ok = users.updateProfile(me, body.get("gender"), body.get("phone"), body.get("avatar"));
         if (!ok) throw new IllegalArgumentException("账号不存在");
-        return Map.of("message", "个人资料已保存");
+        return MessageVO.of("个人资料已保存");
     }
 
     /**

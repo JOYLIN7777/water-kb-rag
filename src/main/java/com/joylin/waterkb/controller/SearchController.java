@@ -45,8 +45,8 @@ public class SearchController {
 
      */
     @GetMapping("/health")
-    public Map<String, Object> health() {
-        return Map.of("healthy", es.healthy());
+    public com.joylin.waterkb.vo.MessageVO health() {
+        return new com.joylin.waterkb.vo.MessageVO(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, es.healthy());
     }
 
     private List<Map<String, Object>> toHits(List<Document> docs) {
