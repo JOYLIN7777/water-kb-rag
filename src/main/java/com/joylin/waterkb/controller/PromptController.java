@@ -74,13 +74,13 @@ public class PromptController {
     /** 恢复内置默认：删除后台配置 */
     @PutMapping("/reset")
     @RequirePermission(Permission.ADMIN_ACCESS)
-    public Map<String, Object> reset(@RequestBody Map<String, String> body) {
+    public com.joylin.waterkb.vo.MessageVO reset(@RequestBody Map<String, String> body) {
         String key = body.get("key");
         String location = EDITABLE.get(key);
         if (location == null) throw new IllegalArgumentException("不支持的提示词：" + key);
         mapper.upsert(location, "", UserContext.get().userId());
         loader.invalidate(location);
-        return Map.of("message", "已恢复内置默认");
+        return com.joylin.waterkb.vo.MessageVO.of("已恢复内置默认");
     }
 
     private String readClasspath(String location) {

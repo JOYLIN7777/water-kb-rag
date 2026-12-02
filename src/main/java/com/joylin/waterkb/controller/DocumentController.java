@@ -101,7 +101,7 @@ public class DocumentController {
      */
     @DeleteMapping
     @RequirePermission(Permission.DOC_DELETE)
-    public Map<String, Object> delete(@RequestParam String fileName,
+    public com.joylin.waterkb.vo.MessageVO delete(@RequestParam String fileName,
             @RequestParam(value = "tenantId", required = false) String tenantId) {
         int deleted = adminRepository.deleteByFileName(fileName, tenantId);
         if (deleted == 0) {
@@ -112,7 +112,7 @@ public class DocumentController {
             }
             throw new IllegalArgumentException("知识库中不存在文档：" + fileName);
         }
-        return Map.of("fileName", fileName, "deletedChunks", deleted);
+        return new com.joylin.waterkb.vo.MessageVO(null, null, null, null, null, null, null, null, null, null, null, deleted, fileName, null, null, null, null, null, null, null, null, null);
     }
 
     /**
