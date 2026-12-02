@@ -468,3 +468,7 @@
 .ask-jump:hover .ask-jump-item:hover{background:#f4f7fd}
 .ask-jump-item.msg-located{color:var(--primary);font-weight:600}
 .ask-jump:hover .ask-jump-item.msg-located{background:#eef4ff}
+/* 当前提问：最小化时横线更深更长，展开时文字加粗 */
+.ask-jump-item.ask-jump-current{color:var(--ink)}
+.ask-jump-item.ask-jump-current .ask-jump-dash{width:18px;height:2px;opacity:.9;background:var(--ink)}
+.ask-jump:hover .ask-jump-item.ask-jump-current{font-weight:700;color:var(--ink);background:#f0f4fb}

@@ -249,6 +249,9 @@ export default function IndexPage() {
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
   const [sliderDraft, setSliderDraft] = useState<number | null>(null)
   const [retriedIds, setRetriedIds] = useState<Set<number>>(new Set())
+  // 侧栏当前提问下标：默认最后一条；点击某条后切到那条；hover 展开时滚到它
+  const [jumpActive, setJumpActive] = useState(-1)
+  const jumpListRef = useRef<HTMLDivElement>(null)
 
   // 自绘模型浮层：点击浮层与触发器以外区域时自动收起
   useEffect(() => {
@@ -576,19 +579,32 @@ export default function IndexPage() {
         )}
       </div>
       {/* 右侧提问快捷跳转：默认最小化为竖条，hover展开历史提问列表 */}
-      {hasMessages && <div className="ask-jump" id="askJump">
+      {hasMessages && <div className="ask-jump" id="askJump"
+        onMouseEnter={() => {
+          // hover 展开时滚到当前提问；默认最后一条，点过某条则停在那条
+          const list = jumpListRef.current
+          if (!list) return
+          const idx = jumpActive < 0 ? list.children.length - 1 : jumpActive
+          const el = list.children[idx] as HTMLElement | undefined
+          if (!el) return
+          requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest' }))
+        }}>
         <div className="ask-jump-hint">提问 {userMsgs.length}</div>
-        <div className="ask-jump-list">
-          {userMsgs.map((m, i) => (
-            <button key={i} className="ask-jump-item" title={m.content}
+        <div className="ask-jump-list" ref={jumpListRef}>
+          {userMsgs.map((m, i) => {
+            const isCurrent = jumpActive < 0 ? i === userMsgs.length - 1 : i === jumpActive
+            return <button key={i}
+              className={'ask-jump-item' + (isCurrent ? ' ask-jump-current' : '')}
+              title={m.content}
               onClick={() => {
+                setJumpActive(i)
                 const el = document.querySelectorAll('.msg-group.user')[i] as HTMLElement | undefined
                 if (!el) return
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' })
                 el.classList.add('msg-located')
                 setTimeout(() => el.classList.remove('msg-located'), 1800)
               }}>{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}<span className="ask-jump-dash">—</span></button>
-          ))}
+          })}
         </div>
       </div>}
       <div className="composer-wrap">
