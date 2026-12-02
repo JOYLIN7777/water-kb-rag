@@ -458,6 +458,14 @@ export default function IndexPage() {
   }, [chat.currentId, msgs.length])
 
   const userMsgs = msgs.filter(m => m.role === 'user')
+  // 侧栏固定 18 条窗口：最小化和展开是同一批，当前项固定落在第 13 条，
+  // 这样两边视角一一对应，不会「最小化看前18条、展开却滚到第60条」
+  const JUMP_WINDOW = 18
+  const JUMP_CENTER = 7   // 当前项落在窗口第8位，展开限高内一定可见
+  const jumpStart = Math.max(0, Math.min(
+    (jumpActive < 0 ? userMsgs.length - 1 : jumpActive) - JUMP_CENTER,
+    Math.max(0, userMsgs.length - JUMP_WINDOW)))
+  const jumpIndices = Array.from({ length: Math.min(JUMP_WINDOW, userMsgs.length) }, (_, k) => jumpStart + k)
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
   // busy 必须按「当前会话」实时派生：新建会话后 currentId 变了，
   // 旧会话仍在回答不该让新会话也显示排队/停止（sending 是全局标志会串台）
@@ -596,46 +604,34 @@ export default function IndexPage() {
         )}
       </div>
       {/* 右侧提问快捷跳转：默认最小化为竖条，hover展开历史提问列表 */}
-      {hasMessages && <div className="ask-jump" id="askJump"
-        onMouseEnter={() => {
-          // hover 展开时滚到当前提问（onScrollArea 已按视口算好 jumpActive）
-          const list = jumpListRef.current
-          if (!list) return
-          // 只滚到已选中的当前项；没选中就不动，保持和最小化时的黑横线位置一致
-          if (jumpActive < 0) return
-          const el = list.children[jumpActive] as HTMLElement | undefined
-          if (!el) return
-          requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest' }))
-        }}>
+      {hasMessages && <div className="ask-jump" id="askJump">
         <div className="ask-jump-hint">提问 {userMsgs.length}</div>
         <div className="ask-jump-list" ref={jumpListRef}>
-          {userMsgs.map((m, i) => {
-            const isCurrent = jumpActive >= 0 && i === jumpActive
-            return <button key={i}
+          {jumpIndices.map(gi => {
+            const m = userMsgs[gi]
+            if (!m) return null
+            const isCurrent = jumpActive >= 0 && gi === jumpActive
+            return <button key={gi}
               className={'ask-jump-item' + (isCurrent ? ' ask-jump-current' : '')}
               title={m.content}
               onClick={() => {
-                // 锁定当前项：平滑滚动期间 onScrollArea 会重算 jumpActive，
-                // 不锁的话点击后高亮会飘到滚动经过的那条上
-                setJumpActive(i)
+                setJumpActive(gi)
                 jumpClickLock.current = true
-                const el = document.querySelectorAll('.msg-group.user')[i] as HTMLElement | undefined
+                const el = document.querySelectorAll('.msg-group.user')[gi] as HTMLElement | undefined
                 if (el) {
                   el.scrollIntoView({ behavior: 'smooth', block: 'center' })
                   el.classList.add('msg-located')
                   setTimeout(() => el.classList.remove('msg-located'), 1800)
                 }
-                // 点击后一直锁定高亮，只有用户手动滚动（滚轮/触摸）才解锁重算
                 const sc = scrollRef.current
                 if (sc) {
                   const unlock = () => {
                     jumpClickLock.current = false
-                    sc.removeEventListener('wheel', unlock)
-                    sc.removeEventListener('touchmove', unlock)
+                    sc.removeEventListener('wheel', unlock); sc.removeEventListener('touchmove', unlock)
                   }
                   sc.addEventListener('wheel', unlock, { passive: true })
                   sc.addEventListener('touchmove', unlock, { passive: true })
-                  setTimeout(unlock, 10000)  // 兜底避免永久锁死
+                  setTimeout(unlock, 8000)
                 }
               }}><span className="ask-jump-text">{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}</span><span className="ask-jump-dash" /></button>
           })}
