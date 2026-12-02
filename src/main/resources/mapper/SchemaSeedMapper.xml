@@ -24,6 +24,8 @@
         ON CONFLICT (role) DO NOTHING
     </insert>
 
+    <!-- 种子权限写入由 RolePermissions.init() 判断「角色是否已初始化」后调用，
+         本 SQL 只在角色首次初始化时执行；用户在后台删掉的种子权限重启后不得补回。 -->
     <insert id="seedRolePermission">
         INSERT INTO role_permissions(role, permission) VALUES(#{role}, #{permission})
         ON CONFLICT (role, permission) DO NOTHING
