@@ -1,5 +1,5 @@
 /** 检索对比页：DOM/class 与旧版 search.html 1:1，三路检索 + 用户头 + 权限锁定页 */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { http } from '@/api/http'
 import { getUser } from '@/api/auth'
 import { useAuthStore } from '@/store/auth'
@@ -32,10 +32,12 @@ function renderHits(hits: Hit[] | undefined, label: string): React.ReactNode {
 
 export default function SearchPage() {
   const auth = useAuthStore()
-  const [q, setQ] = useState('汛限水位是多少？')
+  const [q, setQ] = useState('')  // 空值 + placeholder，不预填示例问题
   const [bm25, setBm25] = useState<React.ReactNode>(<div className="empty">等待检索…</div>)
   const [knn, setKnn] = useState<React.ReactNode>(<div className="empty">等待检索…</div>)
   const [hybrid, setHybrid] = useState<React.ReactNode>(<div className="empty">等待检索…</div>)
+  const abortRef = useRef<AbortController | null>(null)  // 取消上一次请求，防旧响应覆盖新结果
+  const reqSeq = useRef(0)  // 递增序号：只接受最后一次响应的结果
 
   // 页面级权限守卫：与旧版 guardPerm 一致，不跳走而是显示锁定卡片
   if (auth.loaded && !auth.has('search:use')) {
@@ -63,16 +65,23 @@ export default function SearchPage() {
   async function run() {
     const query = q.trim()
     if (!query) return
+    abortRef.current?.abort()   // 取消上一次，避免慢响应覆盖新结果
+    const ac = new AbortController()
+    abortRef.current = ac
+    const seq = ++reqSeq.current
     const searching = <div className="empty">检索中…</div>
     setBm25(searching); setKnn(searching); setHybrid(searching)
     try {
       const j = await http.get<CompareResult>('/api/search/compare?q=' + encodeURIComponent(query), {
-        headers: headers()
+        headers: headers(), signal: ac.signal
       })
+      if (seq !== reqSeq.current) return  // 过期响应，丢弃
       setBm25(renderHits(j.bm25, '关键词'))
       setKnn(renderHits(j.knn, '语义'))
       setHybrid(renderHits(j.hybrid, '融合'))
     } catch (e: unknown) {
+      if (ac.signal.aborted) return
+      if (seq !== reqSeq.current) return
       const msg = e instanceof AppError ? e.message : (errMsg(e) || '未知错误')
       const failed = <div className="empty">失败：{msg}</div>
       setBm25(failed); setKnn(failed); setHybrid(failed)

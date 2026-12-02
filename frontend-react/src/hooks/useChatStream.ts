@@ -126,7 +126,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
         }
         let broken = false
         try {
-          await streamChat(ownerId, query, (ev, data) => {
+          const streamCompleted = await streamChat(ownerId, query, (ev, data) => {
             if (useChatStore.getState().currentId === ownerId) scheduleUpdate()
             if (ev === 'sources') { try { ai.sources = JSON.parse(data) } catch { /* 忽略 */ } }
             else if (ev === 'error') { ai.content = data; ai.sources = []; setError(data) }
@@ -163,18 +163,29 @@ export function useChatStream(opts: UseChatStreamOptions) {
               }
             }
           }, ac.signal, modelId, images)
+          // 流正常结束但没收到 done 事件 = 服务端提前断流（代理超时等），
+          // 旧实现静默当成功，用户看到截断回答却无提示。
+          if (!streamCompleted && !finished && ai.content.length > 0) {
+            setError('回答可能不完整（连接提前结束），请检查后重试')
+          }
           if (useChatStore.getState().currentId === ownerId) { onUpdate(); onScroll() }
         } catch (err) {
           // 客户端错误（4xx）不重试：重试也只会重复失败
           const client = err instanceof AppError && err.status != null && err.status >= 400 && err.status < 500
           if (client) throw err
+          // 关键：已收到过回答内容就不再重连——后端会从 question 重新生成，
+          // 重试=重复调用大模型=重复计费，且会清空用户已看到的回答。
+          if (ai.content.length > 0) {
+            setError('连接中断，回答可能不完整（已停止重试以避免重复计费）')
+            break
+          }
           // 网络层中断进入下一次重试；用户主动停止则跳出
           if (ac.signal.aborted || attempt >= MAX_RETRY) throw err
           broken = true
         }
         if (!broken) break
       }
-      if (!finished) setError('')
+      if (!finished && !ai.content) setError('')
     } catch (e: unknown) {
       const aborted = ac.signal.aborted
       if (!finished && !aborted && !ai.content) {
