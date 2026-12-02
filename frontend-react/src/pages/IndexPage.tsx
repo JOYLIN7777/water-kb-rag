@@ -253,6 +253,8 @@ export default function IndexPage() {
   const [jumpActive, setJumpActive] = useState(-1)
   const jumpListRef = useRef<HTMLDivElement>(null)
   const jumpClickLock = useRef(false)  // 点击跳转后短暂锁定，避免滚动重算覆盖高亮
+  const userActiveScroll = useRef(false)  // 用户主动滚动标记（在scroll事件里重算，wheel里算会滞后）
+  const userScrollTimer = useRef<number | null>(null)
 
   // 自绘模型浮层：点击浮层与触发器以外区域时自动收起
   useEffect(() => {
@@ -308,8 +310,10 @@ export default function IndexPage() {
     const el = scrollRef.current
     if (!el) return
     userScrolledUp.current = el.scrollHeight - el.scrollTop - el.clientHeight > 120
-    // 不在这里重算 jumpActive：点击侧栏后的 scrollIntoView 会触发 scroll，
-    // 若在这里重算会把高亮跳到上一条。只有用户主动滚轮/触摸才重算。
+    // 只在用户主动滚动期间重算：scroll 事件里 scrollTop 已是新值；
+    // wheel 事件里 scrollTop 还是旧值，算出来会滞后一条。
+    // 代码触发的 scrollIntoView 不设 userActiveScroll，所以不会误跳高亮。
+    if (userActiveScroll.current) recomputeJumpByViewport()
   }
 
   useEffect(() => {
@@ -469,15 +473,19 @@ export default function IndexPage() {
     const el = scrollRef.current
     // 初始按视口算一次
     const t = setTimeout(() => recomputeJumpByViewport(), 260)  // 晚于 scrollBottom(180ms)，贴底时锁定最新一条
-    // 用户主动滚动才重算当前提问；代码 scrollIntoView 不触发 wheel/touch，不会误跳
-    const onWheel = () => recomputeJumpByViewport()
-    const onTouch = () => recomputeJumpByViewport()
-    el?.addEventListener('wheel', onWheel, { passive: true })
-    el?.addEventListener('touchmove', onTouch, { passive: true })
+    // wheel/touch 只标记「用户在滚」，真正重算放在 onScrollArea（scroll事件里scrollTop已是新值）
+    const markUserScroll = () => {
+      userActiveScroll.current = true
+      if (userScrollTimer.current) clearTimeout(userScrollTimer.current)
+      userScrollTimer.current = window.setTimeout(() => { userActiveScroll.current = false }, 160)
+    }
+    el?.addEventListener('wheel', markUserScroll, { passive: true })
+    el?.addEventListener('touchmove', markUserScroll, { passive: true })
     return () => {
       clearTimeout(t)
-      el?.removeEventListener('wheel', onWheel)
-      el?.removeEventListener('touchmove', onTouch)
+      if (userScrollTimer.current) clearTimeout(userScrollTimer.current)
+      el?.removeEventListener('wheel', markUserScroll)
+      el?.removeEventListener('touchmove', markUserScroll)
     }
   }, [chat.currentId, msgs.length])
 
