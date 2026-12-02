@@ -452,6 +452,7 @@
   width:100%;height:10px;padding:0;color:var(--muted);font-size:0;line-height:0;opacity:1;transition:opacity .2s ease;
   border:0;background:transparent;cursor:pointer}
 .ask-jump-item:nth-child(n+19){display:none}
+.ask-jump-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ask-jump-dash{display:block;width:14px;height:1px;background:currentColor;opacity:.45;flex:none;
   transition:width .2s ease,opacity .2s ease,height .2s ease}
 /* hover：展开文字列表，限高可滚动，恢复全部条数 */
@@ -462,7 +463,7 @@
   line-height:18px;text-align:left;padding:5px 8px;border-radius:5px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ask-jump:hover .ask-jump-item:nth-child(n+19){display:flex}
-.ask-jump:hover .ask-jump-dash{width:18px;opacity:.45;height:1px}
+.ask-jump:hover .ask-jump-dash{width:18px;opacity:.45;height:1px;margin-left:auto;flex:none}
 .ask-jump-list::-webkit-scrollbar{width:5px}
 .ask-jump-list::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
 .ask-jump-item:hover{color:var(--primary)}

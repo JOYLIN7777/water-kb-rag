@@ -252,6 +252,7 @@ export default function IndexPage() {
   // 侧栏当前提问下标：默认最后一条；点击某条后切到那条；hover 展开时滚到它
   const [jumpActive, setJumpActive] = useState(-1)
   const jumpListRef = useRef<HTMLDivElement>(null)
+  const jumpClickLock = useRef(false)  // 点击跳转后短暂锁定，避免滚动重算覆盖高亮
 
   // 自绘模型浮层：点击浮层与触发器以外区域时自动收起
   useEffect(() => {
@@ -288,6 +289,7 @@ export default function IndexPage() {
     const el = scrollRef.current
     if (!el) return
     userScrolledUp.current = el.scrollHeight - el.scrollTop - el.clientHeight > 120
+    if (jumpClickLock.current) return   // 点击跳转的平滑滚动期间不抢高亮
     // 侧栏当前提问 = 视口顶部附近那条（不是固定最后一条）
     const bubbles = el.querySelectorAll('.msg-group.user')
     if (!bubbles.length) return
@@ -447,6 +449,14 @@ export default function IndexPage() {
   const ctxPct = Math.min(100, Math.round(ctxUsed / ctxWindow * 100))
   const ctxBreakdown = (lastUsage?.contextBreakdown || {}) as Record<string, number>
   const hasMessages = msgs.length > 0
+
+  // 会话/消息切换后主动按视口计算一次当前提问，避免初始停留在「最后一条」兜底
+  useEffect(() => {
+    if (!hasMessages) return
+    const t = setTimeout(() => onScrollArea(), 80)
+    return () => clearTimeout(t)
+  }, [chat.currentId, msgs.length])
+
   const userMsgs = msgs.filter(m => m.role === 'user')
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
   // busy 必须按「当前会话」实时派生：新建会话后 currentId 变了，
@@ -604,13 +614,18 @@ export default function IndexPage() {
               className={'ask-jump-item' + (isCurrent ? ' ask-jump-current' : '')}
               title={m.content}
               onClick={() => {
+                // 锁定当前项：平滑滚动期间 onScrollArea 会重算 jumpActive，
+                // 不锁的话点击后高亮会飘到滚动经过的那条上
                 setJumpActive(i)
+                jumpClickLock.current = true
                 const el = document.querySelectorAll('.msg-group.user')[i] as HTMLElement | undefined
-                if (!el) return
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                el.classList.add('msg-located')
-                setTimeout(() => el.classList.remove('msg-located'), 1800)
-              }}>{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}<span className="ask-jump-dash">—</span></button>
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  el.classList.add('msg-located')
+                  setTimeout(() => el.classList.remove('msg-located'), 1800)
+                }
+                setTimeout(() => { jumpClickLock.current = false }, 900)
+              }}><span className="ask-jump-text">{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}</span><span className="ask-jump-dash">—</span></button>
           })}
         </div>
       </div>}
