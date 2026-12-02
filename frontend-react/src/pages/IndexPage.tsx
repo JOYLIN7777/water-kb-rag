@@ -587,7 +587,7 @@ export default function IndexPage() {
           <div className="welcome" id="welcome">
             <div className="welcome-mark has-logo"><img className="brand-logo" src="/assets/logo.svg" alt="" /></div>
             <h1>水利知识库智能问答</h1>
-            <p>上传规程、报告或表格文档后，基于知识库内容提问。回答下方会标注引用的原文片段，支持多轮追问与会话分支。</p>
+            <p>上传文档后即可基于知识库内容提问，回答会标注引用的原文片段，支持多轮追问。</p>
             {chat.suggestions.length > 0 && <>
               <div className="quick-list" id="quickList">
                 {chat.suggestions.map((s, i) => <button className="quick-item" key={i} onClick={() => fillQuestion(s)}>{s}</button>)}
@@ -887,14 +887,14 @@ export default function IndexPage() {
                     <div className="model-detail-row" onMouseEnter={() => { if (hoverModel.id) setCtxLevel3(true) }}>
                       <span>上下文窗口</span>
                       <span className="model-detail-value">
-                        {formatWindow(hoverModel.contextWindow || 128000)}{hoverModel.id ? ' ›' : ''}
+                        {formatWindow(ctxWindow)}{hoverModel.id ? ' ›' : ''}
                       </span>
                     </div>
                     {!hoverModel.id && <div className="model-detail-hint">默认模型跟随当前激活模型，如需调整请直接修改对应模型。</div>}
                     {ctxLevel3
                       ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
-                        {(() => { try { const p: number[] = JSON.parse(hoverModel.contextWindows || "[]"); return p.length ? p : [hoverModel.contextWindow || 128000] } catch { return [hoverModel.contextWindow || 128000] } })().map(n =>
-                          <div key={n} className={'model-ctx-option' + ((hoverModel.contextWindow || 0) === n ? ' on' : '')}
+                        {(myCtx?.contextWindows?.length ? myCtx.contextWindows : (() => { try { const p: number[] = JSON.parse(hoverModel.contextWindows || "[]"); return p.length ? p : [ctxWindow] } catch { return [ctxWindow] } })()).map(n =>
+                          <div key={n} className={'model-ctx-option' + (ctxWindow === n ? ' on' : '')}
                             onClick={() => {
                               if (hoverModel.id) {
                                 void chatApi.updateMyContextWindow(n).then(v => {
@@ -907,7 +907,7 @@ export default function IndexPage() {
                               setCtxLevel3(false)
                             }}>
                             {formatWindow(n)}
-                            {(hoverModel.contextWindow || 0) === n && <span>✓</span>}
+                            {ctxWindow === n && <span>✓</span>}
                           </div>)}
                       </div>
                       : null}
