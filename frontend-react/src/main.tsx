@@ -4,6 +4,7 @@ import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
+import ErrorBoundary from './components/ErrorBoundary'
 import { installFetchPatch } from './api/auth'
 import { useAuthStore } from './store/auth'
 import './styles/legacy.css'
@@ -31,7 +32,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         }
       }}
     >
-      <BrowserRouter><App /></BrowserRouter>
+      <ErrorBoundary><BrowserRouter><App /></BrowserRouter></ErrorBoundary>
     </ConfigProvider>
   </React.StrictMode>
 )
