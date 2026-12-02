@@ -465,7 +465,6 @@ export default function IndexPage() {
   const jumpStart = Math.max(0, Math.min(
     (jumpActive < 0 ? userMsgs.length - 1 : jumpActive) - JUMP_CENTER,
     Math.max(0, userMsgs.length - JUMP_WINDOW)))
-  const jumpIndices = Array.from({ length: Math.min(JUMP_WINDOW, userMsgs.length) }, (_, k) => jumpStart + k)
   // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
   // busy 必须按「当前会话」实时派生：新建会话后 currentId 变了，
   // 旧会话仍在回答不该让新会话也显示排队/停止（sending 是全局标志会串台）
@@ -604,15 +603,27 @@ export default function IndexPage() {
         )}
       </div>
       {/* 右侧提问快捷跳转：默认最小化为竖条，hover展开历史提问列表 */}
-      {hasMessages && <div className="ask-jump" id="askJump">
+      {hasMessages && <div className="ask-jump" id="askJump"
+        onMouseEnter={() => {
+          // 展开后把当前项滚到和最小化窗口内相同的位置（第 JUMP_CENTER+1 条），
+          // 这样最小化的第N条横线 ↔ 展开的第N条文字，视角对应
+          if (jumpActive < 0) return
+          const list = jumpListRef.current
+          if (!list) return
+          const el = list.children[jumpActive] as HTMLElement | undefined
+          if (!el) return
+          requestAnimationFrame(() => {
+            const itemH = (el as HTMLElement).offsetHeight || 28
+            list.scrollTop = Math.max(0, el.offsetTop - JUMP_CENTER * itemH)
+          })
+        }}>
         <div className="ask-jump-hint">提问 {userMsgs.length}</div>
         <div className="ask-jump-list" ref={jumpListRef}>
-          {jumpIndices.map(gi => {
-            const m = userMsgs[gi]
-            if (!m) return null
+          {userMsgs.map((m, gi) => {
             const isCurrent = jumpActive >= 0 && gi === jumpActive
+            const outside = gi < jumpStart || gi >= jumpStart + JUMP_WINDOW
             return <button key={gi}
-              className={'ask-jump-item' + (isCurrent ? ' ask-jump-current' : '')}
+              className={'ask-jump-item' + (isCurrent ? ' ask-jump-current' : '') + (outside ? ' jump-outside' : '')}
               title={m.content}
               onClick={() => {
                 setJumpActive(gi)
