@@ -29,8 +29,15 @@ public class DelegatingEmbeddingModel implements EmbeddingModel {
             @Value("${spring.ai.openai.embedding.options.model:text-embedding-v3}") String model) {
         String key = apiKey == null || apiKey.isBlank() ? "no-key-required" : apiKey;
         // 必须显式指定 model，否则默认 text-embedding-ada-002 在 DashScope 上不存在
+        // Embedding 是同步调用：必须设超时，DashScope 假死时不能无限挂住检索线程
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(java.time.Duration.ofSeconds(3));
+        factory.setReadTimeout(java.time.Duration.ofSeconds(15));
         this.delegate = new OpenAiEmbeddingModel(
-                OpenAiApi.builder().baseUrl(baseUrl).apiKey(key).build(),
+                OpenAiApi.builder().baseUrl(baseUrl).apiKey(key)
+                        .restClientBuilder(org.springframework.web.client.RestClient.builder().requestFactory(factory))
+                        .build(),
                 MetadataMode.NONE,
                 org.springframework.ai.openai.OpenAiEmbeddingOptions.builder().model(model).build());
     }
