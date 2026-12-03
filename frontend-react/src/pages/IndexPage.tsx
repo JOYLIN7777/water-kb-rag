@@ -21,6 +21,7 @@ import '@/styles/chat.css'
 import { errMsg } from '@/lib/error'
 import { formatWindow } from '@/lib/contextWindow'
 import type { UsageInfo, CiteSource } from '@/types'
+import { logger } from '../lib/logger'
 
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
 
@@ -176,7 +177,7 @@ async function copyWithImages(text: string, images?: string[]) {
     message.success(hasImages ? '提问已复制（当前浏览器不支持复制图片）' : '提问已复制')
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e)
-    console.warn('复制图片失败：', detail)
+    logger.warn('复制图片失败：', detail)
     try {
       await navigator.clipboard.writeText(text)
       message.warning('图片复制失败（' + detail.slice(0, 60) + '），已复制文字')
@@ -509,7 +510,8 @@ export default function IndexPage() {
 
   // 会话/消息切换后主动按视口计算一次当前提问，避免初始停留在「最后一条」兜底
   useEffect(() => {
-    if (!hasMessages) return
+    // 用 msgs.length 判断而非 hasMessages：后者是该值的派生，直接写让依赖自解释
+    if (msgs.length === 0) return
     // 初始按视口算一次
     const t = setTimeout(() => recomputeJumpByViewport(), 260)  // 晚于 scrollBottom(180ms)，贴底时锁定最新一条
     return () => clearTimeout(t)

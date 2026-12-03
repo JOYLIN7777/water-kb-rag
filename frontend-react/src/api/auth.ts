@@ -1,5 +1,6 @@
 /** 认证会话：与旧版 auth.js 完全相同的 sessionStorage key 与语义 */
 import { AppError, type CurrentUser, type LoginResult } from '@/types'
+import { logger } from '../lib/logger'
 
 export const KEY_ACCESS = 'wrk_access_token'
 export const KEY_REFRESH = 'wrk_refresh_token'
@@ -107,7 +108,7 @@ async function publicKey(forceReload = false): Promise<CryptoKey> {
 export async function encryptPassword(value: string): Promise<string> {
   if (!value) return value
   if (!globalThis.crypto?.subtle) {
-    console.warn('当前不是安全上下文，密码无法加密传输')
+    logger.warn('当前不是安全上下文，密码无法加密传输')
     return value
   }
   const key = await publicKey()

@@ -102,6 +102,8 @@ export default function ProfilePage() {
       .catch(() => setMyUsage(null))
     const timer = setInterval(updateToken, 1000)
     return () => clearInterval(timer)
+    // 仅挂载时加载一次：updateToken 等函数每次渲染重建，加入依赖会重复拉取
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function updateToken() {

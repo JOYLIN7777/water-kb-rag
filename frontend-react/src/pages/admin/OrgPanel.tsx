@@ -1,5 +1,5 @@
 /** 后台-组织架构：DOM/class 与旧版 admin.html org 面板 1:1（单表树形 + 三档弹框） */
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message, TreeSelect } from 'antd'
 import WbModal from '@/components/WbModal'
 import { infoDialog } from '@/lib/ui'
@@ -63,7 +63,10 @@ export default function OrgPanel() {
   useEffect(() => { void load() }, [])
 
   const byKey = (k: string) => rows.find(o => o.key === k) || null
-  const children = (p?: string) => rows.filter(o => String(o.parentKey || '') === String(p || ''))
+  const children = useCallback(
+    (p?: string) => rows.filter(o => String(o.parentKey || '') === String(p || '')),
+    [rows],
+  )
   const label = (k: string) => byKey(k)?.name || k
   const pathKeys = (k: string) => {
     const out: string[] = []; const seen = new Set<string>()
@@ -97,7 +100,7 @@ export default function OrgPanel() {
     walk('', 0)
     const k = kw.trim().toLowerCase()
     return k ? out.filter(r => String(r.o.name || '').toLowerCase().includes(k) || String(r.o.key || '').toLowerCase().includes(k)) : out
-  }, [rows, folded, kw])
+  }, [folded, kw, children])
 
   /** 上级组织用 TreeSelect：树形展示、可展开收起；编辑时排除自己与子孙（防环） */
   function parentTreeData(selfKey?: string) {

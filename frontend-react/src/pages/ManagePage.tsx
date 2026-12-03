@@ -86,6 +86,8 @@ export default function ManagePage() {
         }
         setOrgLabels(map)
       }).catch(() => { /* 组织名取不到时仍显示 key，不影响文档列表 */ })
+    // 仅挂载时加载一次：loadDocs/showMsg 每次渲染都会重建，加入依赖会导致重复请求
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const filtered = docs.filter(d => !search.trim() || d.fileName.toLowerCase().includes(search.trim().toLowerCase()))

@@ -1,5 +1,5 @@
 /** 后台-用户管理：DOM/class 与旧版 admin.html users 面板 1:1（左树筛选 + 表格 + 账号表单） */
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message, TreeSelect } from 'antd'
 import WbModal from '@/components/WbModal'
 import Pager from '@/components/Pager'
@@ -51,7 +51,10 @@ export default function UsersPanel() {
   useEffect(() => { void load() }, [])
 
   const me = String(auth.user?.user || '').toLowerCase()
-  const orgChildren = (p?: string) => orgs.filter(o => String(o.parentKey || '') === String(p || ''))
+  const orgChildren = useCallback(
+    (p?: string) => orgs.filter(o => String(o.parentKey || '') === String(p || '')),
+    [orgs],
+  )
   const byKey = (k: string) => orgs.find(o => o.key === k) || null
   const orgPathKeys = (k: string) => {
     const out: string[] = []; const seen = new Set<string>()
@@ -102,7 +105,7 @@ export default function UsersPanel() {
       }
       return true
     })
-  }, [users, kw, status, role, orgKey, orgs])
+  }, [users, kw, status, role, orgKey, orgChildren])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const curPage = Math.min(page, totalPages)

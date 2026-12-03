@@ -1,4 +1,5 @@
 import React from 'react'
+import { logger } from '../lib/logger'
 
 /**
  * 顶层错误边界：任一组件渲染抛错时不再整页白屏，
@@ -15,7 +16,7 @@ export default class ErrorBoundary extends React.Component<
     }
 
     componentDidCatch(error: Error, info: React.ErrorInfo) {
-        console.error('页面渲染异常：', error, info.componentStack)
+        logger.error('页面渲染异常：', error, info.componentStack)
     }
 
     render() {
