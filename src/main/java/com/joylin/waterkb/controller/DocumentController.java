@@ -19,6 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 文档上传接口。
@@ -36,6 +37,7 @@ public class DocumentController {
     /**
      * 上传文档。
      */
+    @Operation(summary = "上传文档。")
     @PostMapping("/upload")
     @RequirePermission(Permission.DOC_WRITE)
     public UploadResult upload(@RequestParam("file") MultipartFile file,
@@ -47,6 +49,7 @@ public class DocumentController {
     /**
      * 支持的文档格式。
      */
+    @Operation(summary = "支持的文档格式。")
     @GetMapping(value = "/formats", produces = MediaType.APPLICATION_JSON_VALUE)
     public FormatsVO formats() {
         return docs.formats();
@@ -55,6 +58,7 @@ public class DocumentController {
     /**
      * 文档清单。
      */
+    @Operation(summary = "文档清单。")
     @GetMapping(value = "/list", produces = MediaType.APPLICATION_JSON_VALUE)
     @RequirePermission(Permission.DOC_READ)
     public List<ItemVO> list() {
@@ -64,6 +68,7 @@ public class DocumentController {
     /**
      * 文档分片清单。
      */
+    @Operation(summary = "文档分片清单。")
     @GetMapping(value = "/chunks", produces = MediaType.APPLICATION_JSON_VALUE)
     @RequirePermission(Permission.DOC_READ)
     public ChunksVO chunks(@RequestParam String fileName) {
@@ -73,6 +78,7 @@ public class DocumentController {
     /**
      * 删除文档。
      */
+    @Operation(summary = "删除文档。")
     @DeleteMapping
     @RequirePermission(Permission.DOC_DELETE)
     public DocActionVO delete(@RequestParam String fileName,

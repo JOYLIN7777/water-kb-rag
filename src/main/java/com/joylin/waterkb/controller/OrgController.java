@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 组织名称字典接口。
@@ -24,6 +25,7 @@ public class OrgController {
     /**
      * 组织清单。
      */
+    @Operation(summary = "组织清单。")
     @GetMapping("/orgs")
     public List<OrgVO> list() {
         return admin.orgOptions();
