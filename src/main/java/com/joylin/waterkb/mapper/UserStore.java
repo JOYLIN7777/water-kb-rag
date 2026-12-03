@@ -58,23 +58,17 @@ public class UserStore {
 
     @PostConstruct
     public void init() {
-        if (mapper != null) {
-            try {
-                if (mapper.count() > 0) {
-                    log.info("账号表已有数据，跳过配置种子");
-                    return;
-                }
-            } catch (Exception e) {
-                log.warn("账号表不可用，回退内存模式：{}", e.getMessage());
-                loadFromConfig();
-                return;
-            }
+        if (mapper == null) {
+            loadFromConfig();
+            return;
+        }
+        if (mapper.count() > 0) {
+            log.info("账号表已有数据，跳过配置种子");
+            return;
         }
         loadFromConfig();
-        if (mapper != null) {
-            users.values().forEach(this::persist);
-            log.info("已将配置账号写入账号表：{} 个", users.size());
-        }
+        users.values().forEach(this::persist);
+        log.info("已将配置账号写入账号表：{} 个", users.size());
     }
 
     /**
@@ -108,15 +102,17 @@ public class UserStore {
     /**
      * 数据库行转账号对象。
      */
-    private static UserAccount toAccount(Map<String, Object> row) {
-        String username = String.valueOf(row.get("username")).trim().toLowerCase();
-        List<String> groups = Arrays.stream(String.valueOf(row.get("groups")).split(","))
+    private static UserAccount toAccount(UserRow row) {
+        if (row == null) {
+            return null;
+        }
+        String username = nvl(row.getUsername()).toLowerCase();
+        List<String> groups = Arrays.stream(nvl(row.getGroups()).split(","))
                 .map(String::trim).filter(x -> !x.isEmpty()).toList();
-        return new UserAccount(username, String.valueOf(row.get("passwordHash")), groups,
-                String.valueOf(row.get("tenant")), String.valueOf(row.get("displayName")),
-                Boolean.TRUE.equals(row.get("enabled")),
-                nvl(String.valueOf(row.get("gender"))), nvl(String.valueOf(row.get("phone"))),
-                nvl(String.valueOf(row.get("avatar"))));
+        return new UserAccount(username, nvl(row.getPasswordHash()), groups,
+                nvl(row.getTenant()), nvl(row.getDisplayName()),
+                Boolean.TRUE.equals(row.getEnabled()),
+                nvl(row.getGender()), nvl(row.getPhone()), nvl(row.getAvatar()));
     }
 
     private static String nvl(String s) { return s == null ? "" : s.trim(); }
@@ -278,13 +274,7 @@ public class UserStore {
         if (mapper == null) {
             return users.values().stream().filter(a -> p.equals(a.phone())).findFirst().orElse(null);
         }
-        try {
-            Map<String, Object> row = mapper.findByPhone(p);
-            return row == null ? null : toAccount(row);
-        } catch (Exception e) {
-            log.warn("手机号查询失败：{}", e.getMessage());
-            return null;
-        }
+        return toAccount(mapper.findByPhone(p));
     }
 
     public UserAccount find(String username) {
@@ -295,13 +285,7 @@ public class UserStore {
         if (mapper == null) {
             return users.get(name);
         }
-        try {
-            Map<String, Object> row = mapper.findByUsername(name);
-            return row == null ? null : toAccount(row);
-        } catch (Exception e) {
-            log.warn("账号查询失败，回退内存：{}", e.getMessage());
-            return users.get(name);
-        }
+        return toAccount(mapper.findByUsername(name));
     }
 
     /**
@@ -325,12 +309,7 @@ public class UserStore {
         if (mapper == null) {
             return new ArrayList<>(users.values());
         }
-        try {
-            return mapper.listAll().stream().map(UserStore::toAccount).toList();
-        } catch (Exception e) {
-            log.warn("账号列表查询失败，回退内存：{}", e.getMessage());
-            return new ArrayList<>(users.values());
-        }
+        return mapper.listAll().stream().map(UserStore::toAccount).toList();
     }
 
     /**
