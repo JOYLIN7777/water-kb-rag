@@ -21,6 +21,9 @@ public class OrgController {
         this.admin = admin;
     }
 
+    /**
+     * 组织清单。
+     */
     @GetMapping("/orgs")
     public List<OrgVO> list() {
         return admin.orgOptions();

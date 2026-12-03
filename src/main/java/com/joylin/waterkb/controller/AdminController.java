@@ -56,126 +56,198 @@ public class AdminController {
         this.admin = admin;
     }
 
+    /**
+     * 组织清单。
+     */
     @GetMapping("/orgs")
     public List<OrgVO> orgList() {
         return admin.orgList();
     }
 
+    /**
+     * 新建组织。
+     */
     @PostMapping("/orgs")
     public OrgActionVO createOrg(@Valid @RequestBody OrgCreateDTO body) {
         return admin.createOrg(body);
     }
 
+    /**
+     * 更新组织。
+     */
     @PutMapping("/orgs/{key}")
     public OrgActionVO updateOrg(@PathVariable String key, @Valid @RequestBody OrgUpdateDTO body) {
         return admin.updateOrg(key, body);
     }
 
+    /**
+     * 删除组织。
+     */
     @DeleteMapping("/orgs/{key}")
     public OrgActionVO deleteOrg(@PathVariable String key,
                                  @RequestParam(required = false) String moveTo) {
         return admin.deleteOrg(key, moveTo);
     }
 
+    /**
+     * 用户列表。
+     */
     @GetMapping("/users")
     public List<UserVO> users() {
         return admin.users();
     }
 
+    /**
+     * 新增账号。
+     */
     @PostMapping("/users")
     public UserActionVO createUser(@Valid @RequestBody UserCreateDTO body) {
         return admin.createUser(body);
     }
 
+    /**
+     * 编辑账号。
+     */
     @PutMapping("/users/{username}")
     public UserActionVO updateUser(@PathVariable String username,
                                    @Valid @RequestBody UserUpdateDTO body) {
         return admin.updateUser(username, body);
     }
 
+    /**
+     * 删除账号。
+     */
     @DeleteMapping("/users/{username}")
     public UserActionVO deleteUser(@PathVariable String username) {
         return admin.deleteUser(username);
     }
 
+    /**
+     * 重置账号密码。
+     */
     @PostMapping("/users/{username}/reset-password")
     public UserActionVO resetPassword(@PathVariable String username,
                                       @Valid @RequestBody PasswordResetDTO body) {
         return admin.resetPassword(username, body);
     }
 
+    /**
+     * 密码重置申请列表。
+     */
     @GetMapping("/password-resets")
     public List<PasswordResetVO> passwordResets() {
         return admin.passwordResets();
     }
 
+    /**
+     * 批准密码重置申请。
+     */
     @PostMapping("/password-resets/{id}/approve")
     public PasswordResetActionVO approvePasswordReset(@PathVariable long id) {
         return admin.approvePasswordReset(id);
     }
 
+    /**
+     * 驳回密码重置申请。
+     */
     @PostMapping("/password-resets/{id}/reject")
     public OperationResultVO rejectPasswordReset(@PathVariable long id) {
         return admin.rejectPasswordReset(id);
     }
 
+    /**
+     * 角色权限矩阵。
+     */
     @GetMapping("/roles")
     public List<RoleVO> roles() {
         return admin.roles();
     }
 
+    /**
+     * 保存角色权限。
+     */
     @PutMapping("/roles/{role}/permissions")
     public RoleActionVO setRolePermissions(@PathVariable String role,
                                            @Valid @RequestBody RolePermissionSaveDTO body) {
         return admin.setRolePermissions(role, body);
     }
 
+    /**
+     * 删除角色定义。
+     */
     @DeleteMapping("/roles/{role}")
     public RoleActionVO deleteRole(@PathVariable String role) {
         return admin.deleteRole(role);
     }
 
+    /**
+     * 权限节点清单。
+     */
     @GetMapping("/perms")
     public List<PermNodeVO> perms() {
         return admin.perms();
     }
 
+    /**
+     * 新增权限节点。
+     */
     @PostMapping("/perms")
     public PermActionVO createPerm(@Valid @RequestBody PermNodeSaveDTO body) {
         return admin.createPerm(body);
     }
 
+    /**
+     * 发现并登记页面权限节点。
+     */
     @PostMapping("/perms/discover")
     public PermDiscoverVO discoverPerms(@RequestBody List<PermNodeItemDTO> body) {
         return admin.discoverPerms(body);
     }
 
+    /**
+     * 对账权限节点清单。
+     */
     @PostMapping("/perms/sync")
     public PermSyncVO syncPerms(@RequestBody List<PermNodeItemDTO> body) {
         return admin.syncPerms(body);
     }
 
+    /**
+     * 代码中在用的权限码。
+     */
     @GetMapping("/perms/used-codes")
     public Set<String> usedPermCodes() {
         return admin.usedPermCodes();
     }
 
+    /**
+     * 未登记的权限码。
+     */
     @GetMapping("/perms/unused-codes")
     public List<UnusedPermVO> unusedPermCodes() {
         return admin.unusedPermCodes();
     }
 
+    /**
+     * 更新权限节点。
+     */
     @PutMapping("/perms/{code}")
     public PermActionVO updatePerm(@PathVariable String code,
                                    @Valid @RequestBody PermNodeSaveDTO body) {
         return admin.updatePerm(code, body);
     }
 
+    /**
+     * 删除权限节点。
+     */
     @DeleteMapping("/perms/{code}")
     public PermActionVO deletePerm(@PathVariable String code) {
         return admin.deletePerm(code);
     }
 
+    /**
+     * 登录日志。
+     */
     @GetMapping("/login-logs")
     @RequirePermission(Permission.LOGINLOG_READ)
     public List<AuditLogVO> loginLogs(@RequestParam(required = false, defaultValue = "100") int limit) {

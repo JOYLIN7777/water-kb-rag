@@ -19,6 +19,9 @@ public class PersonalUsageController {
         this.usage = usage;
     }
 
+    /**
+     * 个人用量汇总。
+     */
     @GetMapping("/usage")
     public SummaryVO usage() {
         return usage.personalSummary();
