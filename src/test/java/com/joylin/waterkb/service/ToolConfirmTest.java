@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.joylin.waterkb.service.RagChatService;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * 工具确认追问识别：用户答"需要"时补一条强指令，让模型接着上一轮的工具提议直接调用。
@@ -25,8 +26,9 @@ class ToolConfirmTest {
         return (String) m.invoke(svc, question, history);
     }
 
+    @DisplayName("用户答需要且上文提议过工具则注入强指令")
     @Test
-    void 用户答需要且上文提议过工具则注入强指令() throws Exception {
+    void confirmedFollowUpInjectsDirective() throws Exception {
         String history = "用户：现在水位多少？\n助手：如需确认大王滩水库当前水位，我可为您查询真实水情数据。是否需要？\n";
         String d = directive("需要", history);
         assertNotNull(d, "应识别为工具确认");
@@ -35,16 +37,18 @@ class ToolConfirmTest {
         assertTrue(d.contains("禁止编造"), "必须禁止编造数据");
     }
 
+    @DisplayName("肯定句变体也能识别")
     @Test
-    void 肯定句变体也能识别() throws Exception {
+    void affirmativeVariantsAreRecognized() throws Exception {
         String history = "助手：是否需要我调用实时水情查询工具？\n";
         assertNotNull(directive("好的", history), "好的=确认");
         assertNotNull(directive("查一下", history), "查一下=确认");
         assertNotNull(directive("请调用", history), "请调用=确认");
     }
 
+    @DisplayName("普通追问或未提议工具不注入")
     @Test
-    void 普通追问或未提议工具不注入() throws Exception {
+    void normalFollowUpDoesNotInject() throws Exception {
         String history = "助手：是否需要我调用实时水情查询工具？\n";
         assertNull(directive("闸门有哪些？", history), "非肯定句不注入");
         assertNull(directive("需要", "用户：你好\n助手：你好\n"), "上文没提工具不注入");

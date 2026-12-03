@@ -15,6 +15,7 @@ import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.joylin.waterkb.service.LoginCryptoService;
+import org.junit.jupiter.api.DisplayName;
 
 /** 密码传输加密：前端公钥加密 → 后端私钥解密，密文损坏不泄露细节。 */
 class LoginCryptoServiceTest {
@@ -27,8 +28,9 @@ class LoginCryptoServiceTest {
         crypto.init();
     }
 
+    @DisplayName("公钥加密后能正确解密")
     @Test
-    void 公钥加密后能正确解密() throws Exception {
+    void publicKeyEncryptionDecrypts() throws Exception {
         byte[] der = Base64.getDecoder().decode(crypto.publicKey());
         PublicKey pub = KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(der));
         Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
@@ -39,8 +41,9 @@ class LoginCryptoServiceTest {
         assertEquals("Admin@123456", crypto.decrypt(cipherText));
     }
 
+    @DisplayName("损坏密文返回空串而不是抛异常")
     @Test
-    void 损坏密文返回空串而不是抛异常() {
+    void corruptedCipherReturnsEmptyInsteadOfThrowing() {
         assertEquals("", crypto.decrypt("not-base64-cipher"));
         assertEquals("", crypto.decrypt(null));
     }

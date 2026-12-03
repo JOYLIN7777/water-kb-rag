@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.joylin.waterkb.service.LlmCircuitBreaker;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * LLM熔断器状态机测试：CLOSED → 连续失败N次 → OPEN → 时间过 → 半开试探。
@@ -23,21 +24,24 @@ class LlmCircuitBreakerTest {
         breaker = new LlmCircuitBreaker(props);
     }
 
+    @DisplayName("初始状态允许调用")
     @Test
-    void 初始状态允许调用() {
+    void initialStateAllowsCalls() {
         assertTrue(breaker.allowCall());
         assertFalse(breaker.isOpen());
     }
 
+    @DisplayName("失败未达阈值不熔断")
     @Test
-    void 失败未达阈值不熔断() {
+    void failuresBelowThresholdDoNotOpen() {
         breaker.recordFailure();
         breaker.recordFailure();
         assertTrue(breaker.allowCall(), "连续失败2次（阈值3）不应熔断");
     }
 
+    @DisplayName("达到阈值后打开熔断")
     @Test
-    void 达到阈值后打开熔断() {
+    void reachingThresholdOpensBreaker() {
         breaker.recordFailure();
         breaker.recordFailure();
         breaker.recordFailure();
@@ -45,8 +49,9 @@ class LlmCircuitBreakerTest {
         assertTrue(breaker.isOpen());
     }
 
+    @DisplayName("熔断期过后恢复调用即半开")
     @Test
-    void 熔断期过后恢复调用即半开() {
+    void afterOpenPeriodBecomesHalfOpen() {
         breaker.recordFailure();
         breaker.recordFailure();
         breaker.recordFailure();
@@ -61,8 +66,9 @@ class LlmCircuitBreakerTest {
         assertFalse(breaker.isOpen());
     }
 
+    @DisplayName("半开成功后回到关闭状态且计数清零")
     @Test
-    void 半开成功后回到关闭状态且计数清零() {
+    void halfOpenSuccessClosesAndResets() {
         breaker.recordFailure();
         breaker.recordFailure();
         breaker.recordFailure();   // 熔断
@@ -79,8 +85,9 @@ class LlmCircuitBreakerTest {
         assertTrue(breaker.allowCall(), "成功后计数应清零，2次失败不熔断");
     }
 
+    @DisplayName("半开失败再次熔断")
     @Test
-    void 半开失败再次熔断() {
+    void halfOpenFailureReopens() {
         breaker.recordFailure();
         breaker.recordFailure();
         breaker.recordFailure();   // 第一次熔断

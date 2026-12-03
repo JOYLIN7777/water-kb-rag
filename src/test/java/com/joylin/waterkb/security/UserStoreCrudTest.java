@@ -6,6 +6,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.joylin.waterkb.mapper.UserStore;
+import org.junit.jupiter.api.DisplayName;
 
 /** 后台账号维护的纯内存单测：新增、编辑、禁用、重置密码、删除。 */
 class UserStoreCrudTest {
@@ -18,8 +19,9 @@ class UserStoreCrudTest {
         return s;
     }
 
+    @DisplayName("新增账号可用且密码不落明文")
     @Test
-    void 新增账号可用且密码不落明文() {
+    void createdUserWorksAndPasswordNotPlaintext() {
         UserStore s = store();
         assertTrue(s.create("zhangsan", "Zhang@123456", List.of("viewer"), "default", "张三"));
         UserStore.UserAccount u = s.authenticate("zhangsan", "Zhang@123456");
@@ -33,8 +35,9 @@ class UserStoreCrudTest {
         assertEquals(2, s.list().size());
     }
 
+    @DisplayName("编辑账号改显示名组与启用状态")
     @Test
-    void 编辑账号改显示名组与启用状态() {
+    void updateChangesDisplayNameGroupsAndEnabled() {
         UserStore s = store();
         assertTrue(s.create("zhangsan", "Zhang@123456", List.of("viewer"), "default", "张三"));
         assertTrue(s.update("zhangsan", "张三丰", List.of("analyst"), "dept-b", false));
@@ -51,8 +54,9 @@ class UserStoreCrudTest {
         assertFalse(s.update("missing", "不存在", List.of(), "", true));
     }
 
+    @DisplayName("重置密码后旧密码失效")
     @Test
-    void 重置密码后旧密码失效() {
+    void resetPasswordInvalidatesOldPassword() {
         UserStore s = store();
         assertTrue(s.create("zhangsan", "Zhang@123456", List.of("viewer"), "default", "张三"));
         assertTrue(s.resetPassword("zhangsan", "NewPass@888"));
@@ -62,8 +66,9 @@ class UserStoreCrudTest {
         assertFalse(s.resetPassword("missing", "Whatever@888"));
     }
 
+    @DisplayName("删除账号后不再可认证")
     @Test
-    void 删除账号后不再可认证() {
+    void deletedUserCannotAuthenticate() {
         UserStore s = store();
         assertTrue(s.create("zhangsan", "Zhang@123456", List.of("viewer"), "default", "张三"));
         assertTrue(s.delete("zhangsan"));
