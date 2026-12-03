@@ -34,13 +34,20 @@ public class OrgStore {
     private volatile boolean ready;
     private volatile long lastAttemptAt;
 
-    public OrgStore() { this(null, null); }
+    public OrgStore() {
+        this(null, null);
+    }
 
     @Autowired
-    public OrgStore(OrgMapper mapper, SchemaSeedMapper seedMapper) { this.mapper = mapper; this.seedMapper = seedMapper; }
+    public OrgStore(OrgMapper mapper, SchemaSeedMapper seedMapper) {
+        this.mapper = mapper;
+        this.seedMapper = seedMapper;
+    }
 
     @PostConstruct
-    public void init() { ensure(); }
+    public void init() {
+        ensure();
+    }
 
     /**
      * 建表 + 补 parent_key 列 + 补默认组织 + 把历史账号里出现过的 tenant 补登记（幂等）

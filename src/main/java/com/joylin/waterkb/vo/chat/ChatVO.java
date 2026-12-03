@@ -42,29 +42,53 @@ public final class ChatVO {
             this.createdAt = createdAt;
         }
 
-        public Long getId() { return id; }
+        public Long getId() {
+            return id;
+        }
 
-        public void setId(Long id) { this.id = id; }
+        public void setId(Long id) {
+            this.id = id;
+        }
 
-        public String getFileName() { return fileName; }
+        public String getFileName() {
+            return fileName;
+        }
 
-        public void setFileName(String fileName) { this.fileName = fileName; }
+        public void setFileName(String fileName) {
+            this.fileName = fileName;
+        }
 
-        public String getMimeType() { return mimeType; }
+        public String getMimeType() {
+            return mimeType;
+        }
 
-        public void setMimeType(String mimeType) { this.mimeType = mimeType; }
+        public void setMimeType(String mimeType) {
+            this.mimeType = mimeType;
+        }
 
-        public String getContent() { return content; }
+        public String getContent() {
+            return content;
+        }
 
-        public void setContent(String content) { this.content = content; }
+        public void setContent(String content) {
+            this.content = content;
+        }
 
-        public String getQuestion() { return question; }
+        public String getQuestion() {
+            return question;
+        }
 
-        public void setQuestion(String question) { this.question = question; }
+        public void setQuestion(String question) {
+            this.question = question;
+        }
 
-        public LocalDateTime getCreatedAt() { return createdAt; }
+        public LocalDateTime getCreatedAt() {
+            return createdAt;
+        }
 
-        public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+        public void setCreatedAt(LocalDateTime createdAt) {
+            this.createdAt = createdAt;
+        }
     }
 
     /**

@@ -35,8 +35,20 @@ public class RoutingWaterDataProvider implements WaterDataProvider {
         };
     }
 
-    @Override public String sourceName() { return active().sourceName(); }
-    @Override public boolean available() { return active().available(); }
-    @Override public List<Map<String, Object>> query(String sql) { return active().query(sql); }
-    @Override public List<String> listTables() { return active().listTables(); }
+    @Override
+    public String sourceName() {
+        return active().sourceName();
+    }
+    @Override
+    public boolean available() {
+        return active().available();
+    }
+    @Override
+    public List<Map<String, Object>> query(String sql) {
+        return active().query(sql);
+    }
+    @Override
+    public List<String> listTables() {
+        return active().listTables();
+    }
 }

@@ -20,7 +20,9 @@ public class SqlRuntimeConfig {
     private volatile SqlDatasource cached;
     private volatile long cachedAt;
 
-    public SqlRuntimeConfig(SqlToolMapper mapper) { this.mapper = mapper; }
+    public SqlRuntimeConfig(SqlToolMapper mapper) {
+        this.mapper = mapper;
+    }
 
     public SqlDatasource get() {
         long now = System.currentTimeMillis();
@@ -74,5 +76,7 @@ public class SqlRuntimeConfig {
     /**
      * 后台保存后主动清缓存，立即生效
      */
-    public void invalidate() { cachedAt = 0; }
+    public void invalidate() {
+        cachedAt = 0;
+    }
 }

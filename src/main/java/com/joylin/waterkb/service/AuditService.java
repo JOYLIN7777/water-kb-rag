@@ -25,7 +25,9 @@ public class AuditService {
     private static final Logger log = LoggerFactory.getLogger(AuditService.class);
     private final AuditMapper mapper;
 
-    public AuditService() { this(null); }
+    public AuditService() {
+        this(null);
+    }
 
     @Autowired
     public AuditService(AuditMapper mapper) {

@@ -71,7 +71,9 @@ public class RolePermissions {
     /**
      * 兼容单测：不接 Mapper。
      */
-    public RolePermissions(PermissionCatalog catalog) { this(catalog, null); }
+    public RolePermissions(PermissionCatalog catalog) {
+        this(catalog, null);
+    }
 
     @Autowired
     public RolePermissions(PermissionCatalog catalog, RolePermissionMapper mapper) {
@@ -91,7 +93,11 @@ public class RolePermissions {
      * 从数据库整体重载角色权限到内存视图。
      */
     public void refresh() {
-        if (mapper == null) { effective = Map.of(); roleNames = Map.of(); return; }
+        if (mapper == null) {
+            effective = Map.of();
+            roleNames = Map.of();
+            return;
+        }
         Map<String, Set<String>> fromDb = new LinkedHashMap<>();
         for (RolePermissionRow row : mapper.listAllPermissions()) {
             fromDb.computeIfAbsent(row.getRole().trim(), k -> new LinkedHashSet<>())
@@ -246,7 +252,9 @@ public class RolePermissions {
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override
-                        public void afterCommit() { refresh(); }
+                        public void afterCommit() {
+                            refresh();
+                        }
                     });
         } else {
             refresh();

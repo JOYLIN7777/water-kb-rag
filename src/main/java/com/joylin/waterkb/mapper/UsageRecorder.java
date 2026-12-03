@@ -31,7 +31,9 @@ public class UsageRecorder {
     private final UsageMapper mapper;
 
     @Autowired
-    public UsageRecorder(UsageMapper mapper) { this.mapper = mapper; }
+    public UsageRecorder(UsageMapper mapper) {
+        this.mapper = mapper;
+    }
 
 
     /**
@@ -156,7 +158,9 @@ public class UsageRecorder {
      * 本地聚合：今日/本月请求次数与 Token 消耗 + 按模型明细。
      * 返回结构与百炼官方 summary 一致，前端无需区分数据来源。
      */
-    public SummaryVO summary() { return summary(null); }
+    public SummaryVO summary() {
+        return summary(null);
+    }
 
     /**
      * 只看某个账号的汇总（非 admin 用）

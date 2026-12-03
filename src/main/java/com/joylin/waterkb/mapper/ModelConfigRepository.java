@@ -61,9 +61,13 @@ public class ModelConfigRepository {
                 seedChatModel, seedEmbeddingModel, seedDimensions);
     }
 
-    public List<ModelConfig> findAll() { return mapper.findAll(); }
+    public List<ModelConfig> findAll() {
+        return mapper.findAll();
+    }
 
-    public ModelConfig findById(long id) { return mapper.findById(id); }
+    public ModelConfig findById(long id) {
+        return mapper.findById(id);
+    }
 
     public ModelConfig findActive(String type) {
         // 最后激活的作为全局默认模型，对所有角色生效（多模型同时激活时按 updated_at 倒序）

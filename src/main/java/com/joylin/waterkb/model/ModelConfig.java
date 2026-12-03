@@ -209,10 +209,18 @@ public class ModelConfig {
         this.dimensions = dimensions;
     }
 
-    public Integer getContextWindow() { return contextWindow; }
-    public void setContextWindow(Integer contextWindow) { this.contextWindow = contextWindow; }
-    public String getContextWindows() { return contextWindows; }
-    public void setContextWindows(String contextWindows) { this.contextWindows = contextWindows; }
+    public Integer getContextWindow() {
+        return contextWindow;
+    }
+    public void setContextWindow(Integer contextWindow) {
+        this.contextWindow = contextWindow;
+    }
+    public String getContextWindows() {
+        return contextWindows;
+    }
+    public void setContextWindows(String contextWindows) {
+        this.contextWindows = contextWindows;
+    }
 
     /**
      * 获取启用标志。

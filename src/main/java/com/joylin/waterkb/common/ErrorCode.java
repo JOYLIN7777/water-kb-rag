@@ -20,5 +20,6 @@ public final class ErrorCode {
      */
     public static final String TOOL_PERMISSION_DENIED = "PERMISSION_DENIED";
 
-    private ErrorCode() { }
+    private ErrorCode() {
+    }
 }

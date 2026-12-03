@@ -41,33 +41,61 @@ public final class AdminVO {
             this.children = children;
         }
 
-        public String getKey() { return key; }
+        public String getKey() {
+            return key;
+        }
 
-        public void setKey(String key) { this.key = key; }
+        public void setKey(String key) {
+            this.key = key;
+        }
 
-        public String getName() { return name; }
+        public String getName() {
+            return name;
+        }
 
-        public void setName(String name) { this.name = name; }
+        public void setName(String name) {
+            this.name = name;
+        }
 
-        public String getParentKey() { return parentKey; }
+        public String getParentKey() {
+            return parentKey;
+        }
 
-        public void setParentKey(String parentKey) { this.parentKey = parentKey; }
+        public void setParentKey(String parentKey) {
+            this.parentKey = parentKey;
+        }
 
-        public Boolean getBuiltin() { return builtin; }
+        public Boolean getBuiltin() {
+            return builtin;
+        }
 
-        public void setBuiltin(Boolean builtin) { this.builtin = builtin; }
+        public void setBuiltin(Boolean builtin) {
+            this.builtin = builtin;
+        }
 
-        public Integer getMembers() { return members; }
+        public Integer getMembers() {
+            return members;
+        }
 
-        public void setMembers(Integer members) { this.members = members; }
+        public void setMembers(Integer members) {
+            this.members = members;
+        }
 
-        public Integer getMembersAll() { return membersAll; }
+        public Integer getMembersAll() {
+            return membersAll;
+        }
 
-        public void setMembersAll(Integer membersAll) { this.membersAll = membersAll; }
+        public void setMembersAll(Integer membersAll) {
+            this.membersAll = membersAll;
+        }
 
-        public Integer getChildren() { return children; }
+        public Integer getChildren() {
+            return children;
+        }
 
-        public void setChildren(Integer children) { this.children = children; }
+        public void setChildren(Integer children) {
+            this.children = children;
+        }
     }
 
     /**
@@ -115,49 +143,93 @@ public final class AdminVO {
             this.usedAt = usedAt;
         }
 
-        public Long getId() { return id; }
+        public Long getId() {
+            return id;
+        }
 
-        public void setId(Long id) { this.id = id; }
+        public void setId(Long id) {
+            this.id = id;
+        }
 
-        public String getUsername() { return username; }
+        public String getUsername() {
+            return username;
+        }
 
-        public void setUsername(String username) { this.username = username; }
+        public void setUsername(String username) {
+            this.username = username;
+        }
 
-        public String getDisplayName() { return displayName; }
+        public String getDisplayName() {
+            return displayName;
+        }
 
-        public void setDisplayName(String displayName) { this.displayName = displayName; }
+        public void setDisplayName(String displayName) {
+            this.displayName = displayName;
+        }
 
-        public String getStatus() { return status; }
+        public String getStatus() {
+            return status;
+        }
 
-        public void setStatus(String status) { this.status = status; }
+        public void setStatus(String status) {
+            this.status = status;
+        }
 
-        public Integer getAttempts() { return attempts; }
+        public Integer getAttempts() {
+            return attempts;
+        }
 
-        public void setAttempts(Integer attempts) { this.attempts = attempts; }
+        public void setAttempts(Integer attempts) {
+            this.attempts = attempts;
+        }
 
-        public String getRequestIp() { return requestIp; }
+        public String getRequestIp() {
+            return requestIp;
+        }
 
-        public void setRequestIp(String requestIp) { this.requestIp = requestIp; }
+        public void setRequestIp(String requestIp) {
+            this.requestIp = requestIp;
+        }
 
-        public Long getRequestedAt() { return requestedAt; }
+        public Long getRequestedAt() {
+            return requestedAt;
+        }
 
-        public void setRequestedAt(Long requestedAt) { this.requestedAt = requestedAt; }
+        public void setRequestedAt(Long requestedAt) {
+            this.requestedAt = requestedAt;
+        }
 
-        public String getApprovedBy() { return approvedBy; }
+        public String getApprovedBy() {
+            return approvedBy;
+        }
 
-        public void setApprovedBy(String approvedBy) { this.approvedBy = approvedBy; }
+        public void setApprovedBy(String approvedBy) {
+            this.approvedBy = approvedBy;
+        }
 
-        public Long getApprovedAt() { return approvedAt; }
+        public Long getApprovedAt() {
+            return approvedAt;
+        }
 
-        public void setApprovedAt(Long approvedAt) { this.approvedAt = approvedAt; }
+        public void setApprovedAt(Long approvedAt) {
+            this.approvedAt = approvedAt;
+        }
 
-        public Long getExpiresAt() { return expiresAt; }
+        public Long getExpiresAt() {
+            return expiresAt;
+        }
 
-        public void setExpiresAt(Long expiresAt) { this.expiresAt = expiresAt; }
+        public void setExpiresAt(Long expiresAt) {
+            this.expiresAt = expiresAt;
+        }
 
-        public Long getUsedAt() { return usedAt; }
+        public Long getUsedAt() {
+            return usedAt;
+        }
 
-        public void setUsedAt(Long usedAt) { this.usedAt = usedAt; }
+        public void setUsedAt(Long usedAt) {
+            this.usedAt = usedAt;
+        }
     }
 
     /**
@@ -201,45 +273,85 @@ public final class AdminVO {
             this.icon = icon;
         }
 
-        public String getCode() { return code; }
+        public String getCode() {
+            return code;
+        }
 
-        public void setCode(String code) { this.code = code; }
+        public void setCode(String code) {
+            this.code = code;
+        }
 
-        public String getName() { return name; }
+        public String getName() {
+            return name;
+        }
 
-        public void setName(String name) { this.name = name; }
+        public void setName(String name) {
+            this.name = name;
+        }
 
-        public String getNodeType() { return nodeType; }
+        public String getNodeType() {
+            return nodeType;
+        }
 
-        public void setNodeType(String nodeType) { this.nodeType = nodeType; }
+        public void setNodeType(String nodeType) {
+            this.nodeType = nodeType;
+        }
 
-        public String getModule() { return module; }
+        public String getModule() {
+            return module;
+        }
 
-        public void setModule(String module) { this.module = module; }
+        public void setModule(String module) {
+            this.module = module;
+        }
 
-        public String getDescription() { return description; }
+        public String getDescription() {
+            return description;
+        }
 
-        public void setDescription(String description) { this.description = description; }
+        public void setDescription(String description) {
+            this.description = description;
+        }
 
-        public Boolean getBuiltin() { return builtin; }
+        public Boolean getBuiltin() {
+            return builtin;
+        }
 
-        public void setBuiltin(Boolean builtin) { this.builtin = builtin; }
+        public void setBuiltin(Boolean builtin) {
+            this.builtin = builtin;
+        }
 
-        public String getParentCode() { return parentCode; }
+        public String getParentCode() {
+            return parentCode;
+        }
 
-        public void setParentCode(String parentCode) { this.parentCode = parentCode; }
+        public void setParentCode(String parentCode) {
+            this.parentCode = parentCode;
+        }
 
-        public String getRoutePath() { return routePath; }
+        public String getRoutePath() {
+            return routePath;
+        }
 
-        public void setRoutePath(String routePath) { this.routePath = routePath; }
+        public void setRoutePath(String routePath) {
+            this.routePath = routePath;
+        }
 
-        public Integer getOrderNum() { return orderNum; }
+        public Integer getOrderNum() {
+            return orderNum;
+        }
 
-        public void setOrderNum(Integer orderNum) { this.orderNum = orderNum; }
+        public void setOrderNum(Integer orderNum) {
+            this.orderNum = orderNum;
+        }
 
-        public String getIcon() { return icon; }
+        public String getIcon() {
+            return icon;
+        }
 
-        public void setIcon(String icon) { this.icon = icon; }
+        public void setIcon(String icon) {
+            this.icon = icon;
+        }
     }
 
     /**
@@ -286,48 +398,92 @@ public final class AdminVO {
         public AuditLogVO() {
         }
 
-        public Object getTs() { return ts; }
+        public Object getTs() {
+            return ts;
+        }
 
-        public void setTs(Object ts) { this.ts = ts; }
+        public void setTs(Object ts) {
+            this.ts = ts;
+        }
 
-        public String getTenantId() { return tenantId; }
+        public String getTenantId() {
+            return tenantId;
+        }
 
-        public void setTenantId(String tenantId) { this.tenantId = tenantId; }
+        public void setTenantId(String tenantId) {
+            this.tenantId = tenantId;
+        }
 
-        public String getUserId() { return userId; }
+        public String getUserId() {
+            return userId;
+        }
 
-        public void setUserId(String userId) { this.userId = userId; }
+        public void setUserId(String userId) {
+            this.userId = userId;
+        }
 
-        public String getGroups() { return groups; }
+        public String getGroups() {
+            return groups;
+        }
 
-        public void setGroups(String groups) { this.groups = groups; }
+        public void setGroups(String groups) {
+            this.groups = groups;
+        }
 
-        public String getAction() { return action; }
+        public String getAction() {
+            return action;
+        }
 
-        public void setAction(String action) { this.action = action; }
+        public void setAction(String action) {
+            this.action = action;
+        }
 
-        public String getResource() { return resource; }
+        public String getResource() {
+            return resource;
+        }
 
-        public void setResource(String resource) { this.resource = resource; }
+        public void setResource(String resource) {
+            this.resource = resource;
+        }
 
-        public String getDetail() { return detail; }
+        public String getDetail() {
+            return detail;
+        }
 
-        public void setDetail(String detail) { this.detail = detail; }
+        public void setDetail(String detail) {
+            this.detail = detail;
+        }
 
-        public String getIp() { return ip; }
+        public String getIp() {
+            return ip;
+        }
 
-        public void setIp(String ip) { this.ip = ip; }
+        public void setIp(String ip) {
+            this.ip = ip;
+        }
 
-        public Integer getStatus() { return status; }
+        public Integer getStatus() {
+            return status;
+        }
 
-        public void setStatus(Integer status) { this.status = status; }
+        public void setStatus(Integer status) {
+            this.status = status;
+        }
 
-        public Long getDurationMs() { return durationMs; }
+        public Long getDurationMs() {
+            return durationMs;
+        }
 
-        public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
+        public void setDurationMs(Long durationMs) {
+            this.durationMs = durationMs;
+        }
 
-        public String getResult() { return result; }
+        public String getResult() {
+            return result;
+        }
 
-        public void setResult(String result) { this.result = result; }
+        public void setResult(String result) {
+            this.result = result;
+        }
     }
 }

@@ -34,21 +34,27 @@ public class SqlToolController {
 
     private final SqlToolService service;
 
-    public SqlToolController(SqlToolService service) { this.service = service; }
+    public SqlToolController(SqlToolService service) {
+        this.service = service;
+    }
 
     /**
      * 固定SQL工具列表。
      */
     @Operation(summary = "固定SQL工具列表。")
     @GetMapping
-    public List<SqlToolVO> list() { return service.listTools(); }
+    public List<SqlToolVO> list() {
+        return service.listTools();
+    }
 
     /**
      * 固定SQL工具详情。
      */
     @Operation(summary = "固定SQL工具详情。")
     @GetMapping("/{id}")
-    public SqlToolVO get(@PathVariable long id) { return service.findTool(id); }
+    public SqlToolVO get(@PathVariable long id) {
+        return service.findTool(id);
+    }
 
     /**
      * 数据源表清单。
@@ -67,7 +73,9 @@ public class SqlToolController {
      */
     @Operation(summary = "校验SQL模板。")
     @PostMapping("/validate")
-    public SqlValidateVO validate(@Valid @RequestBody SqlToolSaveDTO dto) { return service.validate(dto); }
+    public SqlValidateVO validate(@Valid @RequestBody SqlToolSaveDTO dto) {
+        return service.validate(dto);
+    }
 
     /**
      * 新增固定SQL工具。
@@ -75,7 +83,9 @@ public class SqlToolController {
     @Operation(summary = "新增固定SQL工具。")
     @PostMapping
     @RequirePermission(Permission.SQL_TOOL_WRITE)
-    public SqlToolVO create(@Valid @RequestBody SqlToolSaveDTO dto) { return service.create(dto); }
+    public SqlToolVO create(@Valid @RequestBody SqlToolSaveDTO dto) {
+        return service.create(dto);
+    }
 
     /**
      * 修改固定SQL工具。
@@ -103,7 +113,9 @@ public class SqlToolController {
      */
     @Operation(summary = "数据源配置。")
     @GetMapping("/datasource")
-    public DatasourceVO getDatasource() { return service.getDatasource(); }
+    public DatasourceVO getDatasource() {
+        return service.getDatasource();
+    }
 
     /**
      * 保存数据源配置。

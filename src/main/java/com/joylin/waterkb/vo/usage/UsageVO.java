@@ -41,21 +41,37 @@ public final class UsageVO {
             this.outputTokens = outputTokens;
         }
 
-        public String getModel() { return model; }
+        public String getModel() {
+            return model;
+        }
 
-        public void setModel(String model) { this.model = model; }
+        public void setModel(String model) {
+            this.model = model;
+        }
 
-        public Long getRequests() { return requests; }
+        public Long getRequests() {
+            return requests;
+        }
 
-        public void setRequests(Long requests) { this.requests = requests; }
+        public void setRequests(Long requests) {
+            this.requests = requests;
+        }
 
-        public Long getInputTokens() { return inputTokens; }
+        public Long getInputTokens() {
+            return inputTokens;
+        }
 
-        public void setInputTokens(Long inputTokens) { this.inputTokens = inputTokens; }
+        public void setInputTokens(Long inputTokens) {
+            this.inputTokens = inputTokens;
+        }
 
-        public Long getOutputTokens() { return outputTokens; }
+        public Long getOutputTokens() {
+            return outputTokens;
+        }
 
-        public void setOutputTokens(Long outputTokens) { this.outputTokens = outputTokens; }
+        public void setOutputTokens(Long outputTokens) {
+            this.outputTokens = outputTokens;
+        }
     }
 
     /**
@@ -77,41 +93,77 @@ public final class UsageVO {
         public RecordVO() {
         }
 
-        public LocalDateTime getTs() { return ts; }
+        public LocalDateTime getTs() {
+            return ts;
+        }
 
-        public void setTs(LocalDateTime ts) { this.ts = ts; }
+        public void setTs(LocalDateTime ts) {
+            this.ts = ts;
+        }
 
-        public String getUser() { return user; }
+        public String getUser() {
+            return user;
+        }
 
-        public void setUser(String user) { this.user = user; }
+        public void setUser(String user) {
+            this.user = user;
+        }
 
-        public String getModel() { return model; }
+        public String getModel() {
+            return model;
+        }
 
-        public void setModel(String model) { this.model = model; }
+        public void setModel(String model) {
+            this.model = model;
+        }
 
-        public Long getPromptTokens() { return promptTokens; }
+        public Long getPromptTokens() {
+            return promptTokens;
+        }
 
-        public void setPromptTokens(Long promptTokens) { this.promptTokens = promptTokens; }
+        public void setPromptTokens(Long promptTokens) {
+            this.promptTokens = promptTokens;
+        }
 
-        public Long getCompletionTokens() { return completionTokens; }
+        public Long getCompletionTokens() {
+            return completionTokens;
+        }
 
-        public void setCompletionTokens(Long completionTokens) { this.completionTokens = completionTokens; }
+        public void setCompletionTokens(Long completionTokens) {
+            this.completionTokens = completionTokens;
+        }
 
-        public Long getTotalTokens() { return totalTokens; }
+        public Long getTotalTokens() {
+            return totalTokens;
+        }
 
-        public void setTotalTokens(Long totalTokens) { this.totalTokens = totalTokens; }
+        public void setTotalTokens(Long totalTokens) {
+            this.totalTokens = totalTokens;
+        }
 
-        public Long getDurationMs() { return durationMs; }
+        public Long getDurationMs() {
+            return durationMs;
+        }
 
-        public void setDurationMs(Long durationMs) { this.durationMs = durationMs; }
+        public void setDurationMs(Long durationMs) {
+            this.durationMs = durationMs;
+        }
 
-        public String getSessionId() { return sessionId; }
+        public String getSessionId() {
+            return sessionId;
+        }
 
-        public void setSessionId(String sessionId) { this.sessionId = sessionId; }
+        public void setSessionId(String sessionId) {
+            this.sessionId = sessionId;
+        }
 
-        public String getQuestion() { return question; }
+        public String getQuestion() {
+            return question;
+        }
 
-        public void setQuestion(String question) { this.question = question; }
+        public void setQuestion(String question) {
+            this.question = question;
+        }
     }
 
     /**

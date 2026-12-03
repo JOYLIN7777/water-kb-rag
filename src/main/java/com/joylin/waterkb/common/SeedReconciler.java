@@ -37,7 +37,9 @@ public class SeedReconciler {
     /**
      * 构造种子对账器。
      */
-    public SeedReconciler(SchemaSeedMapper mapper) { this.mapper = mapper; }
+    public SeedReconciler(SchemaSeedMapper mapper) {
+        this.mapper = mapper;
+    }
 
     /**
      * 启动时校验生产配置。

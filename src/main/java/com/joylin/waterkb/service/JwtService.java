@@ -42,7 +42,9 @@ public class JwtService {
         this.enabled = enabled;
     }
 
-    public boolean enabled() { return enabled; }
+    public boolean enabled() {
+        return enabled;
+    }
 
     /**
      * 签一个演示 token（生产环境由 IdP 签发，此端点应关闭）。默认 access 类型，兼容旧调用。

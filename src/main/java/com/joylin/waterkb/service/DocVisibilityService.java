@@ -44,7 +44,9 @@ public class DocVisibilityService {
     /**
      * 单测用：无权限服务时按无 admin 权限处理
      */
-    public DocVisibilityService(OrgStore orgStore) { this(orgStore, new RolePermissions()); }
+    public DocVisibilityService(OrgStore orgStore) {
+        this(orgStore, new RolePermissions());
+    }
 
     /**
      * 当前用户的可见范围 ES query 对象（可直接放进 bool.filter / bool.must）。

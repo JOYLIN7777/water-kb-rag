@@ -19,14 +19,34 @@ public class SqlToolSaveDTO {
 
     private Boolean enabled;
 
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
-    public String getParamsJson() { return paramsJson; }
-    public void setParamsJson(String paramsJson) { this.paramsJson = paramsJson; }
-    public String getSqlTemplate() { return sqlTemplate; }
-    public void setSqlTemplate(String sqlTemplate) { this.sqlTemplate = sqlTemplate; }
-    public Boolean getEnabled() { return enabled; }
-    public void setEnabled(Boolean enabled) { this.enabled = enabled; }
+    public String getName() {
+        return name;
+    }
+    public void setName(String name) {
+        this.name = name;
+    }
+    public String getDescription() {
+        return description;
+    }
+    public void setDescription(String description) {
+        this.description = description;
+    }
+    public String getParamsJson() {
+        return paramsJson;
+    }
+    public void setParamsJson(String paramsJson) {
+        this.paramsJson = paramsJson;
+    }
+    public String getSqlTemplate() {
+        return sqlTemplate;
+    }
+    public void setSqlTemplate(String sqlTemplate) {
+        this.sqlTemplate = sqlTemplate;
+    }
+    public Boolean getEnabled() {
+        return enabled;
+    }
+    public void setEnabled(Boolean enabled) {
+        this.enabled = enabled;
+    }
 }

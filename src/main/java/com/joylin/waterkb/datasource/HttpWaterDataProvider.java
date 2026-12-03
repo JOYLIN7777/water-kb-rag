@@ -39,10 +39,14 @@ public class HttpWaterDataProvider implements WaterDataProvider {
     }
 
     @Override
-    public String sourceName() { return "http"; }
+    public String sourceName() {
+        return "http";
+    }
 
     @Override
-    public boolean available() { return url != null && !url.isBlank(); }
+    public boolean available() {
+        return url != null && !url.isBlank();
+    }
 
     @Override
     @SuppressWarnings("unchecked")

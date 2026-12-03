@@ -139,7 +139,9 @@ public class EsHybridSearchService {
     }
 
     private record Fused(Document doc, double score) {
-        Fused add(double gain) { return new Fused(doc, score + gain); }
+        Fused add(double gain) {
+            return new Fused(doc, score + gain);
+        }
     }
 
     /**

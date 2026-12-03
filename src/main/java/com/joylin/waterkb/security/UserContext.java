@@ -31,12 +31,16 @@ public class UserContext extends OncePerRequestFilter {
         return u == null ? CurrentUser.ANONYMOUS : u;
     }
 
-    public static void clear() { CURRENT.remove(); }
+    public static void clear() {
+        CURRENT.remove();
+    }
 
     /**
      * 恢复调用方身份，调用方负责在结束时清理。
      */
-    public static void resumeForAsync(CurrentUser user) { CURRENT.set(user); }
+    public static void resumeForAsync(CurrentUser user) {
+        CURRENT.set(user);
+    }
 
     /**
      * 以指定身份执行任务并自动清理上下文。
@@ -81,6 +85,8 @@ public class UserContext extends OncePerRequestFilter {
             return "anonymous".equals(userId);
         }
 
-        public boolean hasGroup(String group) { return groups.contains(group); }
+        public boolean hasGroup(String group) {
+            return groups.contains(group);
+        }
     }
 }
