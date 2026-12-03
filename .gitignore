@@ -21,6 +21,9 @@ frontend-react/node_modules/
 frontend-react/.npm-cache/
 frontend-react/dist/
 *.tsbuildinfo
+
+# 前端构建产物：由 mvn package 自动生成到 resources/static，不入库避免每次构建产生 hash diff
+src/main/resources/static/
 target/login-rsa-private.b64
 target/static-final-backup/
 frontend-react/.vitest-cache/
