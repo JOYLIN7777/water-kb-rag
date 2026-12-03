@@ -17,8 +17,8 @@
 | 三层数据权限 | 功能权限按角色过滤 + 数据权限（租户隔离 + 行级 owner/组/public）+ 工具权限（白名单默认拒绝）；`/api/auth/permissions` 返回权限码、角色矩阵、菜单可见性 |
 | 独立管理后台 | `/admin.html` 仅管理员可进：概览、用户管理、角色与权限、文档、模型、用量、登录日志、操作日志八个面板；问答页右上角仅管理员显示入口，同源令牌免登录跳转；页面级校验 + 接口级 403 双保险 |
 | 用量统计 | 对接百炼官方 `/api/v1/agentstudio/usage/summary`（需 `BAILIAN_WORKSPACE_ID`），展示今日/本月请求与 Token 消耗、按模型明细；未配置时明确提示而非编造数据 |
-| 认证与治理 | 全局 Bearer 拦截 + 审计日志落 PostgreSQL（覆盖所有 API + 登录失败 + 401 + 403 + 工具越权）；个人中心支持改密；`REQUIRE_LOGIN=false` 可切回 X-User 演示头模式 |
-| Web 前端 | 零依赖静态页（手写渲染，无需 npm）：登录页、问答页、文档管理、检索对比、问答分支、模型设置、权限与日志、个人中心、管理后台；**全站共用同一侧栏渲染组件**（切换零结构差异），401 自动刷新令牌 |
+| 认证与治理 | 全局 Bearer 拦截 + 审计日志落 PostgreSQL（覆盖所有 API + 登录失败 + 401 + 403 + 工具越权）；个人中心支持改密 |
+| Web 前端 | React 18 + TypeScript + Ant Design + Vite：登录页、问答页、文档管理、检索对比、问答分支、模型设置、权限与日志、个人中心、管理后台；401 自动刷新令牌 |
 
 ## 架构图
 
@@ -32,7 +32,7 @@ flowchart LR
     end
 
     subgraph online [在线问答链路]
-        AUTH[JWT / X-User 身份] --> G[权限 + 租户强制过滤]
+        AUTH[JWT 身份] --> G[权限 + 租户强制过滤]
         Q[用户提问 SSE] --> V[问题向量化]
         V --> S[ES: BM25 + kNN + RRF 融合]
         G --> S
@@ -58,13 +58,14 @@ flowchart LR
 - PostgreSQL（审计日志 audit_log + 模型配置 model_config，JdbcTemplate 自动建表）
 - Redis 7（会话消息树：节点 Hash + head 指针 + 命名分支）
 - Apache Tika 3.2（pdf/doc/docx/ppt/pptx/rtf/html/epub 等统一解析）+ POI 5.4（Excel 表头语义）
-- 手写 JWT HS256 验签（零新增依赖）+ 零依赖静态前端页（无 npm 构建步骤）
+- 手写 JWT HS256 验签（零新增依赖）
+- React 18 + TypeScript + Ant Design + Vite（`frontend-react/`），`mvn package` 自动构建并产出到 `static/`
 
 > 为什么不用 DeepSeek 做默认：DeepSeek API **不提供 embedding 接口**，RAG 必须有向量模型。DashScope 一个 Key 同时提供 chat + embedding 且有免费额度。要换 DeepSeek 做对话模型，改 `AI_BASE_URL=https://api.deepseek.com`、`AI_CHAT_MODEL=deepseek-chat`，embedding 保留 DashScope 或另配（见 application.yml 注释）。
 
 ## 快速启动
 
-前置：JDK 17、Maven 3.8+、Docker Desktop、本机 Redis（6379）。前端为零依赖静态页，无需 Node.js/npm。
+前置：JDK 17、Maven 3.8+、Node.js 20+、Docker Desktop、本机 Redis（6379）。前端在 `mvn package` 时自动构建（`-DskipFrontend=true` 可跳过）。
 
 ### 方式 A：全部容器化部署（推荐演示）
 
@@ -85,10 +86,10 @@ docker compose up -d --build app
 ```
 
 登录配置（`application.yml` 的 `security.auth`）：
-- `require-login`（默认 `true`）：未登录访问 API 一律 401；设 `REQUIRE_LOGIN=false` 可切回 `X-User/X-Groups` 演示头模式，方便作品集现场演示免登录链路。
+- `require-login`（默认 `true`）：未登录访问 API 一律 401。
 - `users`：初始账号串，格式 `用户名|密码|组(逗号分隔)|租户|显示名`，多个账号用 `;` 分隔；可用环境变量 `AUTH_USERS` 整体覆盖。密码启动时经 PBKDF2 加盐哈希后只保留哈希，明文不驻留内存。
 - `access-ttl-seconds` / `refresh-ttl-seconds`：access 令牌 30 分钟，refresh 令牌 7 天；刷新时旧 refresh 立即轮换失效，登出会把 access 拉黑到自然过期。
-- 个人中心（`/profile.html`）可查看账号/令牌有效期并改密（`POST /api/auth/change-password`）。用户库是内存实现，改密在运行期生效，**容器重启后回落到配置里的初始密码**；持久化需接数据库用户表。
+- 个人中心（`/profile.html`）可查看账号/令牌有效期并改密（`POST /api/auth/change-password`）。账号持久化在 `app_users`，重启后仍生效。
 - 三层权限：`/api/auth/permissions` 聚合返回权限码、角色矩阵、功能菜单 / 数据权限 / 工具权限；侧栏与设置页按权限码过滤入口。
 - RBAC 角色：`admin`（全部权限）、`analyst`（问答/文档/检索/分支/用量）、`viewer`（只读问答与查看）。权限码声明在接口上由服务端拦截校验，非管理员调用模型配置、审计等接口返回 403。
 - 管理后台：`admin` 登录后在问答页右上角点「管理后台」即可免登录跳转 `/admin.html`；非管理员进入只看到拒绝页，接口层同样拒绝。
@@ -113,8 +114,8 @@ docker compose up -d postgres
 # 启动应用（不设 DB_HOST/REDIS_HOST 时自动用 localhost）
 mvn spring-boot:run
 
-# 浏览器直接访问 http://localhost:18080（零依赖静态页，应用自身托管）
-# 页面入口：问答 / 会话树 / 检索实验 / 模型配置 / 文档管理 / 企业治理 / 个人中心
+# 浏览器直接访问 http://localhost:18080（前端产物由应用自身托管）
+# 页面入口：问答 / 会话树 / 检索对比 / 模型配置 / 文档管理 / 企业治理 / 个人中心
 ```
 
 若想把 Redis 也放进 Docker：`docker compose --profile docker-redis up -d --build app`，
@@ -131,10 +132,7 @@ docker compose up -d --build app  # 代码改动后：重新 package + 重建镜
 > `npm install` 若报 `EPERM`（全局 npm 缓存目录无写权限，常见于公司机器），改用工作区缓存：
 > `npm install --cache ./.npm-cache`（`.npm-cache` 已加入 .gitignore）。
 >
-> **零依赖方案**：`src/main/resources/static/index.html` 已内置一份**功能完整的专业问答页**（会话管理 / 拖拽上传 / SSE 打字机 / 引用卡片，纯静态无构建）。只启动后端后直接访问 `http://localhost:18080` 即可使用，不需要 Node 和 npm。`frontend/` 的 Vue 工程是组件化增强版，供定制开发。
->
-> 打包部署 Vue 版：`cd frontend && npm run build`，把 `frontend/dist/` 下的内容拷到
-> `src/main/resources/static/` 覆盖 index.html 后重新启动后端，访问 `http://localhost:18080`。
+> 前端构建产物已随 `mvn package` 输出到 `src/main/resources/static/`，只启动后端即可访问 `http://localhost:18080`。
 
 ### 接口示例
 
@@ -183,7 +181,7 @@ curl -X POST "http://localhost:18080/api/chat/tool/water?station=云溪水库"
 | Prompt 外置 + 简单占位符替换 | 见 `PromptTemplateLoader` 注释 | ST4 对大括号敏感（模板里可能嵌 JSON 示例），字面量替换行为可预期；改提示词不用重新编译 |
 | 相似度阈值 0.4 | application.yml | 低相关片段是幻觉的主要诱因之一，宁缺毋滥；配合系统提示词"找不到就明说"双重防御 |
 | 多格式解析用 Tika + POI 双轨 | `DocumentIngestService` | Tika 一个库覆盖几十种富文档格式，避免逐格式引入解析器；但表格经 Tika 抽取后只剩裸值，丢失列头对应关系，所以 xls/xlsx/csv/tsv 单独走 POI/手写解析，把表头拼成"列名：值"再入库，检索命中率更高 |
-| 前端用 Vue 3 + Vite 而非静态页 | `frontend/` | 会话管理、流式打印、引用卡片等交互状态多，组件化更好维护；Vite 代理解决开发期跨域，构建产物可直接放进 static 目录部署 |
+| 前端用 React 18 + Vite | `frontend-react/` | 会话管理、流式打印、引用卡片等交互状态多，组件化更好维护；Vite 代理解决开发期跨域，构建产物直接进 static 目录部署 |
 
 ## 项目结构
 
@@ -193,12 +191,12 @@ water-kb-rag
 ├── .dockerignore                       # 构建上下文裁剪
 ├── docker-compose.yml                  # pgvector + app 编排（Redis 为可选 profile）
 ├── init/init.sql                       # 启用 vector 扩展
-├── frontend/                           # Vue 3 + Vite 问答页面
-│   ├── vite.config.js                  # 开发代理 /api → localhost:18080
+├── frontend-react/                     # React 18 + TypeScript 问答页面
+│   ├── vite.config.ts                  # 开发代理 /api → localhost:18080
 │   └── src/
-│       ├── App.vue                     # 主页面：会话/消息问答逻辑
-│       ├── api.js                      # fetch + ReadableStream 解析 SSE
-│       └── components/                 # Sidebar / MessageBubble / SourceCard
+│       ├── App.tsx                     # 路由与页面骨架
+│       ├── api/                        # HTTP 客户端、SSE、业务接口
+│       └── pages/                      # 问答/文档/模型/检索/治理等页面
 ├── src/main/resources
 │   ├── application.yml                 # 全部可调参数（含注释）
 │   ├── prompts/rag-system.st           # 外置 Prompt 模板
@@ -256,7 +254,7 @@ mvn package -DskipTests   # 打包后 docker compose up -d --build app
 - 表格单 sheet 最多读 5000 行、100 列（防内存溢出，可在 `DocumentIngestService` 常量调整）；
 - ES 中文用 standard analyzer 按字符切分，BM25 召回宽、精度低，靠向量检索弥补；生产可换 IK 分词插件；
 - RRF 在应用层实现（两次 ES 往返），兼容 ES 8.13；ES 8.15+ 可换原生 retriever 减一次往返；
-- JWT 用 HS256 共享密钥（手写零依赖实现），演示签发端点 `/api/auth/token` 默认关闭；生产应对接真实 IdP 的 JWKS 验签；用户库目前是配置文件内存实现，生产应换数据库用户表；
+- JWT 用 HS256 共享密钥（手写零依赖实现）；生产应对接真实 IdP 的 JWKS 验签；
 - 会话树节点目前不裁剪（永久保留），大体量场景需加节点上限与冷归档；
 - 多轮追问可加 query 改写（把"那它的校核水位呢"改写成独立问题再检索）；
 - 工具权限目前是内存规则表，生产应落到数据库并支持运行时配置。

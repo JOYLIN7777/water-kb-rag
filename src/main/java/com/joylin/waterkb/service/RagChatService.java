@@ -46,6 +46,8 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import java.util.LinkedHashSet;
 import java.util.Base64;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * RAG 问答核心服务：检索 → 拼装 Prompt → 流式生成（含熔断降级）。
@@ -54,6 +56,12 @@ import java.util.Base64;
 public class RagChatService {
 
     private static final Logger log = LoggerFactory.getLogger(RagChatService.class);
+
+    /**
+     * 水文站点名匹配模式。
+     */
+    private static final Pattern STATION_PATTERN =
+            Pattern.compile("([\\u4e00-\\u9fa5]{2,10}(?:水库|水闸|泵站|水文站))");
 
     /**
      * 推荐问题批次池：一次生成多批，换一批时直接轮换，不再实时调模型。
@@ -753,12 +761,8 @@ public class RagChatService {
         if (text == null) {
             return null;
         }
-        for (String s : new String[]{"大王滩水库", "云溪水库", "东风水库"}) {
-            if (text.contains(s)) {
-                return s;
-            }
-        }
-        return null;
+        Matcher m = STATION_PATTERN.matcher(text);
+        return m.find() ? m.group(1) : null;
     }
 
     /**
