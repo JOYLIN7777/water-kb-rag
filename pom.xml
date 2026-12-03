@@ -25,6 +25,9 @@
         <poi.version>5.4.1</poi.version>
         <!-- React 前端构建：mvn package 时自动 npm ci + vite build；-DskipFrontend=true 可跳过 -->
         <skipFrontend>false</skipFrontend>
+        <!-- 集成测试分组：默认排除 it；mvn test -Pit 只跑集成测试 -->
+        <test.excluded.groups>it</test.excluded.groups>
+        <test.groups></test.groups>
     </properties>
 
     <dependencyManagement>
@@ -128,6 +131,18 @@
     <build>
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludedGroups>${test.excluded.groups}</excludedGroups>
+                    <groups>${test.groups}</groups>
+                    <includes>
+                        <include>**/*Test.java</include>
+                        <include>**/*IT.java</include>
+                    </includes>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
@@ -215,4 +230,14 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>it</id>
+            <properties>
+                <test.excluded.groups></test.excluded.groups>
+                <test.groups>it</test.groups>
+            </properties>
+        </profile>
+    </profiles>
 </project>
