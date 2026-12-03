@@ -115,7 +115,9 @@ public class UserStore {
                 nvl(row.getGender()), nvl(row.getPhone()), nvl(row.getAvatar()));
     }
 
-    private static String nvl(String s) { return s == null ? "" : s.trim(); }
+    private static String nvl(String s) {
+        return s == null ? "" : s.trim();
+    }
 
     private void persist(UserAccount u) {
         if (mapper == null) {
@@ -198,7 +200,9 @@ public class UserStore {
         users.remove(name);
         if (mapper != null) {
             try { mapper.delete(name); }
-            catch (Exception e) { throw new IllegalStateException("账号删除失败：" + e.getMessage(), e); }
+            catch (Exception e) {
+                throw new IllegalStateException("账号删除失败：" + e.getMessage(), e);
+            }
         }
         log.info("后台删除账号 {}", name);
         return true;

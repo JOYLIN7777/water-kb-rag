@@ -12,7 +12,8 @@ public final class ConversationContextResolver {
             "需要|要|好的|好|可以|是的|嗯|行|继续|请继续|接着说|说吧|来吧|展开|展开说|"
                     + "详细说|生成吧|写吧|开始吧|请开始|确认|对|ok|okay|yes");
 
-    private ConversationContextResolver() {}
+    private ConversationContextResolver() {
+    }
 
     /**
      * 是否为无实义的简短确认（归一化标点空白后最多 12 字）
@@ -38,7 +39,10 @@ public final class ConversationContextResolver {
         }
         String lastUser = null, lastAssistant = null;
         for (String line : history.split("\\R")) {
-            if (line.startsWith("用户：")) { lastUser = line.substring(3).trim(); lastAssistant = null; }
+            if (line.startsWith("用户：")) {
+                lastUser = line.substring(3).trim();
+                lastAssistant = null;
+            }
             else if (line.startsWith("助手：")) lastAssistant = line.substring(3).trim();
         }
         if (lastAssistant != null && !lastAssistant.isBlank()) {

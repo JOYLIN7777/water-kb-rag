@@ -21,5 +21,6 @@ public final class SqlToolConstant {
     public static final String DEFAULT_DRIVER = "org.postgresql.Driver";
     public static final String DEFAULT_SCHEMA = "public";
 
-    private SqlToolConstant() { }
+    private SqlToolConstant() {
+    }
 }

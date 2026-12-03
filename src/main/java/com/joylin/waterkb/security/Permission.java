@@ -50,5 +50,6 @@ public final class Permission {
             SQL_TOOL_READ, SQL_TOOL_WRITE,
             LOGINLOG_READ, LOGINLOG_EXPORT, AUDIT_READ, AUDIT_EXPORT, USAGE_READ, TOOL_WATER_QUERY);
 
-    private Permission() { }
+    private Permission() {
+    }
 }

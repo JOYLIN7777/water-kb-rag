@@ -36,7 +36,9 @@ public class ToolPermissionRegistry {
     /**
      * 单测用：不接数据库，只按内置角色默认权限判定
      */
-    public ToolPermissionRegistry() { this(new RolePermissions()); }
+    public ToolPermissionRegistry() {
+        this(new RolePermissions());
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public ToolPermissionRegistry(RolePermissions rolePermissions) {

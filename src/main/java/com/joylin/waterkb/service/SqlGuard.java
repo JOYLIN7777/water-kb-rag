@@ -33,11 +33,15 @@ public class SqlGuard {
      */
     private final SqlRuntimeConfig runtime;
 
-    public SqlGuard(SqlRuntimeConfig runtime) { this.runtime = runtime; }
+    public SqlGuard(SqlRuntimeConfig runtime) {
+        this.runtime = runtime;
+    }
     /**
      * 单测用：不接数据库，直接用环境变量/反射注入
      */
-    public SqlGuard() { this(null); }
+    public SqlGuard() {
+        this(null);
+    }
 
     private static final Pattern SQL_COMMENT = Pattern.compile("(--[^\\n]*|/\\*[\\s\\S]*?\\*/)");
     private static final Pattern FROM_TABLE = Pattern.compile(
@@ -55,11 +59,21 @@ public class SqlGuard {
         private Result(boolean ok, String sql, String reason) {
             this.ok = ok; this.sql = sql; this.reason = reason;
         }
-        public static Result pass(String sql) { return new Result(true, sql, ""); }
-        public static Result deny(String reason) { return new Result(false, "", reason); }
-        public boolean ok() { return ok; }
-        public String sql() { return sql; }
-        public String reason() { return reason; }
+        public static Result pass(String sql) {
+            return new Result(true, sql, "");
+        }
+        public static Result deny(String reason) {
+            return new Result(false, "", reason);
+        }
+        public boolean ok() {
+            return ok;
+        }
+        public String sql() {
+            return sql;
+        }
+        public String reason() {
+            return reason;
+        }
     }
 
     /**

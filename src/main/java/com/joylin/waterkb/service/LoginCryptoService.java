@@ -72,7 +72,9 @@ public class LoginCryptoService {
     /**
      * DER(SubjectPublicKeyInfo) 的 Base64，前端 importKey('spki') 直接用
      */
-    public String publicKey() { return publicKeyBase64; }
+    public String publicKey() {
+        return publicKeyBase64;
+    }
 
     /**
      * 前端加密后的 Base64 密文 → 明文；空值返回空串

@@ -26,7 +26,9 @@ public class ChatSessionStore {
      * 生产构造。
      */
     @Autowired
-    public ChatSessionStore(ChatSessionMapper mapper) { this.mapper = mapper; }
+    public ChatSessionStore(ChatSessionMapper mapper) {
+        this.mapper = mapper;
+    }
 
     /**
      * 兼容单测：无数据库。
