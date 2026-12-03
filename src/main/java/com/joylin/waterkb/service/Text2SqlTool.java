@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
 
 /**
  * 只读 Text2SQL 工具：用户用自然语言问"某水库最新水位/流量/预报"，
@@ -94,10 +95,10 @@ public class Text2SqlTool {
             List<Map<String, Object>> rows = provider.query(guarded.sql());
             // 无实测值时不要让模型看到 null 自己复述成「流量为null」；
             // 改成 hint 指令，让它直接基于知识库作答（与固定 SQL 工具一致）
-            java.util.List<Map<String, Object>> safe = FixedSqlToolService.normalizeRows(rows);
+            List<Map<String, Object>> safe = FixedSqlToolService.normalizeRows(rows);
             boolean noValue = !safe.isEmpty() && safe.stream().allMatch(
                     r -> r.containsKey("value") && r.get("value") == null);
-            java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("source", provider.sourceName());
             payload.put("sql", guarded.sql());
             if (noValue) {

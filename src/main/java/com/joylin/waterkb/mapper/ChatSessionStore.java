@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.sql.Timestamp;
 
 /**
  * 会话清单持久化（PostgreSQL chat_session 表）。
@@ -75,8 +76,8 @@ public class ChatSessionStore {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", row.get("id"));
                 m.put("title", row.get("title") == null ? "" : row.get("title"));
-                java.sql.Timestamp created = (java.sql.Timestamp) row.get("createdAt");
-                java.sql.Timestamp updated = (java.sql.Timestamp) row.get("updatedAt");
+                Timestamp created = (Timestamp) row.get("createdAt");
+                Timestamp updated = (Timestamp) row.get("updatedAt");
                 m.put("createdAt", created == null ? 0L : created.getTime());
                 m.put("updatedAt", updated == null ? 0L : updated.getTime());
                 out.add(m);

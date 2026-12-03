@@ -1,5 +1,6 @@
 package com.joylin.waterkb.mapper;
 
+import com.joylin.waterkb.common.AppDefaults;
 import com.joylin.waterkb.common.exception.BizException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +31,7 @@ public class ModelConfigRepository {
 
     public ModelConfigRepository(ModelConfigMapper mapper, SchemaSeedMapper seedMapper,
                                  @Value("${spring.ai.openai.api-key:}") String seedApiKey,
-                                 @Value("${spring.ai.openai.base-url:https://dashscope.aliyuncs.com/compatible-mode}") String seedBaseUrl,
+                                 @Value("${spring.ai.openai.base-url:" + AppDefaults.AI_BASE_URL + "}") String seedBaseUrl,
                                  @Value("${spring.ai.openai.chat.options.model:qwen-plus}") String seedChatModel,
                                  @Value("${spring.ai.openai.embedding.options.model:text-embedding-v3}") String seedEmbeddingModel,
                                  @Value("${spring.ai.vectorstore.pgvector.dimensions:1024}") int seedDimensions) {

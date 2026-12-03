@@ -2,6 +2,7 @@ package com.joylin.waterkb.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 
 /**
  * 问答请求体。
@@ -22,5 +23,5 @@ public record ChatRequest(
         /**
          * 本轮附带图片的 data URL（image/jpeg、image/png 等），仅用于多模态问答，不落库
          */
-        java.util.List<String> images) {
+        List<String> images) {
 }

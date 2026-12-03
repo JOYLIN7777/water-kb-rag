@@ -16,6 +16,8 @@ import com.joylin.waterkb.vo.usage.UsageVO.RecordVO;
 import com.joylin.waterkb.vo.usage.UsageVO.RecordsVO;
 import com.joylin.waterkb.vo.usage.UsageVO.SummaryVO;
 import com.joylin.waterkb.vo.usage.UsageVO.TotalsVO;
+import java.sql.Timestamp;
+import java.time.YearMonth;
 
 /**
  * 本地模型用量记录：每次真实调用对话模型后落一条记录。
@@ -128,23 +130,23 @@ public class UsageRecorder {
         int cap = Math.min(Math.max(limit <= 0 ? 200 : limit, 1), 500);
         LocalDate today = LocalDate.now(ZONE);
         LocalDate from = "month".equalsIgnoreCase(scope) ? today.withDayOfMonth(1) : today;
-        java.sql.Timestamp start;
-        java.sql.Timestamp end = null;
+        Timestamp start;
+        Timestamp end = null;
         try {
             if (date != null && !date.isBlank()) {
                 LocalDate d = LocalDate.parse(date.trim());
-                start = java.sql.Timestamp.valueOf(d.atStartOfDay(ZONE).toLocalDateTime());
-                end = java.sql.Timestamp.valueOf(d.plusDays(1).atStartOfDay(ZONE).toLocalDateTime());
+                start = Timestamp.valueOf(d.atStartOfDay(ZONE).toLocalDateTime());
+                end = Timestamp.valueOf(d.plusDays(1).atStartOfDay(ZONE).toLocalDateTime());
             } else if (month != null && !month.isBlank()) {
-                java.time.YearMonth ym = java.time.YearMonth.parse(month.trim());
-                start = java.sql.Timestamp.valueOf(ym.atDay(1).atStartOfDay(ZONE).toLocalDateTime());
-                end = java.sql.Timestamp.valueOf(ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toLocalDateTime());
+                YearMonth ym = YearMonth.parse(month.trim());
+                start = Timestamp.valueOf(ym.atDay(1).atStartOfDay(ZONE).toLocalDateTime());
+                end = Timestamp.valueOf(ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toLocalDateTime());
             } else {
-                start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+                start = Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
             }
         } catch (Exception e) {
             // 非法日期参数退回当前 scope 口径，不让坏参数导致接口报错
-            start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+            start = Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
             end = null;
         }
         boolean scoped = tenant != null && !tenant.isBlank();
@@ -196,8 +198,8 @@ public class UsageRecorder {
         LocalDate today = LocalDate.now(ZONE);
         boolean scoped = tenant != null && !tenant.isBlank();
         boolean byUser = user != null && !user.isBlank();
-        java.sql.Timestamp todayStart = java.sql.Timestamp.valueOf(today.atStartOfDay(ZONE).toLocalDateTime());
-        java.sql.Timestamp monthStart = java.sql.Timestamp.valueOf(today.withDayOfMonth(1).atStartOfDay(ZONE).toLocalDateTime());
+        Timestamp todayStart = Timestamp.valueOf(today.atStartOfDay(ZONE).toLocalDateTime());
+        Timestamp monthStart = Timestamp.valueOf(today.withDayOfMonth(1).atStartOfDay(ZONE).toLocalDateTime());
         TotalsVO totals = new TotalsVO(
                 count(todayStart, scoped ? tenant : null, byUser ? user : null),
                 tokens(todayStart, scoped ? tenant : null, byUser ? user : null),
@@ -217,11 +219,11 @@ public class UsageRecorder {
                 null, null);
     }
 
-    private long count(java.sql.Timestamp start, String tenant, String user) {
+    private long count(Timestamp start, String tenant, String user) {
         return count(start, null, tenant, user);
     }
 
-    private long count(java.sql.Timestamp start, java.sql.Timestamp end, String tenant, String user) {
+    private long count(Timestamp start, Timestamp end, String tenant, String user) {
         try {
             return mapper.count(start, end, tenant, user);
         } catch (Exception e) {
@@ -241,7 +243,7 @@ public class UsageRecorder {
         // 同时防止深分页拖垮数据库。
         int page = Math.min(10000, Math.max(1, pageNum));
         int size = Math.min(200, Math.max(1, pageSize));
-        java.sql.Timestamp[] range = timeRange(scope, month, date);
+        Timestamp[] range = timeRange(scope, month, date);
         boolean scoped = tenant != null && !tenant.isBlank();
         boolean byUser = user != null && !user.isBlank();
         String fu = filterUser == null || filterUser.isBlank() ? null : filterUser;
@@ -255,31 +257,31 @@ public class UsageRecorder {
     /**
      * 计算筛选条件的起止时间，返回 [start, end]
      */
-    private java.sql.Timestamp[] timeRange(String scope, String month, String date) {
+    private Timestamp[] timeRange(String scope, String month, String date) {
         LocalDate today = LocalDate.now(ZONE);
         LocalDate from = "month".equalsIgnoreCase(scope) ? today.withDayOfMonth(1) : today;
-        java.sql.Timestamp start;
-        java.sql.Timestamp end = null;
+        Timestamp start;
+        Timestamp end = null;
         try {
             if (date != null && !date.isBlank()) {
                 LocalDate d = LocalDate.parse(date.trim());
-                start = java.sql.Timestamp.valueOf(d.atStartOfDay(ZONE).toLocalDateTime());
-                end = java.sql.Timestamp.valueOf(d.plusDays(1).atStartOfDay(ZONE).toLocalDateTime());
+                start = Timestamp.valueOf(d.atStartOfDay(ZONE).toLocalDateTime());
+                end = Timestamp.valueOf(d.plusDays(1).atStartOfDay(ZONE).toLocalDateTime());
             } else if (month != null && !month.isBlank()) {
-                java.time.YearMonth ym = java.time.YearMonth.parse(month.trim());
-                start = java.sql.Timestamp.valueOf(ym.atDay(1).atStartOfDay(ZONE).toLocalDateTime());
-                end = java.sql.Timestamp.valueOf(ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toLocalDateTime());
+                YearMonth ym = YearMonth.parse(month.trim());
+                start = Timestamp.valueOf(ym.atDay(1).atStartOfDay(ZONE).toLocalDateTime());
+                end = Timestamp.valueOf(ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toLocalDateTime());
             } else {
-                start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+                start = Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
             }
         } catch (Exception e) {
-            start = java.sql.Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
+            start = Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
             end = null;
         }
-        return new java.sql.Timestamp[]{start, end};
+        return new Timestamp[]{start, end};
     }
 
-    private long tokens(java.sql.Timestamp start, String tenant, String user) {
+    private long tokens(Timestamp start, String tenant, String user) {
         try {
             return mapper.tokens(start, tenant, user);
         } catch (Exception e) {

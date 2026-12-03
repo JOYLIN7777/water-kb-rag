@@ -1,7 +1,9 @@
 package com.joylin.waterkb.security;
 
+import java.util.List;
+
 /**
- * 企业级 RBAC 权限码。
+ * 企业级RBAC权限码。
  */
 public final class Permission {
 
@@ -40,7 +42,7 @@ public final class Permission {
     /**
      * 全部权限码，按展示顺序排列，供权限矩阵与单测使用
      */
-    public static final java.util.List<String> ALL = java.util.List.of(
+    public static final List<String> ALL = List.of(
             ADMIN_ACCESS, CHAT_USE, DOC_READ, DOC_WRITE, DOC_WRITE_CHAT, DOC_WRITE_BATCH, DOC_WRITE_ADMIN,
             DOC_DELETE, DOC_CHUNKS,
             SEARCH_USE, USER_READ, USER_WRITE, USER_RESETPWD, USER_RESETCODE, USER_EXPORT,

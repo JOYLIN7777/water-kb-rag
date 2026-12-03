@@ -12,7 +12,9 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
+import com.joylin.waterkb.common.AppDefaults;
 import com.joylin.waterkb.service.ModelRegistry;
+import java.time.Duration;
 
 /**
  * 可切换的向量模型代理。
@@ -25,15 +27,15 @@ public class DelegatingEmbeddingModel implements EmbeddingModel {
 
     public DelegatingEmbeddingModel(
             @Value("${spring.ai.openai.api-key:}") String apiKey,
-            @Value("${spring.ai.openai.base-url:https://dashscope.aliyuncs.com/compatible-mode}") String baseUrl,
+            @Value("${spring.ai.openai.base-url:" + AppDefaults.AI_BASE_URL + "}") String baseUrl,
             @Value("${spring.ai.openai.embedding.options.model:text-embedding-v3}") String model) {
         String key = apiKey == null || apiKey.isBlank() ? "no-key-required" : apiKey;
         // 必须显式指定 model，否则默认 text-embedding-ada-002 在 DashScope 上不存在
         // Embedding 是同步调用：必须设超时，DashScope 假死时不能无限挂住检索线程
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(java.time.Duration.ofSeconds(3));
-        factory.setReadTimeout(java.time.Duration.ofSeconds(15));
+        factory.setConnectTimeout(Duration.ofSeconds(3));
+        factory.setReadTimeout(Duration.ofSeconds(15));
         this.delegate = new OpenAiEmbeddingModel(
                 OpenAiApi.builder().baseUrl(baseUrl).apiKey(key)
                         .restClientBuilder(org.springframework.web.client.RestClient.builder().requestFactory(factory))
