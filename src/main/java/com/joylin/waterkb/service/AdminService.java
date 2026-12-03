@@ -127,6 +127,7 @@ public class AdminService {
     /**
      * 删除组织并迁移数据。
      */
+    @Transactional
     public OrgActionVO deleteOrg(String key, String moveTo) {
         List<UserStore.UserAccount> members = users.list().stream()
                 .filter(u -> key.equals(u.tenant())).toList();
@@ -155,6 +156,7 @@ public class AdminService {
                     movedUsers++;
                 }
             }
+            // ES迁移不受数据库事务控制，失败时随事务一起回滚数据库改动，重试时迁移幂等
             movedDocs = es.migrateTenant(key, target);
             movedSessions = chatSessions.migrateTenant(key, target);
         }
