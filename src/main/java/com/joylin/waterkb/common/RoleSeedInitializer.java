@@ -14,14 +14,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 角色种子「一次性初始化」：仅全新空库写入 roles.json 的默认角色，之后永不触碰。
- *
- * 与旧实现的区别（企业级要点）：
- * - 旧：每次启动把所有种子权限 INSERT（ON CONFLICT DO NOTHING），用户删掉的权限被复活；
- * - 新：数据库是唯一真相源。种子只在「库里一条角色数据都没有」时写一次并打版本标记，
- *   现有库（含用户改过的权限/名称）升级时只打标记、不写种子，重启绝不覆盖用户数据。
- *
- * roles.json 仅作为首次建库的种子定义，运行期角色权限一律以数据库为准（见 RolePermissions）。
+ * 角色种子一次性初始化。
  */
 @Component
 public class RoleSeedInitializer {
