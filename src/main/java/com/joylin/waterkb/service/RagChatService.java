@@ -86,7 +86,9 @@ public class RagChatService {
         suggestionPools.entrySet().removeIf(e -> now - e.getValue().createdAt > POOL_TTL_MS);
     }
 
-    /** 当前用户推荐池的 key：tenant+user 完全隔离（同部门不同用户也不共用） */
+    /**
+     * 推荐池键。
+     */
     private String suggestionKey() {
         UserContext.CurrentUser u = UserContext.get();
         if (u == null) {
@@ -608,12 +610,8 @@ public class RagChatService {
     }
 
     /**
-     * 构建模型输出的 token 流。模型构建失败也降级为检索原文，不让问答接口 500。
-     * 独立成方法避免 try/catch 里 chatClient 的编译期确定赋值歧义。
-     * 用 chatResponse() 而非 content()：流式响应的 usage 元数据挂在最后一个
-     * ChatResponse 上，只有完整对象流才能拿到输入/输出 Token 用于用量统计。
+     * 是否内网模型。
      */
-    /** 内网模型（非 DashScope 云服务）连通性差，用更短的超时快速失败 */
     private static boolean isInternalModel(ModelConfig c) {
         if (c == null || c.getBaseUrl() == null) {
             return false;
@@ -622,6 +620,9 @@ public class RagChatService {
         return !url.contains("dashscope") && !url.contains("openai.com");
     }
 
+    /**
+     * 构建模型输出的token流。
+     */
     private Flux<String> buildTokens(String question, String systemPrompt, StringBuilder answerBuf,
                                      boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef, AtomicReference<int[]> ctxCharsRef,
                                      AtomicReference<Boolean> usedToolRef,
@@ -863,7 +864,9 @@ public class RagChatService {
         return true;
     }
 
-    /** 解析模型可选窗口档位 JSON 数组（如 "[128000,256000]"）；解析失败返回空列表 */
+    /**
+     * 解析可选窗口档位。
+     */
     private List<Integer> parseWindowOptions(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
