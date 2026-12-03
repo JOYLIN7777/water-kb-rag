@@ -62,12 +62,12 @@ public class ChatSessionStore {
             // 北京时间就被当成 UTC，凭空多出 8 小时——列表里刚聊过的会话显示成明天凌晨，
             // 排序自然全乱（"最新"被算成未来时刻排最前，真正刚聊的沉到最后）。
             // getTimestamp 由驱动按同一个 JVM 时区解释，与写入自洽。
-            for (Map<String, Object> row : mapper.listByUser(user())) {
+            for (ChatSessionRow row : mapper.listByUser(user())) {
                 Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", row.get("id"));
-                m.put("title", row.get("title") == null ? "" : row.get("title"));
-                Timestamp created = (Timestamp) row.get("createdAt");
-                Timestamp updated = (Timestamp) row.get("updatedAt");
+                m.put("id", row.getId());
+                m.put("title", row.getTitle() == null ? "" : row.getTitle());
+                Timestamp created = row.getCreatedAt();
+                Timestamp updated = row.getUpdatedAt();
                 m.put("createdAt", created == null ? 0L : created.getTime());
                 m.put("updatedAt", updated == null ? 0L : updated.getTime());
                 out.add(m);

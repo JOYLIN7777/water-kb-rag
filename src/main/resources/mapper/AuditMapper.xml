@@ -17,18 +17,18 @@
         ORDER BY ts DESC LIMIT #{limit}
     </select>
 
-    <select id="recent" resultType="java.util.LinkedHashMap">
+    <select id="recent" resultType="com.joylin.waterkb.vo.admin.AdminVO$AuditLogVO">
         SELECT <include refid="cols"/> FROM audit_log
         WHERE tenant_id=#{tenant} ORDER BY ts DESC LIMIT #{limit}
     </select>
 
-    <select id="recentAll" resultType="java.util.LinkedHashMap">
+    <select id="recentAll" resultType="com.joylin.waterkb.vo.admin.AdminVO$AuditLogVO">
         SELECT <include refid="cols"/> FROM audit_log ORDER BY ts DESC LIMIT #{limit}
     </select>
 
     <sql id="loginCond">(action LIKE '%/api/auth/login%' OR action LIKE '%/api/auth/logout%' OR action LIKE '%/api/auth/refresh%')</sql>
 
-    <select id="export" resultType="java.util.LinkedHashMap">
+    <select id="export" resultType="com.joylin.waterkb.vo.admin.AdminVO$AuditLogVO">
         SELECT <include refid="cols"/> FROM audit_log
         <where>
             <if test="!all">tenant_id=#{tenant}</if>
@@ -50,11 +50,11 @@
         COUNT(*) FILTER (WHERE result='ERROR') AS errors
     </sql>
 
-    <select id="stats" resultType="java.util.LinkedHashMap">
+    <select id="stats" resultType="com.joylin.waterkb.mapper.AuditStatsRow">
         SELECT <include refid="statCols"/> FROM audit_log WHERE tenant_id=#{tenant}
     </select>
 
-    <select id="statsAll" resultType="java.util.LinkedHashMap">
+    <select id="statsAll" resultType="com.joylin.waterkb.mapper.AuditStatsRow">
         SELECT <include refid="statCols"/> FROM audit_log
     </select>
 </mapper>

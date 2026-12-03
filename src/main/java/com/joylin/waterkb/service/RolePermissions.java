@@ -3,7 +3,9 @@ package com.joylin.waterkb.service;
 import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import org.springframework.transaction.annotation.Transactional;
+import com.joylin.waterkb.mapper.RoleNameRow;
 import com.joylin.waterkb.mapper.RolePermissionMapper;
+import com.joylin.waterkb.mapper.RolePermissionRow;
 import com.joylin.waterkb.common.RoleSeeds;
 
 import jakarta.annotation.PostConstruct;
@@ -91,14 +93,14 @@ public class RolePermissions {
     public void refresh() {
         if (mapper == null) { effective = Map.of(); roleNames = Map.of(); return; }
         Map<String, Set<String>> fromDb = new LinkedHashMap<>();
-        for (Map<String, Object> row : mapper.listAllPermissions()) {
-            fromDb.computeIfAbsent(String.valueOf(row.get("role")).trim(), k -> new LinkedHashSet<>())
-                    .add(String.valueOf(row.get("permission")).trim());
+        for (RolePermissionRow row : mapper.listAllPermissions()) {
+            fromDb.computeIfAbsent(row.getRole().trim(), k -> new LinkedHashSet<>())
+                    .add(row.getPermission().trim());
         }
         effective = Map.copyOf(fromDb);
         Map<String, String> names = new LinkedHashMap<>();
-        for (Map<String, Object> row : mapper.listAllNames()) {
-            names.put(String.valueOf(row.get("role")).trim(), String.valueOf(row.get("roleName")).trim());
+        for (RoleNameRow row : mapper.listAllNames()) {
+            names.put(row.getRole().trim(), row.getRoleName().trim());
         }
         roleNames = Map.copyOf(names);
     }

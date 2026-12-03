@@ -1,5 +1,7 @@
 package com.joylin.waterkb.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.joylin.waterkb.mapper.AuditStatsRow;
 import com.joylin.waterkb.service.AuditService;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.service.RolePermissions;
@@ -7,6 +9,7 @@ import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.vo.AuditLogsVO;
 import com.joylin.waterkb.vo.AuditStatsVO;
+import com.joylin.waterkb.vo.admin.AdminVO.AuditLogVO;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +36,11 @@ import io.swagger.v3.oas.annotations.Operation;
 public class AuditController {
 
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /**
+     * CSV导出时把VO转成字段映射。
+     */
+    private static final ObjectMapper CONVERTER = new ObjectMapper();
 
     private final AuditService audit;
     private final RolePermissions rolePermissions;
@@ -70,7 +78,7 @@ public class AuditController {
     public ResponseEntity<byte[]> export(@RequestParam(defaultValue = "all") String type) {
         String kind = "login".equals(type) ? "login" : "operation";
         boolean all = isAuditDepartment(UserContext.get());
-        List<Map<String, Object>> rows = audit.export(UserContext.get().tenantId(), all, kind, 5000);
+        List<AuditLogVO> rows = audit.export(UserContext.get().tenantId(), all, kind, 5000);
         String csv = toCsv(rows);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/csv;charset=UTF-8"));
@@ -84,16 +92,18 @@ public class AuditController {
     /**
      * CSV转义。
      */
-    private String toCsv(List<Map<String, Object>> rows) {
+    private String toCsv(List<AuditLogVO> rows) {
         String[] keys = {"时间", "部门", "账号", "角色组", "动作", "资源", "状态", "耗时(ms)", "结果", "来源IP", "详情"};
         String[] fields = {"ts", "tenant_id", "user_id", "groups", "action", "resource",
                 "status", "duration_ms", "result", "ip", "detail"};
         StringBuilder sb = new StringBuilder(String.join(",", keys)).append('\n');
-        for (Map<String, Object> row : rows) {
+        for (AuditLogVO row : rows) {
+            Map<String, Object> values = CONVERTER.convertValue(row,
+                    new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
             List<String> cells = new ArrayList<>();
             for (String f : fields) {
-                String v = "ts".equals(f) ? formatTs(row.get(f))
-                        : String.valueOf(row.getOrDefault(f, ""));
+                String v = "ts".equals(f) ? formatTs(values.get(f))
+                        : String.valueOf(values.getOrDefault(f, ""));
                 cells.add('"' + v.replace("\"", "\"\"") + '"');
             }
             sb.append(String.join(",", cells)).append('\n');
@@ -116,12 +126,10 @@ public class AuditController {
     public AuditStatsVO stats() {
         String tenant = UserContext.get().tenantId();
         boolean all = isAuditDepartment(UserContext.get());
-        Map<String, Object> s = all ? audit.statsAll() : audit.stats(tenant);
+        AuditStatsRow s = all ? audit.statsAll() : audit.stats(tenant);
         return new AuditStatsVO(tenant, all ? "all" : "tenant",
-                asLong(s.get("total")), asLong(s.get("denied")), asLong(s.get("errors")));
-    }
-
-    private static Long asLong(Object v) {
-        return v instanceof Number n ? n.longValue() : 0L;
+                s.getTotal() == null ? 0L : s.getTotal(),
+                s.getDenied() == null ? 0L : s.getDenied(),
+                s.getErrors() == null ? 0L : s.getErrors());
     }
 }

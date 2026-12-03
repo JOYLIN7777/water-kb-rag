@@ -1,7 +1,9 @@
 package com.joylin.waterkb.service;
 
 import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.mapper.PasswordResetCodeRow;
 import com.joylin.waterkb.mapper.PasswordResetMapper;
+import com.joylin.waterkb.mapper.PasswordResetRow;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,18 +91,18 @@ public class PasswordResetService {
     public List<Map<String, Object>> list() {
         List<Map<String, Object>> out = new ArrayList<>();
         try {
-            for (Map<String, Object> row : mapper.listAll()) {
+            for (PasswordResetRow row : mapper.listAll()) {
                 Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", ((Number) row.get("id")).longValue());
-                m.put("username", row.get("username"));
-                m.put("status", row.get("status"));
-                m.put("attempts", row.get("attempts"));
-                m.put("requestIp", row.get("requestIp"));
-                m.put("requestedAt", toMillis((Timestamp) row.get("requestedAt")));
-                m.put("approvedBy", row.get("approvedBy"));
-                m.put("approvedAt", toMillis((Timestamp) row.get("approvedAt")));
-                m.put("expiresAt", toMillis((Timestamp) row.get("expiresAt")));
-                m.put("usedAt", toMillis((Timestamp) row.get("usedAt")));
+                m.put("id", row.getId());
+                m.put("username", row.getUsername());
+                m.put("status", row.getStatus());
+                m.put("attempts", row.getAttempts());
+                m.put("requestIp", row.getRequestIp());
+                m.put("requestedAt", toMillis(row.getRequestedAt()));
+                m.put("approvedBy", row.getApprovedBy());
+                m.put("approvedAt", toMillis(row.getApprovedAt()));
+                m.put("expiresAt", toMillis(row.getExpiresAt()));
+                m.put("usedAt", toMillis(row.getUsedAt()));
                 out.add(m);
             }
         } catch (Exception e) {
@@ -156,15 +158,9 @@ public class PasswordResetService {
             return "账号不存在，或重置码已失效";
         }
         String input = code.trim().toUpperCase();
-        List<Map<String, Object>> rows = new ArrayList<>();
+        List<PasswordResetCodeRow> rows;
         try {
-            for (Map<String, Object> row : mapper.findValidCodes(name)) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", ((Number) row.get("id")).longValue());
-                m.put("codeHash", row.get("codeHash"));
-                m.put("attempts", row.get("attempts"));
-                rows.add(m);
-            }
+            rows = mapper.findValidCodes(name);
         } catch (Exception e) {
             log.warn("校验重置码失败：{}", e.getMessage());
             return "重置服务暂时不可用，请稍后重试";
@@ -172,12 +168,12 @@ public class PasswordResetService {
         if (rows.isEmpty()) {
             return "重置码无效或已过期，请重新提交申请，由管理员重新发放";
         }
-        for (Map<String, Object> row : rows) {
-            Object hash = row.get("codeHash");
-            if (hash != null && hasher.matches(input, String.valueOf(hash))) {
+        for (PasswordResetCodeRow row : rows) {
+            String hash = row.getCodeHash();
+            if (hash != null && hasher.matches(input, hash)) {
                 // 先用条件 UPDATE 原子抢占重置码（status='APPROVED' AND used_at IS NULL）：
                 // 抢占成功才改密码，避免并发两个请求都用同一个码，也避免改密码成功后 markUsed 失败。
-                if (mapper.markUsed(((Number) row.get("id")).longValue()) == 0) {
+                if (mapper.markUsed(row.getId()) == 0) {
                     return "该重置码已被使用或作废，请重新提交申请";
                 }
                 if (!users.resetPassword(name, newPassword)) {
@@ -189,9 +185,9 @@ public class PasswordResetService {
         }
         // 所有候选码都不匹配才记失败（旧实现第一个不匹配就 return，多码用户输对也会失败）
         int maxAttempts = 0;
-        for (Map<String, Object> row : rows) {
-            int attempts = ((Number) row.get("attempts")).intValue() + 1;
-            mapper.addAttempt(((Number) row.get("id")).longValue(), MAX_ATTEMPTS);
+        for (PasswordResetCodeRow row : rows) {
+            int attempts = (row.getAttempts() == null ? 0 : row.getAttempts()) + 1;
+            mapper.addAttempt(row.getId(), MAX_ATTEMPTS);
             maxAttempts = Math.max(maxAttempts, attempts);
         }
         if (maxAttempts >= MAX_ATTEMPTS) {

@@ -15,12 +15,12 @@ public interface RolePermissionMapper {
     /**
      * 查询全部角色权限。
      */
-    List<Map<String, Object>> listAllPermissions();
+    List<RolePermissionRow> listAllPermissions();
 
     /**
      * 查询全部角色名称。
      */
-    List<Map<String, Object>> listAllNames();
+    List<RoleNameRow> listAllNames();
 
     /**
      * 删除角色全部权限。
