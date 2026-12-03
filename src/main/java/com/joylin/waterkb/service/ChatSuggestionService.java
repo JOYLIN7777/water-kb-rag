@@ -49,13 +49,6 @@ public class ChatSuggestionService {
     }
 
     /**
-     * 首页推荐问题。
-     */
-    public List<String> suggestQuestions(String[] seeds, int count) {
-        return suggestQuestions(seeds, count, false);
-    }
-
-    /**
      * 首页推荐问题，支持换一批。
      */
     public List<String> suggestQuestions(String[] seeds, int count, boolean refresh) {
