@@ -3,6 +3,7 @@ package com.joylin.waterkb.common;
 import com.joylin.waterkb.vo.Response;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
@@ -32,9 +33,8 @@ public class UnifiedResponseAdvice implements ResponseBodyAdvice<Object> {
         if (Response.class.isAssignableFrom(type)) {
             return false;
         }
-        // 二进制下载接口的返回类型是 ResponseEntity，泛型不可见，按方法名排除
-        String method = returnType.getMethod() == null ? "" : returnType.getMethod().getName();
-        if ("spaFallback".equals(method) || "export".equals(method)) {
+        // 文件下载与页面回退用 ResponseEntity 自带状态码和响应头，不再包装
+        if (ResponseEntity.class.isAssignableFrom(type)) {
             return false;
         }
         return true;

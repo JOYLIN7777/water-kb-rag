@@ -33,13 +33,6 @@ public final class AuthVO {
     }
 
     /**
-     * 演示令牌签发结果。
-     */
-    public record TokenIssueVO(String token, String tokenType, Long expiresIn, String user,
-                               List<String> groups, String tenant) {
-    }
-
-    /**
      * 当前登录身份。
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)

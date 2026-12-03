@@ -68,12 +68,30 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
             if (template.get() != null && signature.get().equals(sig)) {
                 return template.get();
             }
+            JdbcTemplate old = template.get();
             DataSource ds = DataSourceBuilder.create().url(url).username(user).password(pass)
                     .driverClassName(driver).build();
             template.set(new JdbcTemplate(ds));
             signature.set(sig);
+            closeQuietly(old);
             log.info("水文库连接已建立：{}", url.replaceAll("password=[^&]*", "password=***"));
             return template.get();
+        }
+    }
+
+    /**
+     * 关闭被替换的旧数据源。
+     */
+    private void closeQuietly(JdbcTemplate old) {
+        if (old == null) {
+            return;
+        }
+        if (old.getDataSource() instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                log.warn("关闭旧水文库连接失败：{}", e.getMessage());
+            }
         }
     }
 

@@ -11,6 +11,8 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.document.MetadataMode;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -104,9 +106,13 @@ public class ModelRegistry {
         return null;
     }
 
-    public ModelRegistry(ModelConfigRepository repository, DelegatingEmbeddingModel delegatingEmbeddingModel) {
+    private final double temperature;
+
+    public ModelRegistry(ModelConfigRepository repository, DelegatingEmbeddingModel delegatingEmbeddingModel,
+                         @Value("${spring.ai.openai.chat.options.temperature:0.3}") double temperature) {
         this.repository = repository;
         this.delegatingEmbeddingModel = delegatingEmbeddingModel;
+        this.temperature = temperature;
         // 启动时把当前激活的 embedding 同步给代理（VectorStore 构造时会调用 dimensions()）
         refreshDelegates();
     }
@@ -182,7 +188,7 @@ public class ModelRegistry {
             OpenAiApi api = buildApi(c);
             OpenAiChatOptions options = OpenAiChatOptions.builder()
                     .model(c.getModel())
-                    .temperature(0.3)
+                    .temperature(temperature)
                     // 流式请求显式要求返回 usage（stream_options.include_usage）：
                     // 默认不返回，导致用量统计的输入/输出 Token 全是 0（2026-11-23 实测）
                     .streamUsage(true)
@@ -275,16 +281,13 @@ public class ModelRegistry {
         if (base.isEmpty()) {
             throw BizException.badRequest("模型服务地址不能为空");
         }
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(3));
+        factory.setReadTimeout(Duration.ofSeconds(60));
         return OpenAiApi.builder()
                 .baseUrl(base)
                 .apiKey(key)
-                .restClientBuilder(RestClient.builder()
-                        .requestFactory(new org.springframework.http.client.SimpleClientHttpRequestFactory() {{
-                            // 连接超时 3 秒：内网模型不可达时能快速失败并跳到下一个，
-                            // 不再让每次提问都干等 10-30 秒。读超时保留 60 秒给正常的长回答。
-                            setConnectTimeout(Duration.ofSeconds(3));
-                            setReadTimeout(Duration.ofSeconds(60));
-                        }}))
+                .restClientBuilder(RestClient.builder().requestFactory(factory))
                 .build();
     }
 
