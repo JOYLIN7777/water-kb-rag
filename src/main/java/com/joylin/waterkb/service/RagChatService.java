@@ -3,45 +3,31 @@ package com.joylin.waterkb.service;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.vo.ContextWindowVO;
 
-import com.joylin.waterkb.common.exception.BizException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.config.RagProperties;
 
 import com.joylin.waterkb.model.ModelConfig;
-import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.service.ModelRegistry;
 import com.joylin.waterkb.service.LlmCircuitBreaker;
-import com.joylin.waterkb.service.ToolPermissionRegistry;
 import com.joylin.waterkb.mapper.UsageRecorder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.tool.ToolCallback;
-import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.vectorstore.SearchRequest;
-import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import com.joylin.waterkb.mapper.VectorStoreAdminRepository;
 
 import java.util.concurrent.TimeoutException;
-import java.util.function.Function;
-import java.util.stream.Stream;
-import java.util.Base64;
 
 /**
  * RAG 问答核心服务：检索 → 拼装 Prompt → 流式生成（含熔断降级）。
@@ -63,29 +49,25 @@ public class RagChatService {
     private final ChatRetrievalService retrieval;
     private final ChatWindowService windowService;
 
-    private final Text2SqlTool text2SqlTool;
-    private final FixedSqlToolService fixedSqlToolService;
+    private final ChatStreamAssembler assembler;
 
     public RagChatService(ModelRegistry modelRegistry,
-                          Text2SqlTool text2SqlTool,
-                          FixedSqlToolService fixedSqlToolService,
                           ChatPromptBuilder promptBuilder,
                           ChatUsageService usageService,
                           PromptTemplateLoader promptLoader,
                           LlmCircuitBreaker breaker,
                           RagProperties props,
                           ObjectMapper objectMapper,
-                          ModelConfigRepository modelConfigRepository,
                           UsageRecorder usageRecorder,
                           ChatRetrievalService retrieval,
                           ChatWindowService windowService,
-                          ChatSuggestionService suggestionService) {
+                          ChatSuggestionService suggestionService,
+                          ChatStreamAssembler assembler) {
         this.suggestionService = suggestionService;
         this.promptBuilder = promptBuilder;
         this.modelRegistry = modelRegistry;
         this.usageService = usageService;
-        this.text2SqlTool = text2SqlTool;
-        this.fixedSqlToolService = fixedSqlToolService;
+        this.assembler = assembler;
         this.promptLoader = promptLoader;
         this.breaker = breaker;
         this.props = props;
@@ -191,12 +173,13 @@ public class RagChatService {
         ModelConfig healthy = modelRegistry.firstHealthyChat(modelId);
         if (healthy == null) {
             degraded[0] = true;
-            String fallback = modelErrorMessage("所有对话模型暂时不可用，请检查模型配置或稍后重试");
+            String fallback = assembler.modelErrorMessage("所有对话模型暂时不可用，请检查模型配置或稍后重试");
             answerBuf.append(fallback);
             tokens = Flux.just(fallback);
         } else {
             // 每次调用动态取当前激活的 Chat 模型（含 Tool Calling 工具注册）
-            tokens = buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef, ctxCharsRef, usedToolRef, modelId, healthy, images);
+            tokens = assembler.buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef,
+                    ctxCharsRef, usedToolRef, modelId, healthy, images);
         }
 
         // 统一收尾：先落库（同步、可观测），再发 done。所有分支（正常/熔断/降级）都经过这里。
@@ -328,7 +311,7 @@ public class RagChatService {
                     if (ex instanceof TimeoutException ||
                             String.valueOf(ex.getMessage()).contains("Did not observe any item")) {
                         ModelConfig failed = healthy;
-                        if (failed != null && isInternalModel(failed)) {
+                        if (failed != null && ChatStreamAssembler.isInternalModel(failed)) {
                             answerBuf.setLength(0);
                             answerBuf.append("【模型不可达】内网模型 ").append(failed.getBaseUrl())
                                     .append(" 连接超时，请检查内网连接或模型服务状态");
@@ -402,127 +385,6 @@ public class RagChatService {
     }
 
     /**
-     * 是否内网模型。
-     */
-    private static boolean isInternalModel(ModelConfig c) {
-        if (c == null || c.getBaseUrl() == null) {
-            return false;
-        }
-        String url = c.getBaseUrl().toLowerCase();
-        return !url.contains("dashscope") && !url.contains("openai.com");
-    }
-
-    /**
-     * 构建模型输出的token流。
-     */
-    private Flux<String> buildTokens(String question, String systemPrompt, StringBuilder answerBuf,
-                                     boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef, AtomicReference<int[]> ctxCharsRef,
-                                     AtomicReference<Boolean> usedToolRef,
-                                     Long modelId, ModelConfig healthy, List<String> images) {
-        ChatClient chatClient;
-        ModelConfig chosen = healthy;
-        try {
-            if (chosen == null || !chosen.isEnabled()) {
-                throw BizException.badRequest("所选 CHAT 模型不可用");
-            }
-            // 固定SQL工具（后台配置，优先）+ jdbc 通用查询工具。
-            // 已移除模拟数据工具：实时水情必须来自真实水文数据库，查不到就如实说明。
-            // @Tool 方法在 boundedElastic 线程执行，Filter 的 ThreadLocal 身份到不了那里；
-            // 用 FunctionToolCallback 包一层，先把调用方身份注入执行线程再调原方法。
-            final UserContext.CurrentUser principal =
-                    UserContext.get();
-            ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks(principal, usedToolRef);
-            ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
-                    (Function<Map<String, Object>, String>) args ->
-                            UserContext.callWith(principal, () -> {
-                                usedToolRef.set(Boolean.TRUE);
-                                return text2SqlTool.queryHydrologyData(
-                                        String.valueOf(args.getOrDefault("question", "")));
-                            }))
-                    .description("根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），返回真实查询结果。"
-                            + "当用户询问具体水库/站点的实时或历史水位、流量、预报值时调用。只支持SELECT查询，不能修改数据。")
-                    .inputType(Map.class)
-                    .inputSchema("{\"type\":\"object\",\"properties\":{\"question\":{\"type\":\"string\","
-                            + "\"description\":\"用户的原始问题\"}},\"required\":[\"question\"]}")
-                    .build();
-            ToolCallback[] wrapped = { wrappedSql };
-            ToolCallback[] all = Stream.concat(Arrays.stream(wrapped),
-                    Arrays.stream(fixedCallbacks)).toArray(ToolCallback[]::new);
-            // 工具 schema 也占上下文：把 description + inputSchema 的字符数计入分解
-            int toolsChars = 0;
-            for (ToolCallback cb : all) {
-                try {
-                    toolsChars += String.valueOf(cb.getToolDefinition().description()).length();
-                    toolsChars += String.valueOf(cb.getToolDefinition().inputSchema()).length();
-                } catch (Exception e) {
-                    log.warn("统计工具schema字符数失败：{}", e.getMessage());
-                }
-            }
-            int[] prev = ctxCharsRef.get();
-            ctxCharsRef.set(new int[]{prev[0], prev[1], prev[2], prev[3], toolsChars});
-            chatClient = modelRegistry.chatClientFor(chosen, new Object[0], all);
-        } catch (Exception ex) {
-            breaker.recordFailure();
-            if (chosen != null && chosen.getId() != null) {
-                modelRegistry.markFailure(chosen.getId());
-            }
-            degraded[0] = true;
-            log.error("Chat 模型构建失败：{}", ex.getMessage());
-            String fallback = modelErrorMessage("模型配置异常，无法生成回答，请联系管理员检查模型设置");
-            answerBuf.append(fallback);
-            return Flux.just(fallback);
-        }
-        // 工具调用在 boundedElastic 线程执行，Filter 写入的 ThreadLocal 身份到不了那里。
-        // 订阅时把调用方身份快照注入执行线程，否则权限校验会把正常用户判为"未认证"。
-        final UserContext.CurrentUser principal =
-                UserContext.get();
-        List<org.springframework.ai.content.Media> media = imageMedia(images);
-        return chatClient.prompt()
-                .system(systemPrompt)
-                .user(u -> {
-                    u.text(question);
-                    if (!media.isEmpty()) {
-                        u.media(media.toArray(new org.springframework.ai.content.Media[0]));
-                    }
-                })
-                .stream()
-                .chatResponse()
-                // 内网模型不可达时要快速失败：云模型给足 60 秒生成长回答，
-                // 内网模型 10 秒没吐第一个字就判定不可达，让前端立刻看到明确提示。
-                .timeout(Duration.ofSeconds(isInternalModel(chosen) ? 10 : props.getStreamTimeoutSeconds()))
-                .doOnNext(resp -> {
-                    if (resp.getResult() != null && resp.getResult().getOutput() != null
-                            && resp.getResult().getOutput().getText() != null) {
-                        answerBuf.append(resp.getResult().getOutput().getText());
-                    }
-                    if (resp.getMetadata() != null && resp.getMetadata().getUsage() != null
-                            && resp.getMetadata().getUsage().getTotalTokens() != null
-                            && resp.getMetadata().getUsage().getTotalTokens() > 0) {
-                        usageRef.set(resp.getMetadata().getUsage());
-                    }
-                })
-                .map(resp -> (resp.getResult() != null && resp.getResult().getOutput() != null
-                        && resp.getResult().getOutput().getText() != null)
-                        ? resp.getResult().getOutput().getText() : "")
-                .onErrorResume(ex -> {
-                    breaker.recordFailure();
-                    if (chosen != null && chosen.getId() != null) {
-                        modelRegistry.markFailure(chosen.getId());
-                    }
-                    degraded[0] = true;
-                    log.error("模型调用失败：{}", ex.getMessage());
-                    boolean timedOut = ex instanceof TimeoutException
-                            || String.valueOf(ex.getMessage()).contains("Did not observe any item");
-                    String fallback = timedOut && isInternalModel(chosen)
-                            ? modelErrorMessage("内网模型不可达，请检查内网连接或模型服务状态")
-                            : modelErrorMessage("模型服务异常，本次回答生成失败，请稍后重试");
-                    answerBuf.setLength(0);
-                    answerBuf.append(fallback);
-                    return Flux.just(fallback);
-                });
-    }
-
-    /**
      * 当前用户上下文窗口偏好。
      */
     public ContextWindowVO myContextWindow() {
@@ -534,49 +396,6 @@ public class RagChatService {
      */
     public boolean saveMyContextWindow(int window) {
         return windowService.saveMyContextWindow(window);
-    }
-
-    /**
-     * 模型异常提示。
-     */
-    private String modelErrorMessage(String message) {
-        return "【模型异常】" + message;
-    }
-
-    /**
-     * 图片以 data URL 随请求传来，必须先解码成字节才能交给 Spring AI 的 Media；
-     * 限制 4 张、单张 5MB 是为了避免超大 base64 撑爆请求体与模型上下文。
-     */
-    private List<org.springframework.ai.content.Media> imageMedia(List<String> images) {
-        List<org.springframework.ai.content.Media> media = new ArrayList<>();
-        if (images == null || images.isEmpty()) {
-            return media;
-        }
-        int limit = Math.min(images.size(), 4);
-        for (int i = 0; i < limit; i++) {
-            String dataUrl = images.get(i);
-            if (dataUrl == null || !dataUrl.startsWith("data:image/")) {
-                continue;
-            }
-            int comma = dataUrl.indexOf(',');
-            if (comma < 0) {
-                continue;
-            }
-            String mime = dataUrl.substring(5, dataUrl.indexOf(';'));
-            try {
-                byte[] bytes = Base64.getDecoder().decode(dataUrl.substring(comma + 1));
-                if (bytes.length > 5 * 1024 * 1024) {
-                    log.warn("图片超过 5MB，已跳过：第 {} 张", i + 1);
-                    continue;
-                }
-                media.add(new org.springframework.ai.content.Media(
-                        org.springframework.util.MimeTypeUtils.parseMimeType(mime),
-                        new org.springframework.core.io.ByteArrayResource(bytes)));
-            } catch (Exception e) {
-                log.warn("图片解析失败，已跳过：第 {} 张", i + 1);
-            }
-        }
-        return media;
     }
 
     private ServerSentEvent<String> sse(String event, String data) {
