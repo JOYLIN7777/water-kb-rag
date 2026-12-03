@@ -1,5 +1,5 @@
 /** 后台-菜单权限：DOM/class 与旧版 admin.html perms 面板 1:1（三级树 + 增删改） */
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
 import type { PermNode } from '@/components/PermTreeEditor'
@@ -59,11 +59,11 @@ export default function PermsPanel() {
     return m
   }, [rows])
 
-  const match = (x: PermNode) => {
+  const match = useCallback((x: PermNode) => {
     const k = kw.trim().toLowerCase()
     if (!k) return true
     return [x.name, x.code, x.description, x.routePath].some(v => String(v || '').toLowerCase().includes(k))
-  }
+  }, [kw])
 
   /** 展平树（折叠的父节点不展开），旧版按 parentCode 组树 + 父节点不存在也提到根层 */
   const tree = useMemo(() => {
@@ -78,7 +78,7 @@ export default function PermsPanel() {
     }
     roots.filter(match).forEach(r => walk(r, 0))
     return out
-  }, [rows, byParent, folded, kw])
+  }, [rows, byParent, folded, match])
 
   const parentOptions = (_selected: string) => [
     <option value="" key="top">（顶级）</option>,

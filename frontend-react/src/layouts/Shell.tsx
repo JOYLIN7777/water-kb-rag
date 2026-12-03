@@ -8,7 +8,8 @@ import { useTaskStore } from '@/store/task'
 import { isLoggedIn, logout, getUser } from '@/api/auth'
 import { http } from '@/api/http'
 import { Icon } from '@/components/Icon'
-import { Avatar, fmtTime } from '@/components/Avatar'
+import { Avatar } from '@/components/Avatar'
+import { fmtTime } from '@/lib/time'
 
 /** 后台页路径：命中即切后台侧栏（与旧版 renderAdminEntry 的 inAdmin 判定一致） */
 const ADMIN_PATHS = /admin\.html|admin-profile\.html|users\.html|org\.html|roles\.html|perms\.html|docs\.html|models\.html|sql-tools\.html|usage\.html|loginlogs\.html|audit\.html/
@@ -30,7 +31,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoggedIn()) { navigate('/login.html', { replace: true }); return }
     if (!auth.loaded) void auth.loadPermissions()
-  }, [auth.loaded, navigate])
+    // auth 整体进依赖：内部以 auth.loaded 短路，重复触发也不会重复请求
+  }, [auth, navigate])
 
   // 账号切换时先清空上一个账号的会话/草稿缓存，再按新账号重新拉取。
   // 之前 store 在模块加载时读了一次旧 scope 的 localStorage，切号后直接合并，
@@ -83,7 +85,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         if (me?.displayName) setDisplayOverride(String(me.displayName))
       }
     })
-  }, [auth.loaded])
+    // 同上：拉组织名与显示名是幂等操作，auth 变更后重跑一次可接受
+  }, [auth])
   const tenantLabel = (t: string) => orgLabels[t] || t || '顶层组织'
 
   function newChat() {
