@@ -132,11 +132,35 @@ jobs:
       - name: 失败时输出测试报告
         if: failure()
         run: |
-          for f in target/surefire-reports/*.txt; do
-            [ -f "$f" ] || continue
-            echo "===== $f ====="
-            cat "$f"
-          done
+          {
+            echo "## 集成测试失败"
+            echo ""
+            for f in target/surefire-reports/*.txt; do
+              [ -f "$f" ] || continue
+              echo "### $(basename "$f")"
+              echo '```'
+              head -80 "$f"
+              echo '```'
+            done
+            echo "### Flyway 迁移记录"
+            echo '```'
+            docker run --rm --network host -e PGPASSWORD=rag123 \
+              pgvector/pgvector:pg16 \
+              psql -h localhost -U postgres -d waterkb \
+              -c "SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;" 2>&1 || true
+            echo '```'
+            echo "### 数据表"
+            echo '```'
+            docker run --rm --network host -e PGPASSWORD=rag123 \
+              pgvector/pgvector:pg16 \
+              psql -h localhost -U postgres -d waterkb \
+              -c "\dt" 2>&1 || true
+            echo '```'
+            echo "### Elasticsearch 健康"
+            echo '```'
+            curl -s http://localhost:9200/_cluster/health || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 失败时输出服务日志
         if: failure()
