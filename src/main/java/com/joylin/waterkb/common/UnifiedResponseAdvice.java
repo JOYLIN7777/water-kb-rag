@@ -20,13 +20,23 @@ public class UnifiedResponseAdvice implements ResponseBodyAdvice<Object> {
     @Override
     public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
         Class<?> type = returnType.getParameterType();
-        if (Flux.class.isAssignableFrom(type)) return false;
-        if (byte[].class.equals(type)) return false;
-        if (StringHttpMessageConverter.class.isAssignableFrom(converterType)) return false;
-        if (Response.class.isAssignableFrom(type)) return false;
+        if (Flux.class.isAssignableFrom(type)) {
+            return false;
+        }
+        if (byte[].class.equals(type)) {
+            return false;
+        }
+        if (StringHttpMessageConverter.class.isAssignableFrom(converterType)) {
+            return false;
+        }
+        if (Response.class.isAssignableFrom(type)) {
+            return false;
+        }
         // 二进制下载接口的返回类型是 ResponseEntity，泛型不可见，按方法名排除
         String method = returnType.getMethod() == null ? "" : returnType.getMethod().getName();
-        if ("spaFallback".equals(method) || "export".equals(method)) return false;
+        if ("spaFallback".equals(method) || "export".equals(method)) {
+            return false;
+        }
         return true;
     }
 
@@ -34,7 +44,9 @@ public class UnifiedResponseAdvice implements ResponseBodyAdvice<Object> {
     public Object beforeBodyWrite(Object body, MethodParameter returnType, MediaType selectedContentType,
                                   Class<? extends HttpMessageConverter<?>> selectedConverterType,
                                   ServerHttpRequest request, ServerHttpResponse response) {
-        if (body instanceof Response<?>) return body;
+        if (body instanceof Response<?>) {
+            return body;
+        }
         return Response.success(body);
     }
 }

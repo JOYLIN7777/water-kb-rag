@@ -71,9 +71,7 @@ public class AuthController {
     }
 
     /**
-
-     * 前端取公钥加密密码（RSA-OAEP/SHA-256），无需登录
-
+     * 获取登录公钥。
      */
     @GetMapping("/public-key")
     public PublicKeyVO publicKey() {
@@ -81,20 +79,18 @@ public class AuthController {
     }
 
     /**
-
-     * 页面传 encrypted=true 时，密码字段是前端用公钥加密后的 Base64 密文
-
+     * 解密密码字段。
      */
     private String passwordOf(Map<String, String> body, String field) {
-        if (body == null) return null;
+        if (body == null) {
+            return null;
+        }
         String value = body.get(field);
         return Boolean.parseBoolean(String.valueOf(body.get("encrypted"))) ? crypto.decrypt(value) : value;
     }
 
     /**
-
-     * 登录：校验用户名密码，签发 access + refresh。密码错误与用户不存在返回同样错误，防用户枚举。
-
+     * 登录。
      */
     @PostMapping("/login")
     public LoginVO login(@RequestBody Map<String, String> body, HttpServletRequest req) {
@@ -126,9 +122,7 @@ public class AuthController {
     }
 
     /**
-
-     * 刷新：refresh token 换新的 access + refresh（旧 refresh 立即作废，防重放）
-
+     * 刷新令牌。
      */
     @PostMapping("/refresh")
     public TokenVO refresh(@RequestBody Map<String, String> body) {
@@ -152,9 +146,7 @@ public class AuthController {
     }
 
     /**
-
-     * 登出：拉黑当前 access 的 jti + 删除对应 refresh（需带当前 access token）
-
+     * 登出。
      */
     @PostMapping("/logout")
     public OperationResultVO logout(HttpServletRequest req) {
@@ -175,9 +167,7 @@ public class AuthController {
     }
 
     /**
-
-     * 回显当前身份
-
+     * 当前身份。
      */
     @GetMapping("/me")
     public MeVO me() {
@@ -191,23 +181,23 @@ public class AuthController {
     }
 
     /**
-
-     * 当前用户修改自己的资料：性别、手机号、头像（头像为 data URL 或预设标识）
-
+     * 修改个人资料。
      */
     @PutMapping("/profile")
     public OperationResultVO updateProfile(@RequestBody Map<String, String> body) {
         String me = UserContext.get().userId();
-        if (me == null || me.isBlank()) throw BizException.unauthorized("请先登录");
+        if (me == null || me.isBlank()) {
+            throw BizException.unauthorized("请先登录");
+        }
         boolean ok = users.updateProfile(me, body.get("gender"), body.get("phone"), body.get("avatar"));
-        if (!ok) throw BizException.notFound("账号不存在");
+        if (!ok) {
+            throw BizException.notFound("账号不存在");
+        }
         return new OperationResultVO("个人资料已保存");
     }
 
     /**
-
-     * 当前用户的完整权限视图：功能菜单 + 数据权限 + 工具权限
-
+     * 当前用户权限视图。
      */
     @GetMapping("/permissions")
     public Map<String, Object> permissions() {
@@ -215,9 +205,7 @@ public class AuthController {
     }
 
     /**
-
-     * 修改密码：校验原密码，新密码至少 8 位；成功后旧 token 仍有效到过期（可主动登出）
-
+     * 修改密码。
      */
     @PostMapping("/change-password")
     public OperationResultVO changePassword(@RequestBody Map<String, String> body, HttpServletRequest req) {
@@ -256,9 +244,7 @@ public class AuthController {
     }
 
     /**
-
-     * 忘记密码第二步：凭一次性重置码设置新密码（成功即作废该码）
-
+     * 重置密码。
      */
     @PostMapping("/password-reset/confirm")
     public OperationResultVO confirmPasswordReset(@RequestBody Map<String, String> body,
@@ -280,9 +266,7 @@ public class AuthController {
     }
 
     /**
-
-     * 演示 token 签发（默认关闭，作品集需要时打开）
-
+     * 签发演示令牌。
      */
     @PostMapping("/token")
     public TokenIssueVO token(@RequestParam String user,

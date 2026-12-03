@@ -207,7 +207,9 @@ public class UsageRecorder {
         List<ModelRowVO> models = new ArrayList<>();
         try {
             models.addAll(mapper.modelRows(monthStart, scoped ? tenant : null, byUser ? user : null));
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            log.warn("读取按模型用量汇总失败：{}", e.getMessage());
+        }
 
         // 本地口径才有逐条明细（官方只给汇总），前端据此决定"点卡片看明细"是否可用
         return new SummaryVO(totals, models, true, true, null,
@@ -220,7 +222,12 @@ public class UsageRecorder {
     }
 
     private long count(java.sql.Timestamp start, java.sql.Timestamp end, String tenant, String user) {
-        try { return mapper.count(start, end, tenant, user); } catch (Exception e) { return 0; }
+        try {
+            return mapper.count(start, end, tenant, user);
+        } catch (Exception e) {
+            log.warn("统计调用次数失败：{}", e.getMessage());
+            return 0;
+        }
     }
 
     /**
@@ -273,6 +280,11 @@ public class UsageRecorder {
     }
 
     private long tokens(java.sql.Timestamp start, String tenant, String user) {
-        try { return mapper.tokens(start, tenant, user); } catch (Exception e) { return 0; }
+        try {
+            return mapper.tokens(start, tenant, user);
+        } catch (Exception e) {
+            log.warn("统计Token消耗失败：{}", e.getMessage());
+            return 0;
+        }
     }
 }

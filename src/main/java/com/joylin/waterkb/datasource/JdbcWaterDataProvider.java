@@ -42,10 +42,14 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
         String driver = str(cfg, "driver", System.getenv().getOrDefault("WATER_DB_DRIVER", "org.postgresql.Driver"));
         String sig = String.valueOf(url) + "|" + user + "|" + pass + "|" + driver;
         JdbcTemplate cur = template.get();
-        if (cur != null && signature.get().equals(sig)) return cur;
+        if (cur != null && signature.get().equals(sig)) {
+            return cur;
+        }
         if (url == null || url.isBlank()) throw new IllegalStateException("未配置 JDBC URL（后台数据源配置或 WATER_DB_URL）");
         synchronized (this) {
-            if (template.get() != null && signature.get().equals(sig)) return template.get();
+            if (template.get() != null && signature.get().equals(sig)) {
+                return template.get();
+            }
             DataSource ds = DataSourceBuilder.create().url(url).username(user).password(pass)
                     .driverClassName(driver).build();
             template.set(new JdbcTemplate(ds));
@@ -63,7 +67,9 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
     private static String str(Map<String, Object> m, String key, String fallback) {
         Object v = m.get(key);
         // "******" 表示前端未改密码，沿用环境变量/原值
-        if (v == null || String.valueOf(v).isBlank() || "******".equals(String.valueOf(v))) return fallback;
+        if (v == null || String.valueOf(v).isBlank() || "******".equals(String.valueOf(v))) {
+            return fallback;
+        }
         return String.valueOf(v);
     }
 

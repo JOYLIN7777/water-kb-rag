@@ -24,32 +24,32 @@ class ToolPermissionRegistryTest {
 
     @Test
     void 普通用户无组被拒() {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("zhangsan", List.of()));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("zhangsan", List.of()));
         assertNotNull(registry.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY));
     }
 
     @Test
     void waterDept组放行() {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("lisi", List.of("water-dept")));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("lisi", List.of("water-dept")));
         assertNull(registry.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY));
     }
 
     @Test
     void viewer问答角色放行() {
         // 只读角色在角色种子里配了 tool:water_query，按权限码放行
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("test", List.of("viewer")));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("test", List.of("viewer")));
         assertNull(registry.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY));
     }
 
     @Test
     void 管理员全局放行() {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("someone", List.of("admin")));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("someone", List.of("admin")));
         assertNull(registry.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY));
     }
 
     @Test
     void 未注册工具默认拒绝() {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("admin", List.of("admin")));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("admin", List.of("admin")));
         assertNotNull(registry.denyReason("unknownTool"));
     }
 }

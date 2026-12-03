@@ -290,8 +290,12 @@ public class ModelConfig {
      */
     public String maskedKey() {
         String k = apiKey == null ? "" : apiKey;
-        if (k.isEmpty()) return "（无需 Key）";
-        if (k.length() <= 8) return "****";
+        if (k.isEmpty()) {
+            return "（无需 Key）";
+        }
+        if (k.length() <= 8) {
+            return "****";
+        }
         return k.substring(0, 4) + "****" + k.substring(k.length() - 4);
     }
 }

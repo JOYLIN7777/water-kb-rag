@@ -59,7 +59,9 @@ public class RagChatService {
     /** 当前用户推荐池的 key：tenant+user 完全隔离（同部门不同用户也不共用） */
     private String suggestionKey() {
         UserContext.CurrentUser u = UserContext.get();
-        if (u == null) return "anonymous";
+        if (u == null) {
+            return "anonymous";
+        }
         return (u.tenantId() == null ? "default" : u.tenantId()) + "::"
                 + (u.userId() == null ? "anonymous" : u.userId());
     }
@@ -79,7 +81,9 @@ public class RagChatService {
         }
 
         List<String> next() {
-            if (batches.isEmpty()) return List.of();
+            if (batches.isEmpty()) {
+                return List.of();
+            }
             int i = Math.abs(cursor.getAndIncrement() % batches.size());
             return batches.get(i);
         }
@@ -245,7 +249,9 @@ public class RagChatService {
         // （用户点停止时 doOnCancel 补落库，恰在 persistThenDone 执行后取消时不重复）。
         AtomicBoolean persisted = new AtomicBoolean(false);
         Mono<String> persistThenDone = Mono.fromCallable(() -> {
-            if (!persisted.compareAndSet(false, true)) return "[DONE]";
+            if (!persisted.compareAndSet(false, true)) {
+                return "[DONE]";
+            }
             if (!degraded[0]) {
                 breaker.recordSuccess();
                 if (healthy != null && healthy.getId() != null) modelRegistry.markSuccess(healthy.getId());
@@ -275,7 +281,9 @@ public class RagChatService {
                 // 上下文构成分解：用真实 promptTokens 按字符占比拆分，总量与模型上报一致
                 int[] chars = ctxCharsRef.get();
                 long totalChars = 0;
-                for (int c : chars) totalChars += Math.max(0, c);
+                for (int c : chars) {
+                    totalChars += Math.max(0, c);
+                }
                 Map<String, Object> breakdown = new LinkedHashMap<>();
                 String[] keys = {"system", "history", "retrieval", "question", "tools"};
                 if (totalChars > 0) {
@@ -444,14 +452,18 @@ public class RagChatService {
                     context.append("片段：").append(text.length() > 160 ? text.substring(0, 160) : text).append("\n");
                 }
             }
-            if (listed == 0 || context.length() < 40) return List.of();
+            if (listed == 0 || context.length() < 40) {
+                return List.of();
+            }
 
             // 推荐是辅助能力，用稳定可用的云端 CHAT；内网模型常不可达，别让它拖慢首页
             com.joylin.waterkb.model.ModelConfig c = modelConfigRepository.findAll().stream()
                     .filter(m -> "CHAT".equalsIgnoreCase(m.getType()) && m.isEnabled()
                             && m.getBaseUrl() != null && m.getBaseUrl().contains("dashscope"))
                     .findFirst().orElse(modelConfigRepository.findActive("CHAT"));
-            if (c == null) return List.of();
+            if (c == null) {
+                return List.of();
+            }
             ChatClient client = modelRegistry.chatClientFor(c);
             // 一次生成 4 批，换一批时直接轮换，避免每次点都等模型
             int generateCount = Math.max(8, count * 4);
@@ -465,7 +477,9 @@ public class RagChatService {
                     + context.toString();
             // 首页推荐是同步接口：模型熔断打开时直接返回空（controller 有规则兜底），
             // 避免模型抖动期间每个首页请求都去撞 60s 读超时 × 3 次重试，打满 Tomcat 线程池。
-            if (!breaker.allowCall()) return List.of();
+            if (!breaker.allowCall()) {
+                return List.of();
+            }
             String raw;
             try {
                 raw = client.prompt().system("你是问题生成助手，只输出问题列表。").user(prompt).call().content();
@@ -484,7 +498,9 @@ public class RagChatService {
                     if (out.size() >= generateCount) break;
                 }
             }
-            if (out.isEmpty()) return List.of();
+            if (out.isEmpty()) {
+                return List.of();
+            }
             // 拆成若干批，每批 count 条；不足一批时用现有问题补齐避免空白
             List<List<String>> batches = new ArrayList<>();
             for (int i = 0; i < out.size(); i += count) {
@@ -505,7 +521,9 @@ public class RagChatService {
      * 按任意查询取真实片段（推荐问题用；复用同一套向量检索与权限过滤）
      */
     public List<Document> sampleChunks(String query, int topK) {
-        if (query == null || query.isBlank()) return List.of();
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
         try {
             List<Document> result = vectorStore.similaritySearch(SearchRequest.builder()
                     .query(query).topK(topK).similarityThreshold(0.0).build());
@@ -545,7 +563,9 @@ public class RagChatService {
      */
     /** 内网模型（非 DashScope 云服务）连通性差，用更短的超时快速失败 */
     private static boolean isInternalModel(ModelConfig c) {
-        if (c == null || c.getBaseUrl() == null) return false;
+        if (c == null || c.getBaseUrl() == null) {
+            return false;
+        }
         String url = c.getBaseUrl().toLowerCase();
         return !url.contains("dashscope") && !url.contains("openai.com");
     }
@@ -568,16 +588,12 @@ public class RagChatService {
                     UserContext.get();
             ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks(principal, usedToolRef);
             ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
-                    (java.util.function.Function<java.util.Map<String, Object>, String>) args -> {
-                        UserContext.CURRENT_TEST(principal);
-                        try {
-                            usedToolRef.set(Boolean.TRUE);
-                            return text2SqlTool.queryHydrologyData(String.valueOf(args.getOrDefault("question", "")));
-                        } finally {
-                            // 工具线程池化复用：必须清理，否则下一个用户读到本次身份（越权串台）
-                            UserContext.clear();
-                        }
-                    })
+                    (java.util.function.Function<java.util.Map<String, Object>, String>) args ->
+                            UserContext.callWith(principal, () -> {
+                                usedToolRef.set(Boolean.TRUE);
+                                return text2SqlTool.queryHydrologyData(
+                                        String.valueOf(args.getOrDefault("question", "")));
+                            }))
                     .description("根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），返回真实查询结果。"
                             + "当用户询问具体水库/站点的实时或历史水位、流量、预报值时调用。只支持SELECT查询，不能修改数据。")
                     .inputType(java.util.Map.class)
@@ -593,7 +609,9 @@ public class RagChatService {
                 try {
                     toolsChars += String.valueOf(cb.getToolDefinition().description()).length();
                     toolsChars += String.valueOf(cb.getToolDefinition().inputSchema()).length();
-                } catch (Exception ignored) { }
+                } catch (Exception e) {
+                    log.warn("统计工具schema字符数失败：{}", e.getMessage());
+                }
             }
             int[] prev = ctxCharsRef.get();
             ctxCharsRef.set(new int[]{prev[0], prev[1], prev[2], prev[3], toolsChars});
@@ -664,7 +682,9 @@ public class RagChatService {
      */
     private String applyToolConfirmation(String systemPrompt, String question, String history) {
         String directive = toolConfirmDirective(question, history);
-        if (directive == null) return systemPrompt;
+        if (directive == null) {
+            return systemPrompt;
+        }
         String denied = toolPermissions.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY);
         if (denied != null) {
             log.info("用户确认查询但工具权限不足：{}", denied);
@@ -680,9 +700,13 @@ public class RagChatService {
      * 从问题或历史里提取真实水文站名（用于识别用户「需要查询」的确认追问）
      */
     private static String extractStation(String text) {
-        if (text == null) return null;
+        if (text == null) {
+            return null;
+        }
         for (String s : new String[]{"大王滩水库", "云溪水库", "东风水库"}) {
-            if (text.contains(s)) return s;
+            if (text.contains(s)) {
+                return s;
+            }
         }
         return null;
     }
@@ -693,17 +717,25 @@ public class RagChatService {
      * 这里补一条明确指令，让模型接着上一轮的提议直接调工具。
      */
     private String toolConfirmDirective(String question, String history) {
-        if (question == null || history == null || history.isBlank()) return null;
+        if (question == null || history == null || history.isBlank()) {
+            return null;
+        }
         String q = question.trim().replaceAll("[。！!？?，,、~\\s]", "");
-        if (!q.matches("需要|要|好的|好|可以|是的|嗯|查吧|查一下|帮我查|请查|调用吧|请调用|确认")) return null;
+        if (!q.matches("需要|要|好的|好|可以|是的|嗯|查吧|查一下|帮我查|请查|调用吧|请调用|确认")) {
+            return null;
+        }
         String h = history.toLowerCase();
-        if (!h.contains("是否需要") && !h.contains("要不要") && !h.contains("需要我")) return null;
+        if (!h.contains("是否需要") && !h.contains("要不要") && !h.contains("需要我")) {
+            return null;
+        }
         // 模型提议的措辞不固定：可能说"查询东溪闸的设计特征值"，并未出现"工具/水情"字样。
         // 只要上下文里有已收录的站点名，就按水情查询确认处理；没有站点又没提水情则不误触发。
         String station = extractStation(history + "\n" + question);
         boolean waterContext = h.contains("工具") || h.contains("水情") || h.contains("水位")
                 || h.contains("流量") || h.contains("闸") || h.contains("水库");
-        if (station == null && !waterContext) return null;
+        if (station == null && !waterContext) {
+            return null;
+        }
         return "【用户已确认】用户刚刚明确表示需要查询真实水情数据。" +
                 (station == null
                         ? "请优先调用固定站点的查询工具；若上文没有明确站点，请先问用户要查哪个站点。"
@@ -729,7 +761,9 @@ public class RagChatService {
         // 用户个人偏好：命中档位才生效（档位为空时只要 >0 即可）
         try {
             Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
-            if (pref != null && pref > 0 && (allowed.isEmpty() || allowed.contains(pref))) return pref;
+            if (pref != null && pref > 0 && (allowed.isEmpty() || allowed.contains(pref))) {
+                return pref;
+            }
         } catch (Exception ignored) { /* 偏好读取失败不影响主流程 */ }
         // 未设置偏好一律用标准 128K，不跟随模型配置值（模型配置只提供可选档位）
         return UserPreferenceStore.DEFAULT_CONTEXT_WINDOW;
@@ -762,17 +796,23 @@ public class RagChatService {
      */
     public boolean saveMyContextWindow(int window) {
         java.util.List<Integer> allowed = myContextWindow().contextWindows();
-        if (!allowed.contains(window)) return false;
+        if (!allowed.contains(window)) {
+            return false;
+        }
         userPreferenceStore.saveContextWindowForCurrentUser(window);
         return true;
     }
 
     /** 解析模型可选窗口档位 JSON 数组（如 "[128000,256000]"）；解析失败返回空列表 */
     private java.util.List<Integer> parseWindowOptions(String json) {
-        if (json == null || json.isBlank()) return java.util.List.of();
+        if (json == null || json.isBlank()) {
+            return java.util.List.of();
+        }
         try {
             com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(json);
-            if (!node.isArray()) return java.util.List.of();
+            if (!node.isArray()) {
+                return java.util.List.of();
+            }
             java.util.List<Integer> out = new java.util.ArrayList<>();
             node.forEach(n -> { if (n.canConvertToInt()) out.add(n.intValue()); });
             return out;
@@ -805,7 +845,9 @@ public class RagChatService {
                 from--;
                 if ("user".equals(n.role())) turns++;
             }
-            if (from >= nodes.size()) return "（无）";
+            if (from >= nodes.size()) {
+                return "（无）";
+            }
             StringBuilder sb = new StringBuilder();
             for (TreeNode n : nodes.subList(from, nodes.size())) {
                 String content = n.content() == null ? "" : n.content();
@@ -909,7 +951,9 @@ public class RagChatService {
                     if (!name.isEmpty() && !"null".equals(name)) names.add(name);
                 }
             }
-            if (names.isEmpty()) return "【知识库文档清单】当前没有可见文档。";
+            if (names.isEmpty()) {
+                return "【知识库文档清单】当前没有可见文档。";
+            }
             // 这是「与本次问题相关的文档清单」，不是知识库全量（全量可能几十份，塞进 Prompt 会爆上下文）。
             // 之前写成「当前知识库中包含以下文档（共N份）」，用户按 N 和知识库总数对不上，以为数据错了。
             StringBuilder sb = new StringBuilder("【与本次问题相关的知识库文档（共 ").append(names.size()).append(" 份，按文件名列出）】\n");
@@ -1011,7 +1055,9 @@ public class RagChatService {
      */
     private List<org.springframework.ai.content.Media> imageMedia(List<String> images) {
         List<org.springframework.ai.content.Media> media = new ArrayList<>();
-        if (images == null || images.isEmpty()) return media;
+        if (images == null || images.isEmpty()) {
+            return media;
+        }
         int limit = Math.min(images.size(), 4);
         for (int i = 0; i < limit; i++) {
             String dataUrl = images.get(i);
@@ -1036,10 +1082,14 @@ public class RagChatService {
     }
 
     private FollowUps extractFollowUps(String answer) {
-        if (answer == null || !answer.contains(FOLLOWUP_BEGIN)) return new FollowUps(answer == null ? "" : answer, List.of());
+        if (answer == null || !answer.contains(FOLLOWUP_BEGIN)) {
+            return new FollowUps(answer == null ? "" : answer, List.of());
+        }
         int begin = answer.lastIndexOf(FOLLOWUP_BEGIN);
         int end = answer.indexOf(FOLLOWUP_END, begin + FOLLOWUP_BEGIN.length());
-        if (end < 0) return new FollowUps(answer, List.of());
+        if (end < 0) {
+            return new FollowUps(answer, List.of());
+        }
         String body = (answer.substring(0, begin) + answer.substring(end + FOLLOWUP_END.length())).trim();
         String block = answer.substring(begin + FOLLOWUP_BEGIN.length(), end);
         List<String> questions = new ArrayList<>();

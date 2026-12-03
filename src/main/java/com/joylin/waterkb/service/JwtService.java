@@ -84,10 +84,14 @@ public class JwtService {
      * 解析 token 的 claims（仅供登录链路内部使用，调用方必须先验签）
      */
     public JsonNode parseClaimsUnverified(String token) {
-        if (token == null) return null;
+        if (token == null) {
+            return null;
+        }
         try {
             String[] parts = token.split("\\.");
-            if (parts.length != 3) return null;
+            if (parts.length != 3) {
+                return null;
+            }
             return mapper.readTree(URL_DECODER.decode(parts[1]));
         } catch (Exception e) {
             return null;
@@ -99,10 +103,14 @@ public class JwtService {
      * 由 Filter 决定是拒绝请求（有 token 但无效）还是降级匿名（无 token）。
      */
     public UserContext.CurrentUser verify(String token) {
-        if (token == null || token.isBlank()) return null;
+        if (token == null || token.isBlank()) {
+            return null;
+        }
         try {
             String[] parts = token.split("\\.");
-            if (parts.length != 3) return null;
+            if (parts.length != 3) {
+                return null;
+            }
 
             // 常量时间比较签名，避免侧信道
             byte[] expected = hmac(parts[0] + "." + parts[1]);
@@ -113,7 +121,9 @@ public class JwtService {
             }
 
             JsonNode header = mapper.readTree(URL_DECODER.decode(parts[0]));
-            if (!"HS256".equals(header.path("alg").asText())) return null;
+            if (!"HS256".equals(header.path("alg").asText())) {
+                return null;
+            }
 
             JsonNode claims = mapper.readTree(URL_DECODER.decode(parts[1]));
             long exp = claims.path("exp").asLong(0);
@@ -122,7 +132,9 @@ public class JwtService {
                 return null;
             }
             String sub = claims.path("sub").asText("");
-            if (sub.isBlank()) return null;
+            if (sub.isBlank()) {
+                return null;
+            }
 
             List<String> groups = new ArrayList<>();
             JsonNode g = claims.path("groups");

@@ -104,7 +104,9 @@ public class RolePermissions {
      * admin 拥有的全部权限码：以权限目录（数据库）为准，新增节点自动拥有。
      */
     private Set<String> adminPermissions() {
-        if (catalog == null) return java.util.Set.copyOf(Permission.ALL);  // 仅单测无数据库环境
+        if (catalog == null) {
+            return java.util.Set.copyOf(Permission.ALL);  // 仅单测无数据库环境
+        }
         try {
             Set<String> fromDb = new LinkedHashSet<>();
             for (PermNodeVO node : catalog.list()) {
@@ -122,8 +124,12 @@ public class RolePermissions {
      * 获取某用户拥有的全部权限码（只读视图）
      */
     public Set<String> permissionsOf(UserContext.CurrentUser user) {
-        if (user == null || user.isAnonymous()) return Set.of();
-        if (user.hasGroup("admin")) return adminPermissions();
+        if (user == null || user.isAnonymous()) {
+            return Set.of();
+        }
+        if (user.hasGroup("admin")) {
+            return adminPermissions();
+        }
         Set<String> result = new LinkedHashSet<>();
         for (Map.Entry<String, Set<String>> e : effective.entrySet()) {
             if (user.hasGroup(e.getKey())) result.addAll(e.getValue());
@@ -135,11 +141,19 @@ public class RolePermissions {
      * 是否拥有其中任意一个权限；all=true 时要求全部拥有
      */
     public boolean allows(UserContext.CurrentUser user, String[] needed, boolean all) {
-        if (needed == null || needed.length == 0) return true;
-        if (user == null || user.isAnonymous()) return false;
-        if (user.hasGroup("admin")) return true;   // 超级角色直接放行
+        if (needed == null || needed.length == 0) {
+            return true;
+        }
+        if (user == null || user.isAnonymous()) {
+            return false;
+        }
+        if (user.hasGroup("admin")) {
+            return true;   // 超级角色直接放行
+        }
         Set<String> owned = permissionsOf(user);
-        if (all) return List.of(needed).stream().allMatch(owned::contains);
+        if (all) {
+            return List.of(needed).stream().allMatch(owned::contains);
+        }
         return List.of(needed).stream().anyMatch(owned::contains);
     }
 
@@ -155,7 +169,9 @@ public class RolePermissions {
         List<String> roles = new ArrayList<>(all);
         roles.sort((a, b) -> {
             boolean aa = "admin".equals(a), ba = "admin".equals(b);
-            if (aa != ba) return aa ? 1 : -1;
+            if (aa != ba) {
+                return aa ? 1 : -1;
+            }
             return a.compareToIgnoreCase(b);
         });
         roles.forEach(role -> {

@@ -44,7 +44,9 @@ public class HttpWaterDataProvider implements WaterDataProvider {
     @Override
     @SuppressWarnings("unchecked")
     public List<String> listTables() {
-        if (!available()) return List.of();
+        if (!available()) {
+            return List.of();
+        }
         try {
             // 约定：基址 + /tables 返回表名数组或 {tables:[...]}
             String tablesUrl = url.endsWith("/") ? url + "tables" : url + "/tables";

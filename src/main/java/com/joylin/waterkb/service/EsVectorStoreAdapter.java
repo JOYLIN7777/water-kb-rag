@@ -103,7 +103,9 @@ public class EsVectorStoreAdapter implements VectorStore {
 
     private static List<Float> toList(float[] arr) {
         List<Float> list = new ArrayList<>(arr.length);
-        for (float f : arr) list.add(f);
+        for (float f : arr) {
+            list.add(f);
+        }
         return list;
     }
 }

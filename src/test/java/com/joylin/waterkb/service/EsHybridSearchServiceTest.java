@@ -58,7 +58,7 @@ class EsHybridSearchServiceTest {
 
     @Test
     void 权限过滤包含用户与部门() {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("zhangsan", List.of("water-dept", "hydro-team"), "dept-a", "jwt"));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("zhangsan", List.of("water-dept", "hydro-team"), "dept-a", "jwt"));
         String filter = service.buildPermissionFilter();
         assertTrue(filter.contains("zhangsan"));
         assertTrue(filter.contains("dept-a"));
@@ -68,20 +68,20 @@ class EsHybridSearchServiceTest {
 
     @Test
     void admin不受部门隔离限制() {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("boss", List.of("admin"), "dept-a", "jwt"));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("boss", List.of("admin"), "dept-a", "jwt"));
         String filter = service.buildPermissionFilter();
         assertEquals("{\"match_all\":{}}", filter, "admin 全库可见，不拼任何过滤");
     }
 
     @Test
     void 权限过滤强制包含部门隔离() {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("u", List.of("g1"), "dept-b", "jwt"));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("u", List.of("g1"), "dept-b", "jwt"));
         String filter = service.buildPermissionFilter();
         assertTrue(filter.contains("tenantId"));
         assertTrue(filter.contains("dept-b"));
         assertFalse(filter.contains("\"tenantId\":\"default\""), "非默认部门不能放宽到 default");
 
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("u", List.of(), "default", "header"));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("u", List.of(), "default", "header"));
         String def = service.buildPermissionFilter();
         assertTrue(def.contains("must_not"), "默认部门需兼容历史无tenantId数据");
     }
@@ -116,7 +116,7 @@ class EsHybridSearchServiceTest {
 
     @Test
     void BM25与KNN模式DSL正确且权限强制注入() throws Exception {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser("u", List.of("g1")));
+        UserContext.resumeForAsync(new UserContext.CurrentUser("u", List.of("g1")));
         float[] vec = {0.1f, 0.2f, 0.3f, 0.4f};
 
         JsonNode bm25 = mapper.readTree(service.buildDsl("问题", vec, EsHybridSearchService.Mode.BM25));

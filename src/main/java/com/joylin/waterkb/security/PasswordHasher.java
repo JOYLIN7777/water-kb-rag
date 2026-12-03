@@ -38,7 +38,9 @@ public class PasswordHasher {
     public boolean matches(String rawPassword, String stored) {
         try {
             String[] p = stored.split("\\$", 4);
-            if (p.length != 4 || !"pbkdf2".equals(p[0])) return false;
+            if (p.length != 4 || !"pbkdf2".equals(p[0])) {
+                return false;
+            }
             int iter = Integer.parseInt(p[1]);
             byte[] salt = B64D.decode(p[2]);
             byte[] expected = B64D.decode(p[3]);
