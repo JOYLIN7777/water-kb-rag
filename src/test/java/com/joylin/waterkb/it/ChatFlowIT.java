@@ -4,8 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,6 +47,30 @@ class ChatFlowIT extends AbstractIT {
 
         JsonNode after = exchange("/api/chat/sessions", HttpMethod.GET, null, token).getBody().path("data");
         assertFalse(hasSession(after, sessionId), "删除后清单不应包含该会话");
+    }
+
+    @Test
+    void chatStreamEmitsSseEvents() throws Exception {
+        String token = loginAsAdmin();
+        String sessionId = "it-sse-" + UUID.randomUUID();
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url("/api/chat/stream")))
+                .timeout(Duration.ofSeconds(120))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"sessionId\":\"" + sessionId + "\",\"question\":\"水库调度有哪些要求\"}"))
+                .build();
+        HttpResponse<Stream<String>> response = client.send(request, HttpResponse.BodyHandlers.ofLines());
+        assertEquals(200, response.statusCode());
+        List<String> lines;
+        try (Stream<String> body = response.body()) {
+            lines = body.limit(2000).toList();
+        }
+        assertTrue(lines.stream().anyMatch(l -> l.contains("done") || l.contains("error")),
+                "SSE流应以 done 或 error 事件结束");
     }
 
     private boolean hasSession(JsonNode array, String sessionId) {
