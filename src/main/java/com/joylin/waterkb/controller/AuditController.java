@@ -22,6 +22,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 审计查询端点。
@@ -51,6 +52,7 @@ public class AuditController {
     /**
      * 审计日志列表。
      */
+    @Operation(summary = "审计日志列表。")
     @GetMapping("/logs")
     public AuditLogsVO logs(@RequestParam(required = false, defaultValue = "100") int limit) {
         String tenant = UserContext.get().tenantId();
@@ -63,6 +65,7 @@ public class AuditController {
      * 日志导出：type=login（登录日志）/ operation（操作日志），服务端最多导出 5000 条。
      * 页面上的前端导出只覆盖已加载的 500 条，这里给合规归档用完整数据。
      */
+    @Operation(summary = "日志导出：type=login（登录日志）/ operation（操作日志），服务端最多导出 5000 条。")
     @GetMapping(value = "/logs/export", produces = "text/csv;charset=UTF-8")
     public ResponseEntity<byte[]> export(@RequestParam(defaultValue = "all") String type) {
         String kind = "login".equals(type) ? "login" : "operation";
@@ -108,6 +111,7 @@ public class AuditController {
     /**
      * 审计统计。
      */
+    @Operation(summary = "审计统计。")
     @GetMapping("/stats")
     public AuditStatsVO stats() {
         String tenant = UserContext.get().tenantId();

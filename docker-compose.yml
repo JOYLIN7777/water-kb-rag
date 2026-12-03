@@ -71,6 +71,8 @@ services:
     ports:
       # 宿主机 18080 → 容器 8080；本地浏览器访问 localhost:18080 即容器内的应用
       - "18080:8080"
+      # 管理端点只绑宿主机回环，供本机 Prometheus 抓取，外部网络不可达
+      - "127.0.0.1:18081:8081"
     environment:
       # 容器内用服务名 postgres 访问数据库（Docker DNS 解析）
       DB_HOST: postgres

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 模型配置管理接口。
@@ -36,6 +37,7 @@ public class ModelController {
     /**
      * 模型配置列表。
      */
+    @Operation(summary = "模型配置列表。")
     @GetMapping
     public List<ModelConfigVO> list() {
         return models.list();
@@ -44,6 +46,7 @@ public class ModelController {
     /**
      * 模型配置详情。
      */
+    @Operation(summary = "模型配置详情。")
     @GetMapping("/{id}")
     public ModelConfigVO get(@PathVariable long id) {
         return models.get(id);
@@ -52,6 +55,7 @@ public class ModelController {
     /**
      * 新增模型配置。
      */
+    @Operation(summary = "新增模型配置。")
     @PostMapping
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO create(@RequestBody ModelConfigSaveDTO body) {
@@ -61,6 +65,7 @@ public class ModelController {
     /**
      * 修改模型配置。
      */
+    @Operation(summary = "修改模型配置。")
     @PutMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO update(@PathVariable long id, @RequestBody ModelConfigSaveDTO body) {
@@ -70,6 +75,7 @@ public class ModelController {
     /**
      * 删除模型配置。
      */
+    @Operation(summary = "删除模型配置。")
     @DeleteMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO delete(@PathVariable long id) {
@@ -79,6 +85,7 @@ public class ModelController {
     /**
      * 更新上下文窗口。
      */
+    @Operation(summary = "更新上下文窗口。")
     @PutMapping("/{id}/context-window")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO updateContextWindow(@PathVariable long id,
@@ -89,6 +96,7 @@ public class ModelController {
     /**
      * 激活模型配置。
      */
+    @Operation(summary = "激活模型配置。")
     @PostMapping("/{id}/activate")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO activate(@PathVariable long id) {
@@ -98,6 +106,7 @@ public class ModelController {
     /**
      * 设为全局默认。
      */
+    @Operation(summary = "设为全局默认。")
     @PostMapping("/{id}/set-default")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO setDefault(@PathVariable long id) {
@@ -107,6 +116,7 @@ public class ModelController {
     /**
      * 取消激活。
      */
+    @Operation(summary = "取消激活。")
     @PostMapping("/{id}/deactivate")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO deactivate(@PathVariable long id) {
@@ -116,6 +126,7 @@ public class ModelController {
     /**
      * 新增前连通性测试。
      */
+    @Operation(summary = "新增前连通性测试。")
     @PostMapping("/test")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO testDraft(@RequestBody ModelConfigSaveDTO body) {
@@ -125,6 +136,7 @@ public class ModelController {
     /**
      * 连通性测试。
      */
+    @Operation(summary = "连通性测试。")
     @PostMapping("/{id}/test")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO test(@PathVariable long id) {

@@ -46,6 +46,17 @@ rag:
   rag-system-prompt: classpath:prompts/rag-system.st
   embedding-batch-size: 10
 
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      show-details: never
+
 logging:
   level:
     com.joylin.waterkb: DEBUG
