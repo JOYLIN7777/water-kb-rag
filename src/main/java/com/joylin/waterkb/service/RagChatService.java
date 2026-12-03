@@ -39,12 +39,10 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import com.joylin.waterkb.mapper.VectorStoreAdminRepository;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
+
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Stream;
-import java.util.LinkedHashSet;
 import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -63,64 +61,7 @@ public class RagChatService {
     private static final Pattern STATION_PATTERN =
             Pattern.compile("([\\u4e00-\\u9fa5]{2,10}(?:水库|水闸|泵站|水文站))");
 
-    /**
-     * 推荐问题批次池：一次生成多批，换一批时直接轮换，不再实时调模型。
-     * 按用户可见范围分区（tenant+user），杜绝 A 用户生成的推荐串给 B 用户——
-     * 检索本身虽按权限过滤，但池是缓存，不隔离就等于绕过权限。
-     */
-    private final ConcurrentHashMap<String, SuggestionPool> suggestionPools =
-            new ConcurrentHashMap<>();
-
-    private static final long POOL_TTL_MS = 30 * 60 * 1000;
-    private static final long POOL_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
-    private volatile long lastPoolCleanup;
-
-    /**
-     * 定期清理过期推荐池。
-     */
-    private void cleanSuggestionPools(long now) {
-        if (now - lastPoolCleanup < POOL_CLEANUP_INTERVAL_MS) {
-            return;
-        }
-        lastPoolCleanup = now;
-        suggestionPools.entrySet().removeIf(e -> now - e.getValue().createdAt > POOL_TTL_MS);
-    }
-
-    /**
-     * 推荐池键。
-     */
-    private String suggestionKey() {
-        UserContext.CurrentUser u = UserContext.get();
-        if (u == null) {
-            return "anonymous";
-        }
-        return (u.tenantId() == null ? "default" : u.tenantId()) + "::"
-                + (u.userId() == null ? "anonymous" : u.userId());
-    }
-
-    /**
-     * 推荐问题批次池，持有若干批与轮换游标
-     */
-    private static class SuggestionPool {
-        final long createdAt;
-        final List<List<String>> batches;
-        final AtomicInteger cursor;
-
-        SuggestionPool(List<List<String>> batches) {
-            this.createdAt = System.currentTimeMillis();
-            this.batches = batches;
-            this.cursor = new AtomicInteger(0);
-        }
-
-        List<String> next() {
-            if (batches.isEmpty()) {
-                return List.of();
-            }
-            int i = Math.abs(cursor.getAndIncrement() % batches.size());
-            return batches.get(i);
-        }
-    }
-
+    private final ChatSuggestionService suggestionService;
     private final ModelRegistry modelRegistry;
     private final ModelConfigRepository modelConfigRepository;
     private final ConversationTreeStore historyStore;
@@ -148,7 +89,9 @@ public class RagChatService {
                           ModelConfigRepository modelConfigRepository,
                           UsageRecorder usageRecorder,
                           ChatRetrievalService retrieval,
-                          ChatWindowService windowService) {
+                          ChatWindowService windowService,
+                          ChatSuggestionService suggestionService) {
+        this.suggestionService = suggestionService;
         this.modelRegistry = modelRegistry;
         this.modelConfigRepository = modelConfigRepository;
         this.text2SqlTool = text2SqlTool;
@@ -330,13 +273,13 @@ public class RagChatService {
             // 前端渲染时 stripFollowUpBlock 剥正文、parseFollowUps 解析成可点击问题。
             // 之前只存剥离后的正文，导致切回历史会话时追问全部丢失。
             String answerForStore = answerBuf.toString();
-            FollowUps followUps = degraded[0]
-                    ? new FollowUps(answerForStore, List.of())
-                    : extractFollowUps(answerForStore);
+            ChatSuggestionService.FollowUps followUps = degraded[0]
+                    ? new ChatSuggestionService.FollowUps(answerForStore, List.of())
+                    : suggestionService.extractFollowUps(answerForStore);
             // 无任何可见资料（拒答场景）：模型可能仍输出围绕具体主题的追问，
             // 点了还是答不出且暴露越权主题。强制换成引导性追问。
             if (hits.isEmpty() && !retrieval.isDocumentListQuestion(question)) {
-                followUps = new FollowUps(answerForStore, List.of());
+                followUps = new ChatSuggestionService.FollowUps(answerForStore, List.of());
             }
 
             Map<String, Object> nodes = null;
@@ -361,7 +304,7 @@ public class RagChatService {
             // 模型偶尔输出空标记块，用检索到的文档主题生成兜底追问，保证回答末尾总有可点的问题
             List<String> questions = followUps.questions();
             if (!degraded[0] && questions.isEmpty()) {
-                questions = fallbackFollowUps(question, hits);
+                questions = suggestionService.fallbackFollowUps(question, hits);
             }
             if (!degraded[0] && !questions.isEmpty()) {
                 done.put("suggestions", questions);
@@ -443,129 +386,17 @@ public class RagChatService {
     }
 
     /**
-     * 让模型基于知识库真实片段整理推荐问题：覆盖多主题、句式多样，
-     * 结果缓存 30 分钟（首次调用需等模型整理，之后首页秒开）；失败返回空，由调用方回退规则生成。
+     * 首页推荐问题。
      */
     public List<String> suggestQuestions(String[] seeds, int count) {
-        return suggestQuestions(seeds, count, false);
+        return suggestionService.suggestQuestions(seeds, count);
     }
 
+    /**
+     * 首页推荐问题，支持换一批。
+     */
     public List<String> suggestQuestions(String[] seeds, int count, boolean refresh) {
-        long now = System.currentTimeMillis();
-        cleanSuggestionPools(now);
-        String poolKey = suggestionKey();
-        SuggestionPool pool = suggestionPools.get(poolKey);
-        if (pool != null && now - pool.createdAt < POOL_TTL_MS && !pool.batches.isEmpty()) {
-            // 换一批直接从池里轮换，零模型调用；非刷新取当前批次
-            return refresh ? pool.next() : pool.batches.get(0);
-        }
-        try {
-            StringBuilder context = new StringBuilder();
-            context.append("知识库文档主题（仅列出能检索到真实内容的文档）：\n");
-            // 只把「确实能检索到片段」的文档名交给模型，避免推荐出只在文档清单里、
-            // 但没有可检索内容的文档（用户点进去会答"知识库中未找到相关内容"）。
-            int listed = 0;
-            for (Map<String, Object> d : retrieval.visibleDocuments()) {
-                String name = String.valueOf(d.getOrDefault("fileName", "")).trim();
-                if (name.isEmpty() || "null".equals(name)) {
-                    continue;
-                }
-                List<Document> probe = retrieval.sampleChunks(name, 1);
-                if (probe.isEmpty()) {
-                    continue;  // 无片段：跳过
-                }
-                String probeName = String.valueOf(probe.get(0).getMetadata() == null ? ""
-                        : probe.get(0).getMetadata().getOrDefault("fileName", ""));
-                if (!probeName.isBlank() && !probeName.equals(name)) {
-                    continue;  // 检索命中的是别的文档：跳过
-                }
-                context.append("- ").append(name.replaceAll("\\.[^.]+$", "")).append("\n");
-                String text = String.valueOf(probe.get(0).getText() == null ? "" : probe.get(0).getText())
-                        .replaceAll("\\s+", " ").trim();
-                if (!text.isEmpty()) {
-                    context.append("  内容：").append(text.length() > 120 ? text.substring(0, 120) : text).append("\n");
-                }
-                if (++listed >= 12 || context.length() > 2000) {
-                    break;
-                }
-            }
-            // 再附少量种子片段，覆盖不同主题
-            for (int i = 0; i < Math.min(3, seeds.length); i++) {
-                for (Document d : retrieval.sampleChunks(seeds[i], 1)) {
-                    String text = String.valueOf(d.getText() == null ? "" : d.getText()).replaceAll("\\s+", " ").trim();
-                    if (text.isEmpty()) {
-                        continue;
-                    }
-                    context.append("片段：").append(text.length() > 160 ? text.substring(0, 160) : text).append("\n");
-                }
-            }
-            if (listed == 0 || context.length() < 40) {
-                return List.of();
-            }
-
-            // 推荐是辅助能力，用稳定可用的云端 CHAT；内网模型常不可达，别让它拖慢首页
-            ModelConfig c = modelConfigRepository.findAll().stream()
-                    .filter(m -> "CHAT".equalsIgnoreCase(m.getType()) && m.isEnabled()
-                            && m.getBaseUrl() != null && m.getBaseUrl().contains("dashscope"))
-                    .findFirst().orElse(modelConfigRepository.findActive("CHAT"));
-            if (c == null) {
-                return List.of();
-            }
-            ChatClient client = modelRegistry.chatClientFor(c);
-            // 一次生成 4 批，换一批时直接轮换，避免每次点都等模型
-            int generateCount = Math.max(8, count * 4);
-            String prompt = "你是水利知识库的引导助手。下面是知识库真实文档的主题和片段。\n"
-                    + "请提出 " + generateCount + " 个用户最可能关心的、面向文档整体内容的问题，帮助用户了解这个知识库能回答什么。\n"
-                    + "严格要求：\n"
-                    + "1. 只能针对上面「列出了内容」的文档提问题，禁止提及没有给出内容的文档名；不要引用片段里的具体数字、行号、小节号或半截句子；\n"
-                    + "2. 覆盖不同主题，问法多样（是什么/有哪些要求/怎么操作/什么条件下/为什么）；\n"
-                    + "3. 每个问题 10-30 个字，通顺完整，以中文问号结尾；\n"
-                    + "4. 只输出问题本身，每行一个，不要编号、不要解释。\n\n"
-                    + context.toString();
-            // 首页推荐是同步接口：模型熔断打开时直接返回空（controller 有规则兜底），
-            // 避免模型抖动期间每个首页请求都去撞 60s 读超时 × 3 次重试，打满 Tomcat 线程池。
-            if (!breaker.allowCall()) {
-                return List.of();
-            }
-            String raw;
-            try {
-                raw = client.prompt().system("你是问题生成助手，只输出问题列表。").user(prompt).call().content();
-                breaker.recordSuccess();
-            } catch (Exception e) {
-                breaker.recordFailure();
-                log.warn("推荐问题生成失败，本轮走规则兜底：{}", e.getMessage());
-                return List.of();
-            }
-            List<String> out = new ArrayList<>();
-            if (raw != null) {
-                for (String line : raw.split("\\r?\\n")) {
-                    String q = line.replaceAll("^\\s*\\d+[.、)]\\s*", "").replaceAll("^[-*•]\\s*", "")
-                            .replaceAll("[?？\\s]+$", "").trim();
-                    if (q.length() >= 8 && q.length() <= 40 && !out.contains(q + "？")) {
-                        out.add(q + "？");
-                    }
-                    if (out.size() >= generateCount) {
-                        break;
-                    }
-                }
-            }
-            if (out.isEmpty()) {
-                return List.of();
-            }
-            // 拆成若干批，每批 count 条；不足一批时用现有问题补齐避免空白
-            List<List<String>> batches = new ArrayList<>();
-            for (int i = 0; i < out.size(); i += count) {
-                batches.add(List.copyOf(out.subList(i, Math.min(i + count, out.size()))));
-            }
-            SuggestionPool fresh = new SuggestionPool(batches);
-            suggestionPools.put(poolKey, fresh);
-            // 首次已经消费了第 0 批，游标后移一位，避免下次刷新拿到同一批
-            fresh.cursor.incrementAndGet();
-            return batches.get(0);
-        } catch (Exception e) {
-            log.warn("模型整理推荐问题失败，回退规则生成：{}", e.getMessage());
-            return List.of();
-        }
+        return suggestionService.suggestQuestions(seeds, count, refresh);
     }
 
     /**
@@ -882,55 +713,10 @@ public class RagChatService {
     }
 
     /**
-     * 把检索命中转成可存入节点 JSON 的来源片段（回显引用卡片用）
-     */
-
-
-    /**
-     * 模型不可用时的明确错误提示：不再把检索原文包装成回答
+     * 模型异常提示。
      */
     private String modelErrorMessage(String message) {
         return "【模型异常】" + message;
-    }
-
-
-
-
-    /**
-     * 兜底追问。
-     */
-    private List<String> fallbackFollowUps(String question, List<Document> hits) {
-        List<String> out = new ArrayList<>();
-        if (hits != null) {
-            LinkedHashSet<String> docs = new LinkedHashSet<>();
-            for (Document d : hits) {
-                Object name = d.getMetadata() == null ? null : d.getMetadata().get("fileName");
-                if (name != null && !String.valueOf(name).isBlank()) {
-                    String n = String.valueOf(name).replaceAll("\\.[^.]+$", "");
-                    if (n.length() <= 30) {
-                        docs.add(n);
-                    }
-                }
-                if (docs.size() >= 2) {
-                    break;
-                }
-            }
-            int i = 0;
-            for (String doc : docs) {
-                out.add("「" + doc + "」中有哪些关键要求？");
-                if (++i >= 2) {
-                    break;
-                }
-            }
-        }
-        if (out.isEmpty() && question != null && !question.isBlank()) {
-            // 没有任何可见资料（拒答场景）：不能围绕用户问题硬造追问，
-            // 否则「关于XX还有哪些注意事项」点了还是答不出，且暴露了越权主题。
-            // 只给能真正解决的引导性问题。
-            out.add("如何上传相关资料到知识库？");
-            out.add("如何确认我对知识库的访问权限？");
-        }
-        return out;
     }
 
     /**
@@ -968,47 +754,6 @@ public class RagChatService {
         }
         return media;
     }
-
-    /**
-     * 从回答中剥离推荐追问标记块。
-     */
-    private FollowUps extractFollowUps(String answer) {
-        if (answer == null || !answer.contains(FOLLOWUP_BEGIN)) {
-            return new FollowUps(answer == null ? "" : answer, List.of());
-        }
-        int begin = answer.lastIndexOf(FOLLOWUP_BEGIN);
-        int end = answer.indexOf(FOLLOWUP_END, begin + FOLLOWUP_BEGIN.length());
-        if (end < 0) {
-            return new FollowUps(answer, List.of());
-        }
-        String body = (answer.substring(0, begin) + answer.substring(end + FOLLOWUP_END.length())).trim();
-        String block = answer.substring(begin + FOLLOWUP_BEGIN.length(), end);
-        List<String> questions = new ArrayList<>();
-        for (String line : block.split("\\R")) {
-            String q = stripBullet(line.trim());
-            if (q.isEmpty()) {
-                continue;
-            }
-            if (!q.endsWith("？") && !q.endsWith("?")) {
-                q = q + "？";
-            }
-            if (q.length() <= 60) {
-                questions.add(q);
-            }
-            if (questions.size() >= 3) {
-                break;
-            }
-        }
-        return new FollowUps(body, questions);
-    }
-
-    private String stripBullet(String line) {
-        return line.replaceFirst("^[-–—•*·\\d一二三四五六七八九十、.\\s]+", "").trim();
-    }
-
-    private record FollowUps(String body, List<String> questions) {}
-    private static final String FOLLOWUP_BEGIN = "【推荐追问】";
-    private static final String FOLLOWUP_END = "【推荐追问结束】";
 
     private ServerSentEvent<String> sse(String event, String data) {
         return ServerSentEvent.builder(data).event(event).build();
