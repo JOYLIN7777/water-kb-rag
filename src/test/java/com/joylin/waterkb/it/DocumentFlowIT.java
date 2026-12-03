@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DocumentFlowIT extends AbstractIT {
 
     @Test
-    void 上传后可查清单与分片并删除() {
+    void uploadedDocumentIsListedAndDeletable() {
         String token = loginAsAdmin();
         String fileName = "it-" + UUID.randomUUID() + ".md";
         String content = "# 集成测试文档\n\n本文件用于验证上传、切片、查询与删除链路。";

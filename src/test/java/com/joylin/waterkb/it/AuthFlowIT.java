@@ -6,6 +6,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 class AuthFlowIT extends AbstractIT {
 
     @Test
-    void 登录刷新轮换与登出失效() {
+    void loginRefreshRotationAndLogoutRevokesToken() {
         ResponseEntity<JsonNode> login = rest.postForEntity(url("/api/auth/login"),
                 Map.of("username", "admin", "password", "Admin@123456"), JsonNode.class);
         assertEquals(200, login.getStatusCode().value());
@@ -48,8 +49,21 @@ class AuthFlowIT extends AbstractIT {
     }
 
     @Test
-    void 未登录访问受保护接口返回401() {
+    void unauthenticatedRequestReturns401() {
         assertEquals(401, exchange("/api/chat/sessions", HttpMethod.GET, null, null)
                 .getStatusCode().value());
+    }
+
+    @Test
+    void loginLocksAfterRepeatedFailures() {
+        String username = "it-lock-" + UUID.randomUUID();
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, rest.postForEntity(url("/api/auth/login"),
+                    Map.of("username", username, "password", "wrong-password"), JsonNode.class)
+                    .getStatusCode().value(), "第 " + (i + 1) + " 次失败应返回 401");
+        }
+        assertEquals(429, rest.postForEntity(url("/api/auth/login"),
+                Map.of("username", username, "password", "wrong-password"), JsonNode.class)
+                .getStatusCode().value(), "超过失败阈值应返回 429");
     }
 }

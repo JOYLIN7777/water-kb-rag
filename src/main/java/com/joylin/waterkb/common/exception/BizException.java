@@ -37,4 +37,8 @@ public class BizException extends RuntimeException {
     public static BizException conflict(String message) {
         return new BizException(ErrorCode.CONFLICT, message);
     }
+
+    public static BizException tooManyRequests(String message) {
+        return new BizException(ErrorCode.TOO_MANY_REQUESTS, message);
+    }
 }

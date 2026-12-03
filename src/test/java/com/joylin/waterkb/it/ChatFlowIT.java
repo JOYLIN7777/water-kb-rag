@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ChatFlowIT extends AbstractIT {
 
     @Test
-    void 会话新建查询清空删除() {
+    void sessionCreateListClearAndDelete() {
         String token = loginAsAdmin();
         String sessionId = "it-" + UUID.randomUUID();
 

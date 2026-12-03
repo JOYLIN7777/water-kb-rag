@@ -14,9 +14,13 @@ spring:
       max-request-size: 500MB
   sql:
     init:
-      mode: always
-      schema-locations: classpath:schema.sql
-      continue-on-error: true
+      mode: never
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    placeholder-replacement: false
+    locations: classpath:db/migration
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml

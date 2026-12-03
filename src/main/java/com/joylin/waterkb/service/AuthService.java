@@ -5,6 +5,7 @@ import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.mapper.RefreshTokenStore;
 import com.joylin.waterkb.mapper.UserStore;
 import com.joylin.waterkb.mapper.UserStore.UserAccount;
+import com.joylin.waterkb.security.LoginAttemptGuard;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.vo.OperationResultVO;
 import com.joylin.waterkb.vo.PasswordResetActionVO;
@@ -32,12 +33,13 @@ public class AuthService {
     private final PermissionService permissions;
     private final PasswordResetService passwordReset;
     private final LoginCryptoService crypto;
+    private final LoginAttemptGuard loginGuard;
     private final long accessTtl;
     private final long refreshTtl;
 
     public AuthService(JwtService jwt, UserStore users, RefreshTokenStore store, AuditService audit,
                        PermissionService permissions, PasswordResetService passwordReset,
-                       LoginCryptoService crypto,
+                       LoginCryptoService crypto, LoginAttemptGuard loginGuard,
                        @Value("${security.auth.access-ttl-seconds:1800}") long accessTtl,
                        @Value("${security.auth.refresh-ttl-seconds:604800}") long refreshTtl) {
         this.jwt = jwt;
@@ -47,6 +49,7 @@ public class AuthService {
         this.permissions = permissions;
         this.passwordReset = passwordReset;
         this.crypto = crypto;
+        this.loginGuard = loginGuard;
         this.accessTtl = accessTtl;
         this.refreshTtl = refreshTtl;
     }
@@ -63,9 +66,13 @@ public class AuthService {
      */
     public LoginVO login(Map<String, String> body, String remoteAddr) {
         String username = body == null ? null : body.get("username");
+        if (loginGuard.isLocked(username)) {
+            throw BizException.tooManyRequests("登录失败次数过多，请 15 分钟后再试");
+        }
         String password = passwordOf(body, "password");
         UserAccount u = users.authenticate(username, password);
         if (u == null) {
+            loginGuard.onFailure(username);
             audit.record(AuditService.of("default", username == null ? "anonymous" : username, "",
                     "POST /api/auth/login", "/api/auth/login", "Login failed",
                     remoteAddr, HttpStatus.UNAUTHORIZED.value(), 0, "DENIED"));
@@ -74,6 +81,7 @@ public class AuthService {
                     ? "账号已停用，请联系管理员" : "用户名或密码错误";
             throw BizException.unauthorized(message);
         }
+        loginGuard.onSuccess(username);
         String accessJti = UUID.randomUUID().toString();
         String refreshJti = UUID.randomUUID().toString();
         String access = jwt.issue(u.username(), u.groups(), u.tenant(), accessTtl, "access", accessJti);
