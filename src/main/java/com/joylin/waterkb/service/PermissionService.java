@@ -1,6 +1,7 @@
 package com.joylin.waterkb.service;
 
 import com.joylin.waterkb.security.Permission;
+import com.joylin.waterkb.security.Role;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import org.slf4j.Logger;
@@ -73,7 +74,7 @@ public class PermissionService {
      */
     public Map<String, Object> currentPermissions() {
         UserContext.CurrentUser u = UserContext.get();
-        boolean admin = u.hasGroup("admin");
+        boolean admin = u.hasGroup(Role.ADMIN);
         boolean anonymous = u.isAnonymous();
 
         Set<String> owned = rolePermissions.permissionsOf(u);

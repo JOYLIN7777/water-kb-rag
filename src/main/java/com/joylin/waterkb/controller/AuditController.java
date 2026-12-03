@@ -6,6 +6,7 @@ import com.joylin.waterkb.service.RolePermissions;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.vo.AuditLogsVO;
+import com.joylin.waterkb.vo.AuditStatsVO;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -15,7 +16,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +30,8 @@ import java.util.Map;
 @RequestMapping("/api/audit")
 @RequirePermission(Permission.AUDIT_READ)
 public class AuditController {
+
+    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final AuditService audit;
     private final RolePermissions rolePermissions;
@@ -81,7 +86,8 @@ public class AuditController {
         for (Map<String, Object> row : rows) {
             List<String> cells = new ArrayList<>();
             for (String f : fields) {
-                String v = String.valueOf(row.getOrDefault(f, ""));
+                String v = "ts".equals(f) ? formatTs(row.get(f))
+                        : String.valueOf(row.getOrDefault(f, ""));
                 cells.add('"' + v.replace("\"", "\"\"") + '"');
             }
             sb.append(String.join(",", cells)).append('\n');
@@ -89,14 +95,23 @@ public class AuditController {
         return sb.toString();
     }
 
+    private static String formatTs(Object v) {
+        if (v instanceof Timestamp ts) {
+            return ts.toLocalDateTime().format(DATE_TIME);
+        }
+        return v == null ? "" : String.valueOf(v);
+    }
+
     @GetMapping("/stats")
-    public Map<String, Object> stats() {
+    public AuditStatsVO stats() {
         String tenant = UserContext.get().tenantId();
         boolean all = isAuditDepartment(UserContext.get());
         Map<String, Object> s = all ? audit.statsAll() : audit.stats(tenant);
-        return Map.of("tenant", tenant, "scope", all ? "all" : "tenant",
-                "total", s.getOrDefault("total", 0L),
-                "denied", s.getOrDefault("denied", 0L),
-                "errors", s.getOrDefault("errors", 0L));
+        return new AuditStatsVO(tenant, all ? "all" : "tenant",
+                asLong(s.get("total")), asLong(s.get("denied")), asLong(s.get("errors")));
+    }
+
+    private static Long asLong(Object v) {
+        return v instanceof Number n ? n.longValue() : 0L;
     }
 }

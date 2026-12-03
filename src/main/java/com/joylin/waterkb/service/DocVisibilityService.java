@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Collection;
 
 /**
  * 部门知识库可见范围：整个系统的唯一过滤规则，检索、文档清单、分片预览共用。
@@ -104,7 +105,7 @@ public class DocVisibilityService {
         return "{\"term\":{\"tenantId\":" + quote(org) + "}}";
     }
 
-    private static String joinQuote(java.util.Collection<String> values) {
+    private static String joinQuote(Collection<String> values) {
         StringBuilder sb = new StringBuilder();
         for (String v : values) {
             if (sb.length() > 0) {

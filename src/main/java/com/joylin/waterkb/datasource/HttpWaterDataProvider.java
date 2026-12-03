@@ -8,6 +8,7 @@ import org.springframework.web.client.RestClient;
 
 import java.util.List;
 import java.util.Map;
+import java.time.Duration;
 
 /**
  * 通过业务接口取数（信创/内网环境推荐）：把 SQL 下发给水文业务系统的查询接口，
@@ -30,8 +31,8 @@ public class HttpWaterDataProvider implements WaterDataProvider {
     {
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(java.time.Duration.ofSeconds(3));
-        factory.setReadTimeout(java.time.Duration.ofSeconds(10));
+        factory.setConnectTimeout(Duration.ofSeconds(3));
+        factory.setReadTimeout(Duration.ofSeconds(10));
         client = RestClient.builder().requestFactory(factory).build();
     }
 

@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.io.File;
 
 /**
  * 扫描"代码里已经在用、但权限树里还没建"的权限码。
@@ -64,7 +65,7 @@ public class UnregisteredPermScanner {
      * 扫描工程内源码（React TSX 不在 jar 里，从文件系统读）
      */
     private void scanFileSystem(String root, Pattern re, Map<String, List<String>> out) {
-        java.io.File dir = new java.io.File(root);
+        File dir = new File(root);
         if (!dir.isDirectory()) {
             return;
         }

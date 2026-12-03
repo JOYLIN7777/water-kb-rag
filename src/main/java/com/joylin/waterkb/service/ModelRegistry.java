@@ -20,6 +20,9 @@ import java.util.Map;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.model.DelegatingEmbeddingModel;
 import com.joylin.waterkb.model.ModelConfig;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Comparator;
 
 /**
  * 模型注册表：按数据库中的激活配置动态构造 ChatModel / EmbeddingModel，带缓存。
@@ -81,11 +84,11 @@ public class ModelRegistry {
      * 用户按次指定模型时被跳过的同样跳过，保证坏模型不会卡住任何一次提问。
      */
     public ModelConfig firstHealthyChat(Long requestedId) {
-        java.util.List<ModelConfig> all = new java.util.ArrayList<>(repository.findAll());
+        List<ModelConfig> all = new ArrayList<>(repository.findAll());
         // 显式 is_default 优先，其次最后激活的
-        all.sort(java.util.Comparator.comparing(ModelConfig::isDefault, java.util.Comparator.reverseOrder())
+        all.sort(Comparator.comparing(ModelConfig::isDefault, Comparator.reverseOrder())
                 .thenComparing(ModelConfig::getUpdatedAt,
-                        java.util.Comparator.nullsFirst(java.util.Comparator.reverseOrder())));
+                        Comparator.nullsFirst(Comparator.reverseOrder())));
         if (requestedId != null) {
             for (ModelConfig c : all) {
                 if (c.getId() != null && c.getId().equals(requestedId) && c.isEnabled() && !isSkipped(c.getId())) {

@@ -9,9 +9,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class EsProperties {
 
     /**
-     * ES 服务地址（容器内用服务名 http://elasticsearch:9200）
+     * ES服务地址。
      */
-    private String url = "http://localhost:9200";
+    private String url;
     private String index = "water_knowledge";
     /**
      * 向量维度：必须与当前 Embedding 模型一致（text-embedding-v3 = 1024）

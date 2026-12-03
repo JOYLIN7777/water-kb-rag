@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import com.joylin.waterkb.security.Permission;
+import com.joylin.waterkb.security.Role;
 import com.joylin.waterkb.security.UserContext;
 
 /**
@@ -107,7 +108,7 @@ public class RolePermissions {
      */
     private Set<String> adminPermissions() {
         if (catalog == null) {
-            return java.util.Set.copyOf(Permission.ALL);  // 仅单测无数据库环境
+            return Set.copyOf(Permission.ALL);  // 仅单测无数据库环境
         }
         try {
             Set<String> fromDb = new LinkedHashSet<>();
@@ -131,7 +132,7 @@ public class RolePermissions {
         if (user == null || user.isAnonymous()) {
             return Set.of();
         }
-        if (user.hasGroup("admin")) {
+        if (user.hasGroup(Role.ADMIN)) {
             return adminPermissions();
         }
         Set<String> result = new LinkedHashSet<>();
@@ -153,7 +154,7 @@ public class RolePermissions {
         if (user == null || user.isAnonymous()) {
             return false;
         }
-        if (user.hasGroup("admin")) {
+        if (user.hasGroup(Role.ADMIN)) {
             return true;   // 超级角色直接放行
         }
         Set<String> owned = permissionsOf(user);
@@ -174,7 +175,7 @@ public class RolePermissions {
         // 固定按角色码排序，admin 作为超级角色放最后，便于对照。
         List<String> roles = new ArrayList<>(all);
         roles.sort((a, b) -> {
-            boolean aa = "admin".equals(a), ba = "admin".equals(b);
+            boolean aa = Role.ADMIN.equals(a), ba = Role.ADMIN.equals(b);
             if (aa != ba) {
                 return aa ? 1 : -1;
             }
@@ -184,9 +185,9 @@ public class RolePermissions {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("role", role);
             m.put("name", roleNames.getOrDefault(role, role));
-            m.put("permissions", role.equals("admin")
+            m.put("permissions", role.equals(Role.ADMIN)
                     ? List.copyOf(adminPermissions()) : List.copyOf(effective.getOrDefault(role, Set.of())));
-            m.put("builtin", "admin".equals(role));   // 只有 admin 不可删，其余都是库里可配的
+            m.put("builtin", Role.ADMIN.equals(role));   // 只有 admin 不可删，其余都是库里可配的
             out.add(m);
         });
         return out;
@@ -219,7 +220,7 @@ public class RolePermissions {
         if (name.isEmpty()) {
             throw BizException.badRequest("角色名不能为空");
         }
-        if (name.equals("admin")) {
+        if (name.equals(Role.ADMIN)) {
             throw BizException.forbidden("管理员角色拥有全部权限，不可修改");
         }
         if (permissions == null || permissions.stream().anyMatch(p ->
@@ -255,7 +256,7 @@ public class RolePermissions {
      */
     public boolean deleteRole(String role) {
         String name = normalize(role);
-        if (name.equals("admin")) {
+        if (name.equals(Role.ADMIN)) {
             throw BizException.forbidden("管理员角色不可删除");
         }
         if (mapper == null) {
