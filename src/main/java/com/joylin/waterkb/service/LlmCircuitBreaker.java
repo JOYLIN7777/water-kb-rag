@@ -30,7 +30,9 @@ public class LlmCircuitBreaker {
     /**
      * 当前是否允许调用大模型。
      */
-    /** 半开试探标记：熔断到期后的第一次调用，失败即立即重新熔断 */
+    /**
+     * 半开试探标记。
+     */
     private volatile boolean halfOpen = false;
 
     public boolean allowCall() {

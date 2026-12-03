@@ -19,10 +19,14 @@ public class UserPreferenceStore {
 
     private static final Logger log = LoggerFactory.getLogger(UserPreferenceStore.class);
 
-    /** 上下文窗口偏好 key 前缀：water:pref:context-window:&lt;tenant&gt;:&lt;userId&gt; */
+    /**
+     * 上下文窗口偏好键前缀。
+     */
     private static final String CONTEXT_WINDOW = "water:pref:context-window:";
 
-    /** 系统默认上下文窗口（tokens） */
+    /**
+     * 系统默认上下文窗口。
+     */
     public static final int DEFAULT_CONTEXT_WINDOW = 128000;
 
     private final StringRedisTemplate redis;
@@ -109,13 +113,17 @@ public class UserPreferenceStore {
         }
     }
 
-    /** 从当前 UserContext 取租户+用户，读取上下文窗口偏好 */
+    /**
+     * 读取当前用户偏好。
+     */
     public Integer getContextWindowForCurrentUser() {
         UserContext.CurrentUser u = UserContext.get();
         return getContextWindow(u.tenantId(), u.userId());
     }
 
-    /** 从当前 UserContext 取租户+用户，保存上下文窗口偏好 */
+    /**
+     * 保存当前用户偏好。
+     */
     public void saveContextWindowForCurrentUser(int window) {
         UserContext.CurrentUser u = UserContext.get();
         saveContextWindow(u.tenantId(), u.userId(), window);

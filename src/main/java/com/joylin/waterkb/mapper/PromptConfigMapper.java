@@ -9,10 +9,14 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface PromptConfigMapper {
 
-    /** 按 key 读模板内容，未配置时返回 null */
+    /**
+     * 读取模板内容。
+     */
     String findContent(@Param("key") String key);
 
-    /** 新增或更新模板内容 */
+    /**
+     * 保存模板内容。
+     */
     int upsert(@Param("key") String key, @Param("content") String content,
                @Param("updatedBy") String updatedBy);
 }
