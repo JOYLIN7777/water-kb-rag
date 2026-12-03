@@ -13,14 +13,18 @@ import java.util.Set;
  */
 public final class RoleSeeds {
 
-    /** 角色种子定义：code / 中文名 / 权限码集合 */
+    /**
+     * 角色种子定义。
+     */
     public record Seed(String code, String name, Set<String> permissions) {
     }
 
     private RoleSeeds() {
     }
 
-    /** 从 classpath 的 roles.json 读取全部角色种子 */
+    /**
+     * 读取角色种子。
+     */
     public static List<Seed> load() {
         try (InputStream in = RoleSeeds.class.getClassLoader().getResourceAsStream("roles.json")) {
             if (in == null) {

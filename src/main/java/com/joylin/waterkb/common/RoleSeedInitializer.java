@@ -28,7 +28,9 @@ public class RoleSeedInitializer {
 
     private static final Logger log = LoggerFactory.getLogger(RoleSeedInitializer.class);
 
-    /** 版本标记：首次引入「一次性种子」机制 */
+    /**
+     * 种子版本标记。
+     */
     private static final String VERSION = "2026-12-02-role-seed-once";
 
     private final RolePermissionMapper roleMapper;

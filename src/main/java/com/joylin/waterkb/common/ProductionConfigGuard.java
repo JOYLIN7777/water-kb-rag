@@ -25,7 +25,9 @@ public class ProductionConfigGuard {
     private final String authUsers;
     private final boolean requireLogin;
     private final boolean allowDemoCredentials;
-    /** 水情数据源：生产禁止 mock（随机假水位流入防汛业务） */
+    /**
+     * 水情数据源。
+     */
     private final String waterSource;
 
     /**

@@ -26,12 +26,16 @@ public class RefreshTokenStore {
         this.redis = redis;
     }
 
-    /** 保存 refresh token（jti -> username），带过期。Redis 不可用则抛出，由调用方处理 */
+    /**
+     * 保存刷新令牌。
+     */
     public void saveRefresh(String jti, String username, long ttlSeconds) {
         redis.opsForValue().set(REFRESH_PREFIX + jti, username, Duration.ofSeconds(ttlSeconds));
     }
 
-    /** 校验 refresh jti 是否有效且属于该用户；Redis 故障一律 false（fail-closed） */
+    /**
+     * 校验刷新令牌。
+     */
     public boolean isRefreshValid(String jti, String username) {
         if (jti == null || jti.isBlank()) {
             return false;
@@ -45,7 +49,9 @@ public class RefreshTokenStore {
         }
     }
 
-    /** 删除 refresh token（刷新轮换 / 登出） */
+    /**
+     * 删除刷新令牌。
+     */
     public void removeRefresh(String jti) {
         if (jti == null || jti.isBlank()) {
             return;
@@ -54,7 +60,9 @@ public class RefreshTokenStore {
         catch (Exception e) { log.warn("Redis 不可用，refresh 删除失败：{}", e.getMessage()); }
     }
 
-    /** 拉黑 access token，直到其自然过期（ttl<=0 不拉黑） */
+    /**
+     * 拉黑访问令牌。
+     */
     public void blacklist(String jti, long ttlSeconds) {
         if (jti == null || jti.isBlank() || ttlSeconds <= 0) {
             return;
@@ -63,7 +71,9 @@ public class RefreshTokenStore {
         catch (Exception e) { log.warn("Redis 不可用，登出拉黑失败：{}", e.getMessage()); }
     }
 
-    /** 是否已登出拉黑；Redis 故障按「已拉黑」处理（fail-closed，宁可让用户重新登录） */
+    /**
+     * 是否已拉黑。
+     */
     public boolean isBlacklisted(String jti) {
         if (jti == null || jti.isBlank()) {
             return false;

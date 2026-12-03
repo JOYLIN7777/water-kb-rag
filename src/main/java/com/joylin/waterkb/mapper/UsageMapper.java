@@ -27,7 +27,9 @@ public interface UsageMapper {
                            @Param("user") String user, @Param("limit") int limit,
                            @Param("offset") Integer offset);
 
-    /** 带账号/模型筛选的明细查询 */
+    /**
+     * 明细查询。
+     */
     List<RecordVO> records(@Param("start") Timestamp start, @Param("end") Timestamp end,
                            @Param("tenant") String tenant, @Param("user") String user,
                            @Param("limit") int limit, @Param("offset") Integer offset,
@@ -40,7 +42,9 @@ public interface UsageMapper {
     long count(@Param("start") Timestamp start, @Param("end") Timestamp end,
                @Param("tenant") String tenant, @Param("user") String user);
 
-    /** 带账号/模型筛选的计数 */
+    /**
+     * 明细计数。
+     */
     long count(@Param("start") Timestamp start, @Param("end") Timestamp end,
                @Param("tenant") String tenant, @Param("user") String user,
                @Param("filterUser") String filterUser, @Param("filterModel") String filterModel);

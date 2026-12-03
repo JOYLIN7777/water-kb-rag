@@ -26,7 +26,9 @@ public class HttpWaterDataProvider implements WaterDataProvider {
     @Value("${water.data.http.token:}")
     private String token;
 
-    /** 外部水文接口超时：假死时不能无限挂住请求线程 */
+    /**
+     * 外部接口超时。
+     */
     private final RestClient client;
     {
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
