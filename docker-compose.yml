@@ -113,6 +113,35 @@ services:
       - 114.114.114.114
       - 223.5.5.5
 
+  # ============ 可观测性（按需启动：docker compose --profile observability up -d）============
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: waterkb-prometheus
+    profiles: ["observability"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+    ports:
+      # 只绑宿主机回环，外部网络不可达
+      - "127.0.0.1:19090:9090"
+    depends_on:
+      - app
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: waterkb-grafana
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin123}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:13000:3000"
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata:
   redisdata:
