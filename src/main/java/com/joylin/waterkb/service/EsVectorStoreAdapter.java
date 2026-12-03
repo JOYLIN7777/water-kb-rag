@@ -56,8 +56,12 @@ public class EsVectorStoreAdapter implements VectorStore {
             copyIfPresent(src, meta, "fileName");
             copyIfPresent(src, meta, "tenantId");
             copyIfPresent(src, meta, "visibleSubtree");
-            if (meta.get("chunkIndex") != null) src.put("chunkIndex", meta.get("chunkIndex"));
-            if (meta.get("uploadedAt") != null) src.put("uploadedAt", meta.get("uploadedAt"));
+            if (meta.get("chunkIndex") != null) {
+                src.put("chunkIndex", meta.get("chunkIndex"));
+            }
+            if (meta.get("uploadedAt") != null) {
+                src.put("uploadedAt", meta.get("uploadedAt"));
+            }
             // 权限字段：上传时由 DocumentIngestService 注入，缺省按公开+调用者
             copyIfPresent(src, meta, "ownerUser");
             if (meta.get("allowedGroups") instanceof List<?> groups) {
@@ -98,7 +102,9 @@ public class EsVectorStoreAdapter implements VectorStore {
     }
 
     private static void copyIfPresent(Map<String, Object> dst, Map<String, Object> src, String key) {
-        if (src != null && src.get(key) != null) dst.put(key, src.get(key));
+        if (src != null && src.get(key) != null) {
+            dst.put(key, src.get(key));
+        }
     }
 
     private static List<Float> toList(float[] arr) {

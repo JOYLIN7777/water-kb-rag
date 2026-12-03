@@ -78,7 +78,9 @@ public class Text2SqlTool {
                     + "用户问题：" + question;
             ChatModel model = modelRegistry.currentChatModel();
             String sql = ChatClient.builder(model).build().prompt().user(prompt).call().content();
-            if (sql == null) sql = "";
+            if (sql == null) {
+                sql = "";
+            }
             sql = sql.replaceAll("(?s)```.*?```", "").replace("```sql", "").replace("```", "").trim();
 
             // 2) 安全闸门：不合法直接拒绝，绝不执行

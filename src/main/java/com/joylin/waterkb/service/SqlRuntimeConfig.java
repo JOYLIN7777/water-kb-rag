@@ -38,7 +38,9 @@ public class SqlRuntimeConfig {
             } catch (Exception e) {
                 log.warn("读取数据源配置失败，沿用上一次缓存", e);
             }
-            if (cached == null) cached = new SqlDatasource();
+            if (cached == null) {
+                cached = new SqlDatasource();
+            }
             cachedAt = lockedNow;
             return cached;
         }

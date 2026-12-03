@@ -57,7 +57,9 @@ public class RolePermissions {
         // 单测环境无数据库，用种子定义建内存视图（不写库）
         for (RoleSeeds.Seed seed : RoleSeeds.load()) {
             names.put(seed.code(), seed.name());
-            if (!seed.permissions().contains("*")) fromSeed.put(seed.code(), seed.permissions());
+            if (!seed.permissions().contains("*")) {
+                fromSeed.put(seed.code(), seed.permissions());
+            }
         }
         this.effective = Map.copyOf(fromSeed);
         this.roleNames = Map.copyOf(names);
@@ -111,7 +113,9 @@ public class RolePermissions {
             Set<String> fromDb = new LinkedHashSet<>();
             for (PermNodeVO node : catalog.list()) {
                 String code = node.getCode();
-                if (code != null && !code.isEmpty() && !"null".equals(code)) fromDb.add(code);
+                if (code != null && !code.isEmpty() && !"null".equals(code)) {
+                    fromDb.add(code);
+                }
             }
             return Set.copyOf(fromDb);
         } catch (Exception e) {
@@ -132,7 +136,9 @@ public class RolePermissions {
         }
         Set<String> result = new LinkedHashSet<>();
         for (Map.Entry<String, Set<String>> e : effective.entrySet()) {
-            if (user.hasGroup(e.getKey())) result.addAll(e.getValue());
+            if (user.hasGroup(e.getKey())) {
+                result.addAll(e.getValue());
+            }
         }
         return Set.copyOf(result);
     }
@@ -210,13 +216,19 @@ public class RolePermissions {
     @Transactional
     public void setPermissions(String role, List<String> permissions, String displayName) {
         String name = normalize(role);
-        if (name.isEmpty()) throw BizException.badRequest("角色名不能为空");
-        if (name.equals("admin")) throw BizException.forbidden("管理员角色拥有全部权限，不可修改");
+        if (name.isEmpty()) {
+            throw BizException.badRequest("角色名不能为空");
+        }
+        if (name.equals("admin")) {
+            throw BizException.forbidden("管理员角色拥有全部权限，不可修改");
+        }
         if (permissions == null || permissions.stream().anyMatch(p ->
                 catalog == null ? !Permission.ALL.contains(p) : !catalog.exists(p))) {
             throw BizException.badRequest("存在不合法的权限码");
         }
-        if (mapper == null) throw new IllegalStateException("当前环境无数据库，角色权限不可配置");
+        if (mapper == null) {
+            throw new IllegalStateException("当前环境无数据库，角色权限不可配置");
+        }
         mapper.deletePermissions(name);
         for (String p : new LinkedHashSet<>(permissions)) {
             mapper.insertPermission(name, p);
@@ -243,8 +255,12 @@ public class RolePermissions {
      */
     public boolean deleteRole(String role) {
         String name = normalize(role);
-        if (name.equals("admin")) throw BizException.forbidden("管理员角色不可删除");
-        if (mapper == null) throw new IllegalStateException("当前环境无数据库，角色权限不可配置");
+        if (name.equals("admin")) {
+            throw BizException.forbidden("管理员角色不可删除");
+        }
+        if (mapper == null) {
+            throw new IllegalStateException("当前环境无数据库，角色权限不可配置");
+        }
         int rows = mapper.deletePermissions(name);
         mapper.deleteName(name);
         refresh();

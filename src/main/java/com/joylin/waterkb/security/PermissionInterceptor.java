@@ -49,7 +49,9 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
 
         RequirePermission ann = hm.getMethodAnnotation(RequirePermission.class);
-        if (ann == null) ann = hm.getBeanType().getAnnotation(RequirePermission.class);
+        if (ann == null) {
+            ann = hm.getBeanType().getAnnotation(RequirePermission.class);
+        }
         if (ann == null) {
             return true;
         }

@@ -59,7 +59,9 @@ public class UserStore {
     @PostConstruct
     public void init() {
         for (String line : configuredUsers.split(";")) {
-            if (line == null || line.isBlank()) continue;
+            if (line == null || line.isBlank()) {
+                continue;
+            }
             // 格式：username|password|groups(逗号分隔)|tenant|displayName
             String[] p = line.split("\\|", 5);
             if (p.length < 3) {
@@ -85,7 +87,9 @@ public class UserStore {
      * 数据库账号覆盖同名的配置账号，保证后台编辑的结果重启后不丢失
      */
     private void loadFromDatabase() {
-        if (mapper == null) return;
+        if (mapper == null) {
+            return;
+        }
         try {
             for (Map<String, Object> row : mapper.listAll()) {
                 String username = String.valueOf(row.get("username")).trim().toLowerCase();
@@ -106,7 +110,9 @@ public class UserStore {
     private static String nvl(String s) { return s == null ? "" : s.trim(); }
 
     private void persist(UserAccount u) {
-        if (mapper == null) return;
+        if (mapper == null) {
+            return;
+        }
         try {
             mapper.upsert(u.username(), u.passwordHash(), String.join(",", u.groups()), u.tenant(),
                     u.displayName(), u.enabled(), nvl(u.gender()), nvl(u.phone()), nvl(u.avatar()));
@@ -236,9 +242,13 @@ public class UserStore {
         }
         String p = nvl(phone);
         if (!p.isEmpty()) {
-            if (!p.matches("\\d{11}")) throw BizException.badRequest("手机号必须是 11 位数字");
+            if (!p.matches("\\d{11}")) {
+                throw BizException.badRequest("手机号必须是 11 位数字");
+            }
             boolean taken = users.values().stream().anyMatch(a -> !a.username().equals(name) && p.equals(a.phone()));
-            if (taken) throw BizException.conflict("该手机号已被其他账号使用");
+            if (taken) {
+                throw BizException.conflict("该手机号已被其他账号使用");
+            }
         }
         UserAccount next = new UserAccount(u.username(), u.passwordHash(), u.groups(), u.tenant(),
                 u.displayName(), u.enabled(), nvl(gender), p, nvl(avatar));

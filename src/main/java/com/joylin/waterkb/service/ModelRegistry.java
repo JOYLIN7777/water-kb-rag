@@ -126,7 +126,9 @@ public class ModelRegistry {
      */
     public ChatModel currentChatModel() {
         ModelConfig c = repository.findActive("CHAT");
-        if (c == null) throw BizException.badRequest("未配置激活的 CHAT 模型，请到「模型配置」页激活一个");
+        if (c == null) {
+            throw BizException.badRequest("未配置激活的 CHAT 模型，请到「模型配置」页激活一个");
+        }
         return chatModel(c);
     }
 
@@ -135,7 +137,9 @@ public class ModelRegistry {
      */
     public ChatClient currentChatClient(Object... tools) {
         ChatClient.Builder builder = ChatClient.builder(currentChatModel());
-        if (tools.length > 0) builder.defaultTools(tools);
+        if (tools.length > 0) {
+            builder.defaultTools(tools);
+        }
         return builder.build();
     }
 
@@ -144,7 +148,9 @@ public class ModelRegistry {
      */
     public ChatClient chatClientFor(ModelConfig c, Object... tools) {
         ChatClient.Builder builder = ChatClient.builder(chatModel(c));
-        if (tools.length > 0) builder.defaultTools(tools);
+        if (tools.length > 0) {
+            builder.defaultTools(tools);
+        }
         return builder.build();
     }
 
@@ -155,8 +161,12 @@ public class ModelRegistry {
     public ChatClient chatClientFor(ModelConfig c, Object[] toolObjects,
                                     org.springframework.ai.tool.ToolCallback[] callbacks) {
         ChatClient.Builder builder = ChatClient.builder(chatModel(c));
-        if (toolObjects.length > 0) builder.defaultTools(toolObjects);
-        if (callbacks.length > 0) builder.defaultToolCallbacks(callbacks);
+        if (toolObjects.length > 0) {
+            builder.defaultTools(toolObjects);
+        }
+        if (callbacks.length > 0) {
+            builder.defaultToolCallbacks(callbacks);
+        }
         return builder.build();
     }
 
@@ -201,9 +211,13 @@ public class ModelRegistry {
      * 切到不同维度的模型会让存量向量失效、新数据入库报维度错误，必须提前拦住。
      */
     public void validateBeforeActivate(ModelConfig c) {
-        if (!"EMBEDDING".equalsIgnoreCase(c.getType())) return;
+        if (!"EMBEDDING".equalsIgnoreCase(c.getType())) {
+            return;
+        }
         Integer actual = repository.vectorDimension();
-        if (actual == null) return; // 空表：以配置维度为准
+        if (actual == null) {
+            return;  // 空表：以配置维度为准
+        }
         int wanted = c.getDimensions() == null ? -1 : c.getDimensions();
         if (wanted != actual) {
             throw BizException.badRequest("维度不兼容：向量库当前为 " + actual + " 维，该模型为 " + wanted +
@@ -255,7 +269,9 @@ public class ModelRegistry {
         base = base.replaceAll("/v1/chat/completions/?$", "")
                    .replaceAll("/chat/completions/?$", "")
                    .replaceAll("/v1/?$", "");
-        if (base.isEmpty()) throw BizException.badRequest("模型服务地址不能为空");
+        if (base.isEmpty()) {
+            throw BizException.badRequest("模型服务地址不能为空");
+        }
         return OpenAiApi.builder()
                 .baseUrl(base)
                 .apiKey(key)
