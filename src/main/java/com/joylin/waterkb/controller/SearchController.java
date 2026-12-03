@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 检索实验接口：同一问题跑三种检索模式对比并返回当前权限上下文。
@@ -35,6 +36,7 @@ public class SearchController {
     /**
      * 检索模式对比。
      */
+    @Operation(summary = "检索模式对比。")
     @RequirePermission(Permission.SEARCH_USE)
     @GetMapping("/compare")
     public CompareVO compare(@RequestParam String q) {
@@ -48,6 +50,7 @@ public class SearchController {
     /**
      * ES健康状态。
      */
+    @Operation(summary = "ES健康状态。")
     @GetMapping("/health")
     public HealthVO health() {
         return new HealthVO(es.healthy());

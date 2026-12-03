@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 用量统计接口。
@@ -27,6 +28,7 @@ public class UsageController {
     /**
      * 用量汇总。
      */
+    @Operation(summary = "用量汇总。")
     @GetMapping("/summary")
     public SummaryVO summary() {
         return usage.summary();
@@ -35,6 +37,7 @@ public class UsageController {
     /**
      * 调用明细。
      */
+    @Operation(summary = "调用明细。")
     @GetMapping("/records")
     public RecordsVO records(@RequestParam(defaultValue = "today") String scope,
                              @RequestParam(defaultValue = "200") int limit,

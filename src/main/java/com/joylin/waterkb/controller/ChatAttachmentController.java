@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 问答附件接口。
@@ -32,6 +33,7 @@ public class ChatAttachmentController {
     /**
      * 保存本轮附件。
      */
+    @Operation(summary = "保存本轮附件。")
     @PostMapping
     public AttachmentSaveVO save(@Valid @RequestBody ChatAttachmentSaveDTO body) {
         String sessionId = body.sessionId();
@@ -60,6 +62,7 @@ public class ChatAttachmentController {
     /**
      * 读取会话附件。
      */
+    @Operation(summary = "读取会话附件。")
     @GetMapping
     public List<AttachmentVO> list(@RequestParam String sessionId) {
         List<AttachmentVO> rows = mapper.findBySession(sessionId, UserContext.get().userId());

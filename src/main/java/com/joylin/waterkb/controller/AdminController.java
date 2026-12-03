@@ -41,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 管理后台接口。
@@ -59,6 +60,7 @@ public class AdminController {
     /**
      * 组织清单。
      */
+    @Operation(summary = "组织清单。")
     @GetMapping("/orgs")
     public List<OrgVO> orgList() {
         return admin.orgList();
@@ -67,6 +69,7 @@ public class AdminController {
     /**
      * 新建组织。
      */
+    @Operation(summary = "新建组织。")
     @PostMapping("/orgs")
     public OrgActionVO createOrg(@Valid @RequestBody OrgCreateDTO body) {
         return admin.createOrg(body);
@@ -75,6 +78,7 @@ public class AdminController {
     /**
      * 更新组织。
      */
+    @Operation(summary = "更新组织。")
     @PutMapping("/orgs/{key}")
     public OrgActionVO updateOrg(@PathVariable String key, @Valid @RequestBody OrgUpdateDTO body) {
         return admin.updateOrg(key, body);
@@ -83,6 +87,7 @@ public class AdminController {
     /**
      * 删除组织。
      */
+    @Operation(summary = "删除组织。")
     @DeleteMapping("/orgs/{key}")
     public OrgActionVO deleteOrg(@PathVariable String key,
                                  @RequestParam(required = false) String moveTo) {
@@ -92,6 +97,7 @@ public class AdminController {
     /**
      * 用户列表。
      */
+    @Operation(summary = "用户列表。")
     @GetMapping("/users")
     public List<UserVO> users() {
         return admin.users();
@@ -100,6 +106,7 @@ public class AdminController {
     /**
      * 新增账号。
      */
+    @Operation(summary = "新增账号。")
     @PostMapping("/users")
     public UserActionVO createUser(@Valid @RequestBody UserCreateDTO body) {
         return admin.createUser(body);
@@ -108,6 +115,7 @@ public class AdminController {
     /**
      * 编辑账号。
      */
+    @Operation(summary = "编辑账号。")
     @PutMapping("/users/{username}")
     public UserActionVO updateUser(@PathVariable String username,
                                    @Valid @RequestBody UserUpdateDTO body) {
@@ -117,6 +125,7 @@ public class AdminController {
     /**
      * 删除账号。
      */
+    @Operation(summary = "删除账号。")
     @DeleteMapping("/users/{username}")
     public UserActionVO deleteUser(@PathVariable String username) {
         return admin.deleteUser(username);
@@ -125,6 +134,7 @@ public class AdminController {
     /**
      * 重置账号密码。
      */
+    @Operation(summary = "重置账号密码。")
     @PostMapping("/users/{username}/reset-password")
     public UserActionVO resetPassword(@PathVariable String username,
                                       @Valid @RequestBody PasswordResetDTO body) {
@@ -134,6 +144,7 @@ public class AdminController {
     /**
      * 密码重置申请列表。
      */
+    @Operation(summary = "密码重置申请列表。")
     @GetMapping("/password-resets")
     public List<PasswordResetVO> passwordResets() {
         return admin.passwordResets();
@@ -142,6 +153,7 @@ public class AdminController {
     /**
      * 批准密码重置申请。
      */
+    @Operation(summary = "批准密码重置申请。")
     @PostMapping("/password-resets/{id}/approve")
     public PasswordResetActionVO approvePasswordReset(@PathVariable long id) {
         return admin.approvePasswordReset(id);
@@ -150,6 +162,7 @@ public class AdminController {
     /**
      * 驳回密码重置申请。
      */
+    @Operation(summary = "驳回密码重置申请。")
     @PostMapping("/password-resets/{id}/reject")
     public OperationResultVO rejectPasswordReset(@PathVariable long id) {
         return admin.rejectPasswordReset(id);
@@ -158,6 +171,7 @@ public class AdminController {
     /**
      * 角色权限矩阵。
      */
+    @Operation(summary = "角色权限矩阵。")
     @GetMapping("/roles")
     public List<RoleVO> roles() {
         return admin.roles();
@@ -166,6 +180,7 @@ public class AdminController {
     /**
      * 保存角色权限。
      */
+    @Operation(summary = "保存角色权限。")
     @PutMapping("/roles/{role}/permissions")
     public RoleActionVO setRolePermissions(@PathVariable String role,
                                            @Valid @RequestBody RolePermissionSaveDTO body) {
@@ -175,6 +190,7 @@ public class AdminController {
     /**
      * 删除角色定义。
      */
+    @Operation(summary = "删除角色定义。")
     @DeleteMapping("/roles/{role}")
     public RoleActionVO deleteRole(@PathVariable String role) {
         return admin.deleteRole(role);
@@ -183,6 +199,7 @@ public class AdminController {
     /**
      * 权限节点清单。
      */
+    @Operation(summary = "权限节点清单。")
     @GetMapping("/perms")
     public List<PermNodeVO> perms() {
         return admin.perms();
@@ -191,6 +208,7 @@ public class AdminController {
     /**
      * 新增权限节点。
      */
+    @Operation(summary = "新增权限节点。")
     @PostMapping("/perms")
     public PermActionVO createPerm(@Valid @RequestBody PermNodeSaveDTO body) {
         return admin.createPerm(body);
@@ -199,6 +217,7 @@ public class AdminController {
     /**
      * 发现并登记页面权限节点。
      */
+    @Operation(summary = "发现并登记页面权限节点。")
     @PostMapping("/perms/discover")
     public PermDiscoverVO discoverPerms(@RequestBody List<PermNodeItemDTO> body) {
         return admin.discoverPerms(body);
@@ -207,6 +226,7 @@ public class AdminController {
     /**
      * 对账权限节点清单。
      */
+    @Operation(summary = "对账权限节点清单。")
     @PostMapping("/perms/sync")
     public PermSyncVO syncPerms(@RequestBody List<PermNodeItemDTO> body) {
         return admin.syncPerms(body);
@@ -215,6 +235,7 @@ public class AdminController {
     /**
      * 代码中在用的权限码。
      */
+    @Operation(summary = "代码中在用的权限码。")
     @GetMapping("/perms/used-codes")
     public Set<String> usedPermCodes() {
         return admin.usedPermCodes();
@@ -223,6 +244,7 @@ public class AdminController {
     /**
      * 未登记的权限码。
      */
+    @Operation(summary = "未登记的权限码。")
     @GetMapping("/perms/unused-codes")
     public List<UnusedPermVO> unusedPermCodes() {
         return admin.unusedPermCodes();
@@ -231,6 +253,7 @@ public class AdminController {
     /**
      * 更新权限节点。
      */
+    @Operation(summary = "更新权限节点。")
     @PutMapping("/perms/{code}")
     public PermActionVO updatePerm(@PathVariable String code,
                                    @Valid @RequestBody PermNodeSaveDTO body) {
@@ -240,6 +263,7 @@ public class AdminController {
     /**
      * 删除权限节点。
      */
+    @Operation(summary = "删除权限节点。")
     @DeleteMapping("/perms/{code}")
     public PermActionVO deletePerm(@PathVariable String code) {
         return admin.deletePerm(code);
@@ -248,6 +272,7 @@ public class AdminController {
     /**
      * 登录日志。
      */
+    @Operation(summary = "登录日志。")
     @GetMapping("/login-logs")
     @RequirePermission(Permission.LOGINLOG_READ)
     public List<AuditLogVO> loginLogs(@RequestParam(required = false, defaultValue = "100") int limit) {

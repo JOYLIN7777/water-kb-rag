@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 提示词配置接口。
@@ -29,6 +30,7 @@ public class PromptController {
     /**
      * 读取提示词配置。
      */
+    @Operation(summary = "读取提示词配置。")
     @GetMapping
     @RequirePermission(Permission.ADMIN_ACCESS)
     public Map<String, PromptItemVO> get() {
@@ -38,6 +40,7 @@ public class PromptController {
     /**
      * 保存提示词配置。
      */
+    @Operation(summary = "保存提示词配置。")
     @PutMapping
     @RequirePermission(Permission.ADMIN_ACCESS)
     public OperationResultVO save(@RequestBody Map<String, String> body) {
@@ -48,6 +51,7 @@ public class PromptController {
     /**
      * 恢复内置默认。
      */
+    @Operation(summary = "恢复内置默认。")
     @PutMapping("/reset")
     @RequirePermission(Permission.ADMIN_ACCESS)
     public OperationResultVO reset(@RequestBody Map<String, String> body) {

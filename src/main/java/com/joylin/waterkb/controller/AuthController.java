@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 认证接口。
@@ -33,6 +34,7 @@ public class AuthController {
     /**
      * 登录公钥。
      */
+    @Operation(summary = "登录公钥。")
     @GetMapping("/public-key")
     public PublicKeyVO publicKey() {
         return auth.publicKey();
@@ -41,6 +43,7 @@ public class AuthController {
     /**
      * 登录。
      */
+    @Operation(summary = "登录。")
     @PostMapping("/login")
     public LoginVO login(@RequestBody Map<String, String> body, HttpServletRequest req) {
         return auth.login(body, req.getRemoteAddr());
@@ -49,6 +52,7 @@ public class AuthController {
     /**
      * 刷新令牌。
      */
+    @Operation(summary = "刷新令牌。")
     @PostMapping("/refresh")
     public TokenVO refresh(@RequestBody Map<String, String> body) {
         return auth.refresh(body);
@@ -57,6 +61,7 @@ public class AuthController {
     /**
      * 登出。
      */
+    @Operation(summary = "登出。")
     @PostMapping("/logout")
     public OperationResultVO logout(HttpServletRequest req) {
         return auth.logout(req.getHeader("Authorization"), req.getRemoteAddr());
@@ -65,6 +70,7 @@ public class AuthController {
     /**
      * 当前身份。
      */
+    @Operation(summary = "当前身份。")
     @GetMapping("/me")
     public MeVO me() {
         return auth.me();
@@ -73,6 +79,7 @@ public class AuthController {
     /**
      * 修改个人资料。
      */
+    @Operation(summary = "修改个人资料。")
     @PutMapping("/profile")
     public OperationResultVO updateProfile(@RequestBody Map<String, String> body) {
         return auth.updateProfile(body);
@@ -81,6 +88,7 @@ public class AuthController {
     /**
      * 当前用户权限视图。
      */
+    @Operation(summary = "当前用户权限视图。")
     @GetMapping("/permissions")
     public Map<String, Object> permissions() {
         return auth.permissions();
@@ -89,6 +97,7 @@ public class AuthController {
     /**
      * 修改密码。
      */
+    @Operation(summary = "修改密码。")
     @PostMapping("/change-password")
     public OperationResultVO changePassword(@RequestBody Map<String, String> body, HttpServletRequest req) {
         return auth.changePassword(body, req.getRemoteAddr());
@@ -97,6 +106,7 @@ public class AuthController {
     /**
      * 提交密码重置申请。
      */
+    @Operation(summary = "提交密码重置申请。")
     @PostMapping("/password-reset/request")
     public PasswordResetActionVO requestPasswordReset(@RequestBody Map<String, String> body,
                                                       HttpServletRequest req) {
@@ -106,6 +116,7 @@ public class AuthController {
     /**
      * 凭重置码设置新密码。
      */
+    @Operation(summary = "凭重置码设置新密码。")
     @PostMapping("/password-reset/confirm")
     public OperationResultVO confirmPasswordReset(@RequestBody Map<String, String> body,
                                                   HttpServletRequest req) {

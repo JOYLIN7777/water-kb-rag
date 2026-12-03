@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * React SPA 路由回退。
@@ -46,6 +47,7 @@ public class ConsolePageController {
     /**
      * SPA路由回退。
      */
+    @Operation(summary = "SPA路由回退。")
     public ResponseEntity<byte[]> spaFallback() {
         if (indexHtml == null) {
             return ResponseEntity.notFound().build();

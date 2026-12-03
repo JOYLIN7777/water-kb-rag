@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 固定 SQL 工具与数据源配置的后台管理接口。
@@ -38,18 +39,21 @@ public class SqlToolController {
     /**
      * 固定SQL工具列表。
      */
+    @Operation(summary = "固定SQL工具列表。")
     @GetMapping
     public List<SqlToolVO> list() { return service.listTools(); }
 
     /**
      * 固定SQL工具详情。
      */
+    @Operation(summary = "固定SQL工具详情。")
     @GetMapping("/{id}")
     public SqlToolVO get(@PathVariable long id) { return service.findTool(id); }
 
     /**
      * 数据源表清单。
      */
+    @Operation(summary = "数据源表清单。")
     @GetMapping("/tables")
     public SqlTablesVO tables() {
         Map<String, Object> tables = service.listTables();
@@ -61,12 +65,14 @@ public class SqlToolController {
     /**
      * 校验SQL模板。
      */
+    @Operation(summary = "校验SQL模板。")
     @PostMapping("/validate")
     public SqlValidateVO validate(@Valid @RequestBody SqlToolSaveDTO dto) { return service.validate(dto); }
 
     /**
      * 新增固定SQL工具。
      */
+    @Operation(summary = "新增固定SQL工具。")
     @PostMapping
     @RequirePermission(Permission.SQL_TOOL_WRITE)
     public SqlToolVO create(@Valid @RequestBody SqlToolSaveDTO dto) { return service.create(dto); }
@@ -74,6 +80,7 @@ public class SqlToolController {
     /**
      * 修改固定SQL工具。
      */
+    @Operation(summary = "修改固定SQL工具。")
     @PutMapping("/{id}")
     @RequirePermission(Permission.SQL_TOOL_WRITE)
     public SqlToolVO update(@PathVariable long id, @Valid @RequestBody SqlToolSaveDTO dto) {
@@ -83,6 +90,7 @@ public class SqlToolController {
     /**
      * 删除固定SQL工具。
      */
+    @Operation(summary = "删除固定SQL工具。")
     @DeleteMapping("/{id}")
     @RequirePermission(Permission.SQL_TOOL_WRITE)
     public DeleteResultVO delete(@PathVariable long id) {
@@ -93,12 +101,14 @@ public class SqlToolController {
     /**
      * 数据源配置。
      */
+    @Operation(summary = "数据源配置。")
     @GetMapping("/datasource")
     public DatasourceVO getDatasource() { return service.getDatasource(); }
 
     /**
      * 保存数据源配置。
      */
+    @Operation(summary = "保存数据源配置。")
     @PutMapping("/datasource")
     @RequirePermission(Permission.SQL_TOOL_WRITE)
     public DatasourceVO saveDatasource(@Valid @RequestBody DatasourceSaveDTO dto) {

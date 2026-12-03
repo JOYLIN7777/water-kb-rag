@@ -5,6 +5,7 @@ import com.joylin.waterkb.vo.system.SystemVO.HealthVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 健康检查接口。
@@ -22,6 +23,7 @@ public class HealthController {
     /**
      * 健康检查。
      */
+    @Operation(summary = "健康检查。")
     @GetMapping
     public HealthVO health() {
         return health.health();

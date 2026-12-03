@@ -32,6 +32,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 问答与工具接口。
@@ -52,6 +53,7 @@ public class ChatController {
     /**
      * RAG问答。
      */
+    @Operation(summary = "RAG问答。")
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> chat(@RequestBody @Valid ChatRequest req) {
         final UserContext.CurrentUser principal = UserContext.get();
@@ -71,6 +73,7 @@ public class ChatController {
     /**
      * 首页推荐问题。
      */
+    @Operation(summary = "首页推荐问题。")
     @GetMapping("/suggestions")
     public List<String> suggestions(@RequestParam(required = false, defaultValue = "4") int limit,
                                     @RequestParam(required = false, defaultValue = "false") boolean refresh) {
@@ -80,6 +83,7 @@ public class ChatController {
     /**
      * 会话历史。
      */
+    @Operation(summary = "会话历史。")
     @GetMapping("/history")
     public List<HistoryMessageVO> history(@RequestParam String sessionId) {
         return chat.history(sessionId);
@@ -88,6 +92,7 @@ public class ChatController {
     /**
      * 清空会话。
      */
+    @Operation(summary = "清空会话。")
     @DeleteMapping("/history")
     public ChatSessionActionVO clear(@RequestParam String sessionId) {
         return chat.clear(sessionId);
@@ -96,6 +101,7 @@ public class ChatController {
     /**
      * 首屏会话清单。
      */
+    @Operation(summary = "首屏会话清单。")
     @GetMapping("/bootstrap")
     public List<SessionItemVO> bootstrap() {
         return chat.sessions();
@@ -104,6 +110,7 @@ public class ChatController {
     /**
      * 可选对话模型。
      */
+    @Operation(summary = "可选对话模型。")
     @GetMapping("/models")
     public List<ModelVO> chatModels() {
         return chat.chatModels();
@@ -112,6 +119,7 @@ public class ChatController {
     /**
      * 会话清单。
      */
+    @Operation(summary = "会话清单。")
     @GetMapping("/sessions")
     public List<SessionItemVO> sessions() {
         return chat.sessions();
@@ -120,6 +128,7 @@ public class ChatController {
     /**
      * 新建会话。
      */
+    @Operation(summary = "新建会话。")
     @PostMapping("/sessions")
     public ChatSessionActionVO createSession(@Valid @RequestBody ChatSessionCreateDTO body) {
         return chat.createSession(body);
@@ -128,6 +137,7 @@ public class ChatController {
     /**
      * 刷新会话。
      */
+    @Operation(summary = "刷新会话。")
     @PutMapping("/sessions/{sessionId}")
     public ChatSessionActionVO touchSession(@PathVariable String sessionId,
                                             @Valid @RequestBody(required = false) ChatSessionUpdateDTO body) {
@@ -137,6 +147,7 @@ public class ChatController {
     /**
      * 删除会话。
      */
+    @Operation(summary = "删除会话。")
     @DeleteMapping("/sessions/{sessionId}")
     public ChatSessionActionVO deleteSession(@PathVariable String sessionId) {
         return chat.deleteSession(sessionId);
@@ -145,6 +156,7 @@ public class ChatController {
     /**
      * 可见工具清单。
      */
+    @Operation(summary = "可见工具清单。")
     @GetMapping("/tools")
     public List<ToolVO> tools() {
         return chat.tools();
@@ -153,6 +165,7 @@ public class ChatController {
     /**
      * 当前用户上下文窗口。
      */
+    @Operation(summary = "当前用户上下文窗口。")
     @GetMapping("/my-context-window")
     public ContextWindowVO myContextWindow() {
         return ragChatService.myContextWindow();
@@ -161,6 +174,7 @@ public class ChatController {
     /**
      * 保存当前用户上下文窗口。
      */
+    @Operation(summary = "保存当前用户上下文窗口。")
     @PutMapping("/my-context-window")
     public ContextWindowVO updateMyContextWindow(@Valid @RequestBody ContextWindowUpdateDTO dto) {
         if (!ragChatService.saveMyContextWindow(dto.contextWindow())) {

@@ -5,6 +5,7 @@ import com.joylin.waterkb.vo.usage.UsageVO.SummaryVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 /**
  * 个人中心用量接口。
@@ -22,6 +23,7 @@ public class PersonalUsageController {
     /**
      * 个人用量汇总。
      */
+    @Operation(summary = "个人用量汇总。")
     @GetMapping("/usage")
     public SummaryVO usage() {
         return usage.personalSummary();
