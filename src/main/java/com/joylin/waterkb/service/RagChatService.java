@@ -9,7 +9,6 @@ import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.config.RagProperties;
 import com.joylin.waterkb.mapper.ConversationTreeStore;
 
-import com.joylin.waterkb.model.TreeNode;
 import com.joylin.waterkb.model.ModelConfig;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.service.ModelRegistry;
@@ -44,8 +43,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import java.util.Base64;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * RAG 问答核心服务：检索 → 拼装 Prompt → 流式生成（含熔断降级）。
@@ -55,13 +52,8 @@ public class RagChatService {
 
     private static final Logger log = LoggerFactory.getLogger(RagChatService.class);
 
-    /**
-     * 水文站点名匹配模式。
-     */
-    private static final Pattern STATION_PATTERN =
-            Pattern.compile("([\\u4e00-\\u9fa5]{2,10}(?:水库|水闸|泵站|水文站))");
-
     private final ChatSuggestionService suggestionService;
+    private final ChatPromptBuilder promptBuilder;
     private final ModelRegistry modelRegistry;
     private final ModelConfigRepository modelConfigRepository;
     private final ConversationTreeStore historyStore;
@@ -75,12 +67,11 @@ public class RagChatService {
 
     private final Text2SqlTool text2SqlTool;
     private final FixedSqlToolService fixedSqlToolService;
-    private final ToolPermissionRegistry toolPermissions;
 
     public RagChatService(ModelRegistry modelRegistry,
                           Text2SqlTool text2SqlTool,
                           FixedSqlToolService fixedSqlToolService,
-                          ToolPermissionRegistry toolPermissions,
+                          ChatPromptBuilder promptBuilder,
                           ConversationTreeStore historyStore,
                           PromptTemplateLoader promptLoader,
                           LlmCircuitBreaker breaker,
@@ -92,11 +83,11 @@ public class RagChatService {
                           ChatWindowService windowService,
                           ChatSuggestionService suggestionService) {
         this.suggestionService = suggestionService;
+        this.promptBuilder = promptBuilder;
         this.modelRegistry = modelRegistry;
         this.modelConfigRepository = modelConfigRepository;
         this.text2SqlTool = text2SqlTool;
         this.fixedSqlToolService = fixedSqlToolService;
-        this.toolPermissions = toolPermissions;
         this.historyStore = historyStore;
         this.promptLoader = promptLoader;
         this.breaker = breaker;
@@ -135,7 +126,7 @@ public class RagChatService {
         // 历史轮数按所选模型的上下文窗口动态算：窗口越大带的历史越多，
         // 不再用固定的 history-max-turns（32K 和 256K 带一样多是浪费）。
         int windowTokens = windowService.resolveWindowTokens(modelId);
-        String history = historyChainText(sessionId, parentId, windowTokens);
+        String history = promptBuilder.historyChainText(sessionId, parentId, windowTokens);
         boolean bareConfirm = ConversationContextResolver.isBareConfirmation(question);
         String retrievalQuery = bareConfirm ? ConversationContextResolver.rewriteQuery(question, history) : question;
         if (bareConfirm && !retrievalQuery.equals(question)) {
@@ -169,7 +160,7 @@ public class RagChatService {
                 Map.of("context", context, "history", history));
         // 用户答「需要」确认上一轮的工具提议：模型不会自动把这种短句关联到工具调用，
         // 这里显式注入一条强指令，并在后端确定性执行工具——模型是否"听话"不再影响查询结果。
-        systemPrompt = applyToolConfirmation(systemPrompt, question, history);
+        systemPrompt = promptBuilder.applyToolConfirmation(systemPrompt, question, history);
         // 非水情场景的简短确认（如"上一轮问要不要生成代码，用户答需要"）：
         // 补通用指令，让模型接着上一轮的议题回答，不要把"需要"当独立问题重新检索。
         if (bareConfirm && !retrievalQuery.equals(question)) {
@@ -548,74 +539,6 @@ public class RagChatService {
     }
 
     /**
-     * 取祖先链文本：parentId 为空走当前 head，否则从指定节点回溯到根。
-     * 只保留最近 maxTurns 轮，防止长会话撑爆 token 预算。
-     */
-        /**
-     * 用户确认查询时的引导：只做权限前置提示，不再由后端直接执行工具。
-     * 模拟数据工具已移除，实时水情必须由模型调用真实工具（固定SQL / jdbc）获取，
-     * 查不到就如实说明，禁止后端塞入任何假数据。
-     */
-    private String applyToolConfirmation(String systemPrompt, String question, String history) {
-        String directive = toolConfirmDirective(question, history);
-        if (directive == null) {
-            return systemPrompt;
-        }
-        String denied = toolPermissions.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY);
-        if (denied != null) {
-            log.info("用户确认查询但工具权限不足：{}", denied);
-            return systemPrompt + "\n\n【工具权限提示】当前账号没有实时水情查询权限。" +
-                    "请用用户视角简明告知对方，并建议联系管理员开通；" +
-                    "不要暴露工具名、权限码等技术细节，不要声称已经查到数据。";
-        }
-        return systemPrompt + "\n\n" + directive;
-    }
-
-
-    /**
-     * 从问题或历史里提取真实水文站名（用于识别用户「需要查询」的确认追问）
-     */
-    private static String extractStation(String text) {
-        if (text == null) {
-            return null;
-        }
-        Matcher m = STATION_PATTERN.matcher(text);
-        return m.find() ? m.group(1) : null;
-    }
-
-    /**
-     * 识别「上一轮模型问要不要调用工具，用户答需要」这种追问。
-     * 单纯把「需要」塞进 history 模型会当成新问题重新走 RAG，结果答非所问；
-     * 这里补一条明确指令，让模型接着上一轮的提议直接调工具。
-     */
-    private String toolConfirmDirective(String question, String history) {
-        if (question == null || history == null || history.isBlank()) {
-            return null;
-        }
-        String q = question.trim().replaceAll("[。！!？?，,、~\\s]", "");
-        if (!q.matches("需要|要|好的|好|可以|是的|嗯|查吧|查一下|帮我查|请查|调用吧|请调用|确认")) {
-            return null;
-        }
-        String h = history.toLowerCase();
-        if (!h.contains("是否需要") && !h.contains("要不要") && !h.contains("需要我")) {
-            return null;
-        }
-        // 模型提议的措辞不固定：可能说"查询东溪闸的设计特征值"，并未出现"工具/水情"字样。
-        // 只要上下文里有已收录的站点名，就按水情查询确认处理；没有站点又没提水情则不误触发。
-        String station = extractStation(history + "\n" + question);
-        boolean waterContext = h.contains("工具") || h.contains("水情") || h.contains("水位")
-                || h.contains("流量") || h.contains("闸") || h.contains("水库");
-        if (station == null && !waterContext) {
-            return null;
-        }
-        return "【用户已确认】用户刚刚明确表示需要查询真实水情数据。" +
-                (station == null
-                        ? "请优先调用固定站点的查询工具；若上文没有明确站点，请先问用户要查哪个站点。"
-                        : "请优先调用固定站点的查询工具查询「" + station + "」，查不到再用 queryHydrologyData 走 jdbc 兜底。") +
-                "工具没返回数据就如实说明库中暂无实测数据，禁止编造或使用模拟数据。";
-    }
-
-    /**
      * 当前用户上下文窗口偏好。
      */
     public ContextWindowVO myContextWindow() {
@@ -629,64 +552,6 @@ public class RagChatService {
         return windowService.saveMyContextWindow(window);
     }
 
-    /**
-     * 按窗口大小动态取历史：预留 20% 给历史（其余给系统提示词、检索片段与回答），
-     * 中文按每字符约 1.5 token 估算，从最近一轮往前累加，超预算即停止。
-     * 兜底下限 1 轮，保证「继续/展开」这类简短确认仍能消解指代。
-     */
-    private String historyChainText(String sessionId, String parentId, int windowTokens) {
-        try {
-            List<TreeNode> nodes = parentId == null || parentId.isBlank()
-                    ? historyStore.path(sessionId)
-                    : historyStore.pathTo(sessionId, parentId);
-            int budgetChars = Math.max(800, (int) (windowTokens * 0.2 / 1.5));
-            int maxTurns = Math.max(1, Math.min(nodes.size() / 2, props.getHistoryMaxTurns() * 8));
-            // 从最新节点往回累加字符，直到超出预算
-            int from = nodes.size();
-            int used = 0;
-            int turns = 0;
-            while (from > 0 && turns < maxTurns) {
-                TreeNode n = nodes.get(from - 1);
-                int cost = n.content() == null ? 0 : n.content().length();
-                if (used + cost > budgetChars && turns > 0) {
-                    break;
-                }
-                used += cost;
-                from--;
-                if ("user".equals(n.role())) {
-                    turns++;
-                }
-            }
-            if (from >= nodes.size()) {
-                return "（无）";
-            }
-            StringBuilder sb = new StringBuilder();
-            for (TreeNode n : nodes.subList(from, nodes.size())) {
-                String content = n.content() == null ? "" : n.content();
-                if (!"user".equals(n.role())) {
-                    // 旧回答里若有「为null（当前无实测数据）」这类技术废话，
-                    // 模型会把它们当范例照抄。历史注入前清洗掉，避免污染新回答。
-                    content = content.replaceAll("[^。；\n]{0,40}为null[^。；\n]{0,40}(?:（[^）]*）)?", "");
-                    content = content.replaceAll("[^。；\n]{0,40}返回值为null[^。；\n]{0,20}", "");
-                    content = content.replaceAll("（当前无实测数据[^）]*）", "");
-                    content = content.replaceAll("（库中暂无实测数据[^）]*）", "");
-                }
-                sb.append("user".equals(n.role()) ? "用户" : "助手").append("：")
-                        .append(content).append('\n');
-            }
-            log.debug("历史上下文按窗口动态裁剪：window={} chars={}/{} turns={}", windowTokens, used, budgetChars, turns);
-            return sb.length() > 0 ? sb.toString() : "（无）";
-        } catch (Exception e) {
-            log.warn("读取对话树上下文失败，按无历史处理", e);
-            return "（无）";
-        }
-    }
-
-    /**
-     * 落树：user 挂到 parentId（或当前 head），assistant 再挂到 user 下。
-     * 同一次问答的两条消息用父子关系绑定，rewind 到 user 即丢弃这次回答，
-     * rewind 到 assistant 则完整保留——可精确控制回滚粒度。
-     */
     /**
      * 落库一轮问答（问 + 答两个节点），并把节点 id 返回给调用方。
      *
