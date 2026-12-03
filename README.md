@@ -15,10 +15,23 @@
 | 登录与认证 | **用户名密码登录页** + JWT（HS256）双令牌：access 30 分钟 / refresh 7 天，刷新轮换、登出拉黑、refresh 令牌禁止访问业务 API；密码 PBKDF2 加盐慢哈希（零新增依赖，明文不驻留）；claims 携带 sub/groups/tenant；未登录访问 API 一律 401 |
 | 企业级 RBAC | 权限码 + `@RequirePermission` 注解 + 服务端拦截器强制校验（默认拒绝）：admin 拥有全部权限，analyst 可问答/传文档/看用量但改不了模型、审计、后台；非管理员直接调敏感接口返回 **403**，前端藏入口只是体验层 |
 | 三层数据权限 | 功能权限按角色过滤 + 数据权限（租户隔离 + 行级 owner/组/public）+ 工具权限（白名单默认拒绝）；`/api/auth/permissions` 返回权限码、角色矩阵、菜单可见性 |
-| 独立管理后台 | `/admin.html` 仅管理员可进：概览、用户管理、角色与权限、文档、模型、用量、登录日志、操作日志八个面板；问答页右上角仅管理员显示入口，同源令牌免登录跳转；页面级校验 + 接口级 403 双保险 |
+| 独立管理后台 | 仅管理员可见入口：概览、用户管理、角色与权限、文档、模型、用量、登录日志、操作日志八个面板；问答页右上角仅管理员显示「管理后台」，同源令牌免登录跳转；页面级校验 + 接口级 403 双保险 |
 | 用量统计 | 对接百炼官方 `/api/v1/agentstudio/usage/summary`（需 `BAILIAN_WORKSPACE_ID`），展示今日/本月请求与 Token 消耗、按模型明细；未配置时明确提示而非编造数据 |
 | 认证与治理 | 全局 Bearer 拦截 + 审计日志落 PostgreSQL（覆盖所有 API + 登录失败 + 401 + 403 + 工具越权）；个人中心支持改密 |
 | Web 前端 | React 18 + TypeScript + Ant Design + Vite：登录页、问答页、文档管理、检索对比、问答分支、模型设置、权限与日志、个人中心、管理后台；401 自动刷新令牌 |
+
+## 工程质量保障
+
+| 能力 | 实现 |
+|---|---|
+| 持续集成 | GitHub Actions 两阶段：`编译与单元测试`（前端 tsc/eslint/vitest + 102 个单测 + 镜像构建）、`集成测试`（起真实 PG/ES/Redis 容器跑 5 条链路用例）；失败信息写入 Summary 页面便于定位 |
+| 集成测试 | 覆盖登录→刷新轮换→登出拉黑→错误密码→登录限流（401×5 后返回 429）、会话增删查、SSE 事件序列（对 `sources` JSON 数组、`message`、`done=true` 逐项断言） |
+| 可观测性 | `/actuator/health` + `/actuator/prometheus`，管理端口 8081 独立且只绑宿主机回环；业务指标 `waterkb.chat.requests`、`chat.degraded`、`login.failures`、`doc.ingest` |
+| 告警与看板 | `observability/` 目录：Prometheus 抓取配置、6 条告警规则（实例宕机、5xx>5%、问答降级、连接池排队、堆使用>90%、登录失败突增）、Grafana 预置看板与数据源；`docker compose --profile observability up -d` 启动 |
+| 数据库迁移 | Flyway 版本化（`db/migration/V1__baseline.sql`、`V2__org_migration_task.sql`），启动自动校验与迁移，不再手工改表 |
+| 密钥管理 | 优先 `/run/secrets/<NAME>`（Docker secrets 挂载），其次环境变量，最后配置默认值；prod profile 下关键密钥缺失直接启动失败 |
+| 跨存储一致性 | 删除组织时数据库走事务，ES 迁移落到 `org_migration_task` 任务表；失败可调 `POST /api/admin/orgs/migrations/replay` 重放，不因 ES 抖动回滚已提交的数据库改动 |
+| 代码规范 | 标识符全英文；Javadoc 统一三行；单行方法体与控制语句全部展开；Mapper 出参一律行对象/VO，无裸 `Map` |
 
 ## 架构图
 
@@ -55,7 +68,7 @@ flowchart LR
 - Spring AI 1.0.x（OpenAI 兼容协议接入，ChatClient / VectorStore / @Tool）
 - 通义千问 DashScope 兼容模式：`qwen-plus`（对话）+ `text-embedding-v3`（1024 维向量）
 - Elasticsearch 8.13（BM25 + dense_vector HNSW + 应用层 RRF 融合，完全替代 pgvector）
-- PostgreSQL（审计日志 audit_log + 模型配置 model_config，JdbcTemplate 自动建表）
+- PostgreSQL 16（账号、审计、模型配置、会话、权限、用量、组织迁移任务等表，Flyway 版本化迁移）
 - Redis 7（会话消息树：节点 Hash + head 指针 + 命名分支）
 - Apache Tika 3.2（pdf/doc/docx/ppt/pptx/rtf/html/epub 等统一解析）+ POI 5.4（Excel 表头语义）
 - 手写 JWT HS256 验签（零新增依赖）
@@ -89,10 +102,10 @@ docker compose up -d --build app
 - `require-login`（默认 `true`）：未登录访问 API 一律 401。
 - `users`：初始账号串，格式 `用户名|密码|组(逗号分隔)|租户|显示名`，多个账号用 `;` 分隔；可用环境变量 `AUTH_USERS` 整体覆盖。密码启动时经 PBKDF2 加盐哈希后只保留哈希，明文不驻留内存。
 - `access-ttl-seconds` / `refresh-ttl-seconds`：access 令牌 30 分钟，refresh 令牌 7 天；刷新时旧 refresh 立即轮换失效，登出会把 access 拉黑到自然过期。
-- 个人中心（`/profile.html`）可查看账号/令牌有效期并改密（`POST /api/auth/change-password`）。账号持久化在 `app_users`，重启后仍生效。
+- 个人中心可查看账号与令牌有效期并改密（`POST /api/auth/change-password`）。账号持久化在 `app_users` 表，多实例部署下改密即时生效。
 - 三层权限：`/api/auth/permissions` 聚合返回权限码、角色矩阵、功能菜单 / 数据权限 / 工具权限；侧栏与设置页按权限码过滤入口。
 - RBAC 角色：`admin`（全部权限）、`analyst`（问答/文档/检索/分支/用量）、`viewer`（只读问答与查看）。权限码声明在接口上由服务端拦截校验，非管理员调用模型配置、审计等接口返回 403。
-- 管理后台：`admin` 登录后在问答页右上角点「管理后台」即可免登录跳转 `/admin.html`；非管理员进入只看到拒绝页，接口层同样拒绝。
+- 管理后台：`admin` 登录后在问答页右上角点「管理后台」即可同源跳转；非管理员进入只看到拒绝页，接口层同样返回 403。
 - 用量统计（可选）：设置 `BAILIAN_WORKSPACE_ID`（形如 `ws_xxxx`，百炼控制台右上角可见）后，管理后台「用量统计」显示百炼官方用量；未设置时给出明确提示。API Key 仍只走 `AI_API_KEY` 环境变量。
 - 生产务必替换演示密码、改用数据库用户表并开启 HTTPS；JWT 密钥用 `JWT_SECRET` 注入。
 
@@ -120,6 +133,23 @@ mvn spring-boot:run
 
 若想把 Redis 也放进 Docker：`docker compose --profile docker-redis up -d --build app`，
 并把应用环境变量 `REDIS_HOST` 设为 `redis`。
+
+## 测试
+
+```bash
+# 单元测试：102 项，不启动任何容器
+mvn test
+
+# 集成测试：需本机 PostgreSQL(5432) / Elasticsearch(9200) / Redis(6379) 已启动
+mvn test -Pit
+
+# 额外覆盖文档上传链路（需要真实 embedding 服务，会调用外部 API）
+RUN_DOC_IT=true mvn test -Pit
+```
+
+集成测试覆盖登录→刷新轮换→登出拉黑→错误密码→登录限流（连续 5 次 401 后返回 429）、
+会话增删查、SSE 事件序列（断言 `sources` 为 JSON 数组、`message` 存在、`done=true`）。
+文档上传用例依赖真实向量服务，CI 无密钥时默认跳过。
 
 ### 停止与清理
 
@@ -189,8 +219,10 @@ curl -X POST "http://localhost:18080/api/chat/tool/water?station=云溪水库"
 water-kb-rag
 ├── Dockerfile                          # 应用镜像（pg 基础镜像 + apt JRE，见"快速启动"说明）
 ├── .dockerignore                       # 构建上下文裁剪
-├── docker-compose.yml                  # pgvector + app 编排（Redis 为可选 profile）
-├── init/init.sql                       # 启用 vector 扩展
+├── docker-compose.yml                  # ES + PostgreSQL + app 编排；Redis/Prometheus/Grafana 为可选 profile
+├── .github/workflows/ci.yml            # CI：编译 + 单测 + 集成测试 + 镜像构建
+├── observability/                      # Prometheus 抓取配置、告警规则、Grafana 预置看板
+├── init/                               # 初始化脚本（vector 扩展、ES 索引）
 ├── frontend-react/                     # React 18 + TypeScript 问答页面
 │   ├── vite.config.ts                  # 开发代理 /api → localhost:18080
 │   └── src/
@@ -198,9 +230,13 @@ water-kb-rag
 │       ├── api/                        # HTTP 客户端、SSE、业务接口
 │       └── pages/                      # 问答/文档/模型/检索/治理等页面
 ├── src/main/resources
-│   ├── application.yml                 # 全部可调参数（含注释）
+│   ├── application.yml                 # 公共配置
+│   ├── application-{dev,test,prod}.yml # 分环境配置
+│   ├── db/migration/                   # Flyway 版本化迁移（V1 基线、V2 组织迁移任务表）
+│   ├── db/seed/                        # 权限节点与角色种子
+│   ├── mapper/                         # MyBatis XML
 │   ├── prompts/rag-system.st           # 外置 Prompt 模板
-│   └── sample-docs/                    # 示例文档
+│   └── sample-docs/                    # 示例文档（README 演示上传用）
 └── src/main/java/com/joylin/waterkb
     ├── config/RagProperties            # 参数绑定
     ├── rag/ParagraphSplitter           # 中文段落重叠切片
