@@ -40,7 +40,7 @@ export default function AdminLayout() {
     } catch { setPending([]); message.error('待办加载失败，请稍后重试') }
   }, [auth])
 
-  useEffect(() => { void loadResets()   }, [auth.loaded])
+  useEffect(() => { void loadResets() }, [auth.loaded, loadResets])
 
   const isPending = (r: ResetRow) => r.status === 'PENDING'
   // 待办只看 PENDING；历史保留全部已处理记录（含过期/驳回），过期也是历史的一部分
