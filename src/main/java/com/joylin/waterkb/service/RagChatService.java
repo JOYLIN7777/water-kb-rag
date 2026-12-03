@@ -121,7 +121,6 @@ public class RagChatService {
         }
     }
 
-    private final VectorStore vectorStore;
     private final ModelRegistry modelRegistry;
     private final ModelConfigRepository modelConfigRepository;
     private final ConversationTreeStore historyStore;
@@ -130,15 +129,14 @@ public class RagChatService {
     private final RagProperties props;
     private final ObjectMapper objectMapper;
     private final UsageRecorder usageRecorder;
-    private final VectorStoreAdminRepository adminRepository;
+    private final ChatRetrievalService retrieval;
     private final ChatWindowService windowService;
 
     private final Text2SqlTool text2SqlTool;
     private final FixedSqlToolService fixedSqlToolService;
     private final ToolPermissionRegistry toolPermissions;
 
-    public RagChatService(VectorStore vectorStore,
-                          ModelRegistry modelRegistry,
+    public RagChatService(ModelRegistry modelRegistry,
                           Text2SqlTool text2SqlTool,
                           FixedSqlToolService fixedSqlToolService,
                           ToolPermissionRegistry toolPermissions,
@@ -149,9 +147,8 @@ public class RagChatService {
                           ObjectMapper objectMapper,
                           ModelConfigRepository modelConfigRepository,
                           UsageRecorder usageRecorder,
-                          VectorStoreAdminRepository adminRepository,
+                          ChatRetrievalService retrieval,
                           ChatWindowService windowService) {
-        this.vectorStore = vectorStore;
         this.modelRegistry = modelRegistry;
         this.modelConfigRepository = modelConfigRepository;
         this.text2SqlTool = text2SqlTool;
@@ -163,7 +160,7 @@ public class RagChatService {
         this.props = props;
         this.objectMapper = objectMapper;
         this.usageRecorder = usageRecorder;
-        this.adminRepository = adminRepository;
+        this.retrieval = retrieval;
         this.windowService = windowService;
         // 不在构造时固定 ChatClient：每次问答从 ModelRegistry 取当前激活模型，
         // 这样管理页切换模型后无需重启容器即可生效。
@@ -207,19 +204,19 @@ public class RagChatService {
         // ES 混合检索内部会先把问题交给 EmbeddingModel 向量化，再跑 BM25+kNN+RRF
         // 检索失败不阻塞问答：降级为"无资料"模式，按 prompt 第1条对知识库类问题明确拒答，
         // 绝不让模型仅凭自身知识作答（有权限隔离，无权限用户看到内容=越权泄露）
-        final List<Document> hits = retrieve(retrievalQuery);
+        final List<Document> hits = retrieval.retrieve(retrievalQuery);
 
         // ===== 阶段 2：拼装知识库上下文 =====
         // "有哪些文档"是元问题：语义检索只会命中少数最相关切片，回答会漏掉大部分文件。
         // 这类问题改注入当前权限可见的完整文档清单，让模型按真实清单作答。
         String context;
-        if (isDocumentListQuestion(question)) {
-            context = documentListContext();
+        if (retrieval.isDocumentListQuestion(question)) {
+            context = retrieval.documentListContext();
         } else {
             // 没有任何可见资料：注入硬指令，强制模型对知识库类问题拒答，禁止用自身知识编造
             context = hits.isEmpty()
                     ? "【知识库检索结果：空】当前用户可见范围内没有任何相关资料。严格按回答要求第1条：涉及具体工程/水库/站点/规程/参数/数据/业务流程的知识库类问题，一律回答「当前知识库中没有相关资料，无法回答该问题」，严禁基于通用知识或自身记忆作答。"
-                    : formatContext(hits);
+                    : retrieval.formatContext(hits);
         }
 
         // ===== 阶段 4：渲染外置 Prompt 模板 =====
@@ -239,7 +236,7 @@ public class RagChatService {
         }
 
         // 前置 sources 事件：前端可展示"本次回答引用了哪些片段"
-        String sourcesJson = toSourcesJson(hits);
+        String sourcesJson = retrieval.toSourcesJson(hits);
 
         // 统计本轮上下文构成字符数：系统提示词 / 对话历史 / 检索片段 / 当前问题 / 工具schema。
         // 工具 schema 长度在 buildTokens 里才算得出，这里先给估算，done 时再精确覆盖。
@@ -338,7 +335,7 @@ public class RagChatService {
                     : extractFollowUps(answerForStore);
             // 无任何可见资料（拒答场景）：模型可能仍输出围绕具体主题的追问，
             // 点了还是答不出且暴露越权主题。强制换成引导性追问。
-            if (hits.isEmpty() && !isDocumentListQuestion(question)) {
+            if (hits.isEmpty() && !retrieval.isDocumentListQuestion(question)) {
                 followUps = new FollowUps(answerForStore, List.of());
             }
 
@@ -468,12 +465,12 @@ public class RagChatService {
             // 只把「确实能检索到片段」的文档名交给模型，避免推荐出只在文档清单里、
             // 但没有可检索内容的文档（用户点进去会答"知识库中未找到相关内容"）。
             int listed = 0;
-            for (Map<String, Object> d : visibleDocuments()) {
+            for (Map<String, Object> d : retrieval.visibleDocuments()) {
                 String name = String.valueOf(d.getOrDefault("fileName", "")).trim();
                 if (name.isEmpty() || "null".equals(name)) {
                     continue;
                 }
-                List<Document> probe = sampleChunks(name, 1);
+                List<Document> probe = retrieval.sampleChunks(name, 1);
                 if (probe.isEmpty()) {
                     continue;  // 无片段：跳过
                 }
@@ -494,7 +491,7 @@ public class RagChatService {
             }
             // 再附少量种子片段，覆盖不同主题
             for (int i = 0; i < Math.min(3, seeds.length); i++) {
-                for (Document d : sampleChunks(seeds[i], 1)) {
+                for (Document d : retrieval.sampleChunks(seeds[i], 1)) {
                     String text = String.valueOf(d.getText() == null ? "" : d.getText()).replaceAll("\\s+", " ").trim();
                     if (text.isEmpty()) {
                         continue;
@@ -572,28 +569,17 @@ public class RagChatService {
     }
 
     /**
-     * 按任意查询取真实片段（推荐问题用；复用同一套向量检索与权限过滤）
+     * 按任意查询取真实片段。
      */
     public List<Document> sampleChunks(String query, int topK) {
-        if (query == null || query.isBlank()) {
-            return List.of();
-        }
-        try {
-            List<Document> result = vectorStore.similaritySearch(SearchRequest.builder()
-                    .query(query).topK(topK).similarityThreshold(0.0).build());
-            return result == null ? List.of() : result;
-        } catch (Exception e) {
-            log.warn("推荐问题取片段失败：{}", e.getMessage());
-            return List.of();
-        }
+        return retrieval.sampleChunks(query, topK);
     }
 
     /**
-     * 当前账号可见的知识库文档（推荐问题用；沿用文档列表的租户/行级权限过滤）
+     * 当前账号可见的知识库文档。
      */
     public List<Map<String, Object>> visibleDocuments() {
-        List<Map<String, Object>> docs = adminRepository.listDocuments();
-        return docs == null ? List.of() : docs;
+        return retrieval.visibleDocuments();
     }
 
     /**
@@ -887,7 +873,7 @@ public class RagChatService {
         }
         String userNode = historyStore.append(sessionId, tenant, user, parent, "user", question, null, null);
         String answerNode = historyStore.append(sessionId, tenant, user, userNode, "assistant", answer,
-                toSourceMaps(hits), null, usage);
+                retrieval.toSourceMaps(hits), null, usage);
         Map<String, Object> ids = new LinkedHashMap<>();
         ids.put("questionId", userNode);
         ids.put("answerId", answerNode);
@@ -898,88 +884,7 @@ public class RagChatService {
     /**
      * 把检索命中转成可存入节点 JSON 的来源片段（回显引用卡片用）
      */
-    private List<Map<String, Object>> toSourceMaps(List<Document> hits) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Document d : hits) {
-            out.add(Map.of(
-                    "fileName", String.valueOf(d.getMetadata().getOrDefault("fileName", "")),
-                    "chunkIndex", String.valueOf(d.getMetadata().getOrDefault("chunkIndex", "")),
-                    "preview", preview(d.getText(), 80)));
-        }
-        return out;
-    }
 
-    /**
-     * 执行向量检索，异常时返回空列表（降级为无上下文模式）。
-     * 单独抽方法保证返回值单次赋值，可在后续 lambda 中安全引用。
-     */
-    private List<Document> retrieve(String question) {
-        try {
-            List<Document> result = vectorStore.similaritySearch(SearchRequest.builder()
-                    .query(question)
-                    .topK(props.getTopK())
-                    .similarityThreshold(props.getSimilarityThreshold())
-                    .build());
-            return result == null ? List.of() : result;
-        } catch (Exception e) {
-            log.error("向量检索失败，本次回答将不带知识库上下文", e);
-            return List.of();
-        }
-    }
-
-    /**
-     * "有哪些文档"这类元问题：走真实文档清单，不走语义检索
-     */
-    private boolean isDocumentListQuestion(String question) {
-        String q = String.valueOf(question == null ? "" : question).replaceAll("\\s", "");
-        return q.matches(".*(哪些文档|什么文档|文档有哪些|文档清单|可检索.{0,6}文档|能检索.{0,6}文档|知识库.{0,6}文档).*");
-    }
-
-    /**
-     * 当前账号可见的全部文档名，按文档清单接口的同一份权限口径生成
-     */
-    private String documentListContext() {
-        try {
-            List<Map<String, Object>> docs = adminRepository.listDocuments();
-            List<String> names = new ArrayList<>();
-            if (docs != null) {
-                for (Map<String, Object> d : docs) {
-                    String name = String.valueOf(d.getOrDefault("fileName", ""));
-                    if (!name.isEmpty() && !"null".equals(name)) {
-                        names.add(name);
-                    }
-                }
-            }
-            if (names.isEmpty()) {
-                return "【知识库文档清单】当前没有可见文档。";
-            }
-            // 这是「与本次问题相关的文档清单」，不是知识库全量（全量可能几十份，塞进 Prompt 会爆上下文）。
-            // 之前写成「当前知识库中包含以下文档（共N份）」，用户按 N 和知识库总数对不上，以为数据错了。
-            StringBuilder sb = new StringBuilder("【与本次问题相关的知识库文档（共 ").append(names.size()).append(" 份，按文件名列出）】\n");
-            for (int i = 0; i < names.size(); i++) {
-                sb.append(i + 1).append(". ").append(names.get(i)).append('\n');
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            log.warn("文档清单上下文生成失败：{}", e.getMessage());
-            return "（知识库文档清单暂时无法获取）";
-        }
-    }
-
-    /**
-     * 把检索片段拼成 Prompt 上下文，每段带来源文件名（提示模型可溯源）。
-     */
-    private String formatContext(List<Document> hits) {
-        StringBuilder sb = new StringBuilder();
-        int i = 1;
-        for (Document d : hits) {
-            Map<String, Object> meta = d.getMetadata();
-            sb.append("【片段").append(i++).append("｜来源：")
-                    .append(meta.getOrDefault("fileName", "未知文件")).append("】\n")
-                    .append(d.getText()).append("\n\n");
-        }
-        return sb.toString();
-    }
 
     /**
      * 模型不可用时的明确错误提示：不再把检索原文包装成回答
@@ -989,36 +894,10 @@ public class RagChatService {
     }
 
 
-    /**
-     * 引用片段序列化为 JSON（sources 事件载荷）。
-     */
-    private String toSourcesJson(List<Document> hits) {
-        try {
-            List<Map<String, Object>> list = new ArrayList<>();
-            for (Document d : hits) {
-                list.add(Map.of(
-                        "fileName", String.valueOf(d.getMetadata().getOrDefault("fileName", "")),
-                        "chunkIndex", String.valueOf(d.getMetadata().getOrDefault("chunkIndex", "")),
-                        "preview", preview(d.getText(), 80)));
-            }
-            return objectMapper.writeValueAsString(list);
-        } catch (Exception e) {
-            return "[]";
-        }
-    }
 
-    private String preview(String text, int max) {
-        String t = text.replace("\n", " ").trim();
-        return t.length() > max ? t.substring(0, max) + "…" : t;
-    }
 
     /**
-     * 从回答正文里剥离模型按 prompt 约定输出的「推荐追问」标记块。
-     * 不靠正则猜正文问句（"是否现在开始？"这类确认句会被误判），只认专用标记，准确率确定。
-     */
-    /**
-     * 模型偶尔输出空的推荐追问块，前端就没有可点的问题；用本轮检索到的文档主题
-     * 生成兜底追问，保证回答末尾总有下一步引导。
+     * 兜底追问。
      */
     private List<String> fallbackFollowUps(String question, List<Document> hits) {
         List<String> out = new ArrayList<>();
@@ -1090,6 +969,9 @@ public class RagChatService {
         return media;
     }
 
+    /**
+     * 从回答中剥离推荐追问标记块。
+     */
     private FollowUps extractFollowUps(String answer) {
         if (answer == null || !answer.contains(FOLLOWUP_BEGIN)) {
             return new FollowUps(answer == null ? "" : answer, List.of());
