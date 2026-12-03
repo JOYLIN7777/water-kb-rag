@@ -22,6 +22,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.joylin.waterkb.service.DocumentIngestService;
+import com.joylin.waterkb.service.OcrProcessor;
+import com.joylin.waterkb.service.DocumentTextExtractor;
 import com.joylin.waterkb.service.ParagraphSplitter;
 import org.junit.jupiter.api.DisplayName;
 
@@ -45,7 +47,8 @@ class DocumentIngestServiceTest {
         PROPS.setChunkMaxChars(600);
         PROPS.setChunkOverlap(100);
         PROPS.setEmbeddingBatchSize(10);
-        service = new DocumentIngestService(vectorStore, new ParagraphSplitter(PROPS), PROPS);
+        service = new DocumentIngestService(vectorStore, new ParagraphSplitter(PROPS), PROPS,
+                new DocumentTextExtractor(), new OcrProcessor());
     }
 
     /** 构造一个两行两列的 xlsx：表头 站点/水位，数据行 云溪水库/45.1 */
@@ -152,7 +155,8 @@ class DocumentIngestServiceTest {
         small.setChunkMaxChars(20);
         small.setChunkOverlap(0);
         small.setEmbeddingBatchSize(5);
-        DocumentIngestService batchService = new DocumentIngestService(vectorStore, new ParagraphSplitter(small), small);
+        DocumentIngestService batchService = new DocumentIngestService(vectorStore, new ParagraphSplitter(small), small,
+                new DocumentTextExtractor(), new OcrProcessor());
 
         // 20 个短句、空行分隔 → 20 个自然段 → 20 个切片 > 单批 5 条
         StringBuilder sb = new StringBuilder();
