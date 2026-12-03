@@ -2,6 +2,7 @@ package com.joylin.waterkb.it;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 文档上传链路集成测试。
  */
+@EnabledIfEnvironmentVariable(named = "RUN_DOC_IT", matches = "true")
 class DocumentFlowIT extends AbstractIT {
 
     @Test

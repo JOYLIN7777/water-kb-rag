@@ -127,6 +127,9 @@ jobs:
           DB_PASSWORD: rag123
           REDIS_HOST: localhost
           ES_URL: http://localhost:9200
+          # 仓库未配置 AI_API_KEY，文档上传用例需要真实向量服务，默认跳过；
+          # 配置 secrets.AI_API_KEY 后可把 RUN_DOC_IT 置为 true 开启。
+          RUN_DOC_IT: "false"
         run: mvn -B -DskipFrontend=true test -Pit
 
       - name: 失败时输出测试报告
