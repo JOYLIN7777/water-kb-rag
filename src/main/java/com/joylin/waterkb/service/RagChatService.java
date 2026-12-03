@@ -7,7 +7,6 @@ import com.joylin.waterkb.common.exception.BizException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.config.RagProperties;
-import com.joylin.waterkb.mapper.ConversationTreeStore;
 
 import com.joylin.waterkb.model.ModelConfig;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
@@ -55,8 +54,7 @@ public class RagChatService {
     private final ChatSuggestionService suggestionService;
     private final ChatPromptBuilder promptBuilder;
     private final ModelRegistry modelRegistry;
-    private final ModelConfigRepository modelConfigRepository;
-    private final ConversationTreeStore historyStore;
+    private final ChatUsageService usageService;
     private final PromptTemplateLoader promptLoader;
     private final LlmCircuitBreaker breaker;
     private final RagProperties props;
@@ -72,7 +70,7 @@ public class RagChatService {
                           Text2SqlTool text2SqlTool,
                           FixedSqlToolService fixedSqlToolService,
                           ChatPromptBuilder promptBuilder,
-                          ConversationTreeStore historyStore,
+                          ChatUsageService usageService,
                           PromptTemplateLoader promptLoader,
                           LlmCircuitBreaker breaker,
                           RagProperties props,
@@ -85,10 +83,9 @@ public class RagChatService {
         this.suggestionService = suggestionService;
         this.promptBuilder = promptBuilder;
         this.modelRegistry = modelRegistry;
-        this.modelConfigRepository = modelConfigRepository;
+        this.usageService = usageService;
         this.text2SqlTool = text2SqlTool;
         this.fixedSqlToolService = fixedSqlToolService;
-        this.historyStore = historyStore;
         this.promptLoader = promptLoader;
         this.breaker = breaker;
         this.props = props;
@@ -234,7 +231,7 @@ public class RagChatService {
                 int completionTokens = u == null || u.getCompletionTokens() == null ? 0 : u.getCompletionTokens();
                 int totalTokens = u == null || u.getTotalTokens() == null
                         ? promptTokens + completionTokens : u.getTotalTokens();
-                String model = activeChatModelName(modelId);
+                String model = usageService.activeChatModelName(modelId);
                 usageRecorder.record(userAtStart, model, promptTokens, completionTokens, durationMs,
                         sessionId, question, tenantAtStart);
                 usage = new LinkedHashMap<>();
@@ -278,7 +275,7 @@ public class RagChatService {
                 // 降级/熔断分支没有真实调用模型，检索片段只是"碰巧命中"而非本次回答依据，
                 // 落库成引用会误导用户（截图里模型异常却挂着一堆来源）。异常时一律不落引用。
                 List<Document> sourcesToSave = degraded[0] ? List.of() : hits;
-                nodes = appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question,
+                nodes = usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question,
                         answerForStore, sourcesToSave, usage);
             } catch (Exception e) {
                 log.error("对话历史落库失败（不影响本次回答）", e);
@@ -346,7 +343,7 @@ public class RagChatService {
                                     ? "（回答生成异常）"
                                     : partial + "（回答生成异常，以上为异常前已收到的部分）";
                             // 异常路径没有可靠回答，不落引用，避免"生成失败却挂着来源"
-                            appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question, text, List.of(), null);
+                            usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question, text, List.of(), null);
                         } catch (Exception e) {
                             log.warn("异常后的部分落库失败：{}", e.getMessage());
                         }
@@ -369,7 +366,7 @@ public class RagChatService {
                                 ? "（已手动停止生成）"
                                 : partial + (partial.endsWith("…") ? "" : "……")
                                   + "（已手动停止生成，以上为停止前已收到的部分）";
-                        appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question, text, hits, null);
+                        usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question, text, hits, null);
                     } catch (Exception e) {
                         log.warn("停止生成后的部分落库失败：{}", e.getMessage());
                     }
@@ -402,19 +399,6 @@ public class RagChatService {
      */
     public List<Map<String, Object>> visibleDocuments() {
         return retrieval.visibleDocuments();
-    }
-
-    /**
-     * 本次使用的对话模型名（用量记录用）：按次指定优先，否则当前激活；取不到回落 unknown
-     */
-    private String activeChatModelName(Long modelId) {
-        try {
-            ModelConfig c = modelId == null
-                    ? modelConfigRepository.findActive("CHAT") : modelConfigRepository.findById(modelId);
-            return c == null || c.getModel() == null ? "unknown" : c.getModel();
-        } catch (Exception e) {
-            return "unknown";
-        }
     }
 
     /**
@@ -550,31 +534,6 @@ public class RagChatService {
      */
     public boolean saveMyContextWindow(int window) {
         return windowService.saveMyContextWindow(window);
-    }
-
-    /**
-     * 落库一轮问答（问 + 答两个节点），并把节点 id 返回给调用方。
-     *
-     * @return {@code questionId/answerId/parentId}；调用方据此在 done 事件里回传，前端才知道刚问的这轮在哪
-     */
-    private Map<String, Object> appendExchange(String sessionId, String tenant, String user, String parentId, String question,
-                                String answer, List<Document> hits, Map<String, Object> usage) {
-        // 全程用显式 tenant+user：异步回调线程没有 ThreadLocal 身份，不能读 UserContext
-        String parent = parentId == null || parentId.isBlank()
-                ? historyStore.head(sessionId, tenant, user) : parentId;
-        // 会话第一问时 head 还不存在：显式落成 root，别把空串回给前端——
-        // 前端要拿它判断「这一轮是不是第一问」，空串会被当成"没有定位信息"。
-        if (parent == null || parent.isBlank()) {
-            parent = ConversationTreeStore.ROOT;
-        }
-        String userNode = historyStore.append(sessionId, tenant, user, parent, "user", question, null, null);
-        String answerNode = historyStore.append(sessionId, tenant, user, userNode, "assistant", answer,
-                retrieval.toSourceMaps(hits), null, usage);
-        Map<String, Object> ids = new LinkedHashMap<>();
-        ids.put("questionId", userNode);
-        ids.put("answerId", answerNode);
-        ids.put("parentId", parent == null ? "" : parent);
-        return ids;
     }
 
     /**
