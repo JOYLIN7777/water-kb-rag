@@ -13,6 +13,8 @@ import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.mapper.OrgMigrationRow;
 import com.joylin.waterkb.service.AdminService;
+import com.joylin.waterkb.service.OrgAdminService;
+import com.joylin.waterkb.service.PermAdminService;
 import com.joylin.waterkb.vo.OperationResultVO;
 import com.joylin.waterkb.vo.OrgActionVO;
 import com.joylin.waterkb.vo.PasswordResetActionVO;
@@ -53,9 +55,13 @@ import io.swagger.v3.oas.annotations.Operation;
 public class AdminController {
 
     private final AdminService admin;
+    private final OrgAdminService orgAdmin;
+    private final PermAdminService permAdmin;
 
-    public AdminController(AdminService admin) {
+    public AdminController(AdminService admin, OrgAdminService orgAdmin, PermAdminService permAdmin) {
         this.admin = admin;
+        this.orgAdmin = orgAdmin;
+        this.permAdmin = permAdmin;
     }
 
     /**
@@ -64,7 +70,7 @@ public class AdminController {
     @Operation(summary = "组织清单。")
     @GetMapping("/orgs")
     public List<OrgVO> orgList() {
-        return admin.orgList();
+        return orgAdmin.orgList();
     }
 
     /**
@@ -73,7 +79,7 @@ public class AdminController {
     @Operation(summary = "新建组织。")
     @PostMapping("/orgs")
     public OrgActionVO createOrg(@Valid @RequestBody OrgCreateDTO body) {
-        return admin.createOrg(body);
+        return orgAdmin.createOrg(body);
     }
 
     /**
@@ -82,7 +88,7 @@ public class AdminController {
     @Operation(summary = "更新组织。")
     @PutMapping("/orgs/{key}")
     public OrgActionVO updateOrg(@PathVariable String key, @Valid @RequestBody OrgUpdateDTO body) {
-        return admin.updateOrg(key, body);
+        return orgAdmin.updateOrg(key, body);
     }
 
     /**
@@ -92,7 +98,7 @@ public class AdminController {
     @DeleteMapping("/orgs/{key}")
     public OrgActionVO deleteOrg(@PathVariable String key,
                                  @RequestParam(required = false) String moveTo) {
-        return admin.deleteOrg(key, moveTo);
+        return orgAdmin.deleteOrg(key, moveTo);
     }
 
     /**
@@ -102,7 +108,7 @@ public class AdminController {
     @GetMapping("/orgs/migrations")
     public List<OrgMigrationRow> migrationTasks(
             @RequestParam(required = false, defaultValue = "50") int limit) {
-        return admin.migrationTasks(limit);
+        return orgAdmin.migrationTasks(limit);
     }
 
     /**
@@ -111,7 +117,7 @@ public class AdminController {
     @Operation(summary = "重放组织迁移任务。")
     @PostMapping("/orgs/migrations/replay")
     public OperationResultVO replayMigrations() {
-        return new OperationResultVO("已重放 " + admin.replayMigrations() + " 条迁移任务");
+        return new OperationResultVO("已重放 " + orgAdmin.replayMigrations() + " 条迁移任务");
     }
 
     /**
@@ -194,7 +200,7 @@ public class AdminController {
     @Operation(summary = "角色权限矩阵。")
     @GetMapping("/roles")
     public List<RoleVO> roles() {
-        return admin.roles();
+        return permAdmin.roles();
     }
 
     /**
@@ -204,7 +210,7 @@ public class AdminController {
     @PutMapping("/roles/{role}/permissions")
     public RoleActionVO setRolePermissions(@PathVariable String role,
                                            @Valid @RequestBody RolePermissionSaveDTO body) {
-        return admin.setRolePermissions(role, body);
+        return permAdmin.setRolePermissions(role, body);
     }
 
     /**
@@ -213,7 +219,7 @@ public class AdminController {
     @Operation(summary = "删除角色定义。")
     @DeleteMapping("/roles/{role}")
     public RoleActionVO deleteRole(@PathVariable String role) {
-        return admin.deleteRole(role);
+        return permAdmin.deleteRole(role);
     }
 
     /**
@@ -222,7 +228,7 @@ public class AdminController {
     @Operation(summary = "权限节点清单。")
     @GetMapping("/perms")
     public List<PermNodeVO> perms() {
-        return admin.perms();
+        return permAdmin.perms();
     }
 
     /**
@@ -231,7 +237,7 @@ public class AdminController {
     @Operation(summary = "新增权限节点。")
     @PostMapping("/perms")
     public PermActionVO createPerm(@Valid @RequestBody PermNodeSaveDTO body) {
-        return admin.createPerm(body);
+        return permAdmin.createPerm(body);
     }
 
     /**
@@ -240,7 +246,7 @@ public class AdminController {
     @Operation(summary = "发现并登记页面权限节点。")
     @PostMapping("/perms/discover")
     public PermDiscoverVO discoverPerms(@RequestBody List<PermNodeItemDTO> body) {
-        return admin.discoverPerms(body);
+        return permAdmin.discoverPerms(body);
     }
 
     /**
@@ -249,7 +255,7 @@ public class AdminController {
     @Operation(summary = "对账权限节点清单。")
     @PostMapping("/perms/sync")
     public PermSyncVO syncPerms(@RequestBody List<PermNodeItemDTO> body) {
-        return admin.syncPerms(body);
+        return permAdmin.syncPerms(body);
     }
 
     /**
@@ -258,7 +264,7 @@ public class AdminController {
     @Operation(summary = "代码中在用的权限码。")
     @GetMapping("/perms/used-codes")
     public Set<String> usedPermCodes() {
-        return admin.usedPermCodes();
+        return permAdmin.usedPermCodes();
     }
 
     /**
@@ -267,7 +273,7 @@ public class AdminController {
     @Operation(summary = "未登记的权限码。")
     @GetMapping("/perms/unused-codes")
     public List<UnusedPermVO> unusedPermCodes() {
-        return admin.unusedPermCodes();
+        return permAdmin.unusedPermCodes();
     }
 
     /**
@@ -277,7 +283,7 @@ public class AdminController {
     @PutMapping("/perms/{code}")
     public PermActionVO updatePerm(@PathVariable String code,
                                    @Valid @RequestBody PermNodeSaveDTO body) {
-        return admin.updatePerm(code, body);
+        return permAdmin.updatePerm(code, body);
     }
 
     /**
@@ -286,7 +292,7 @@ public class AdminController {
     @Operation(summary = "删除权限节点。")
     @DeleteMapping("/perms/{code}")
     public PermActionVO deletePerm(@PathVariable String code) {
-        return admin.deletePerm(code);
+        return permAdmin.deletePerm(code);
     }
 
     /**

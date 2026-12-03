@@ -1,6 +1,6 @@
 package com.joylin.waterkb.controller;
 
-import com.joylin.waterkb.service.AdminService;
+import com.joylin.waterkb.service.OrgAdminService;
 import com.joylin.waterkb.vo.admin.AdminVO.OrgVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,10 +16,10 @@ import io.swagger.v3.oas.annotations.Operation;
 @RequestMapping("/api")
 public class OrgController {
 
-    private final AdminService admin;
+    private final OrgAdminService orgAdmin;
 
-    public OrgController(AdminService admin) {
-        this.admin = admin;
+    public OrgController(OrgAdminService orgAdmin) {
+        this.orgAdmin = orgAdmin;
     }
 
     /**
@@ -28,6 +28,6 @@ public class OrgController {
     @Operation(summary = "组织清单。")
     @GetMapping("/orgs")
     public List<OrgVO> list() {
-        return admin.orgOptions();
+        return orgAdmin.orgOptions();
     }
 }
