@@ -96,15 +96,31 @@ jobs:
 
       - name: 启用向量扩展
         run: |
-          for i in $(seq 1 30); do
-            if PGPASSWORD=rag123 psql -h localhost -U postgres -d waterkb \
+          for i in $(seq 1 40); do
+            if docker run --rm --network host -e PGPASSWORD=rag123 \
+              pgvector/pgvector:pg16 \
+              psql -h localhost -U postgres -d waterkb \
               -c "CREATE EXTENSION IF NOT EXISTS vector;" 2>/dev/null; then
               echo "vector 扩展已就绪"
               exit 0
             fi
-            sleep 2
+            echo "等待数据库... ($i)"
+            sleep 3
           done
           echo "数据库未就绪" && exit 1
+
+      - name: 等待Elasticsearch就绪
+        run: |
+          for i in $(seq 1 40); do
+            if curl -sf http://localhost:9200/_cluster/health > /dev/null; then
+              echo "ES 已就绪"
+              curl -s http://localhost:9200/_cluster/health
+              exit 0
+            fi
+            echo "等待 ES... ($i)"
+            sleep 3
+          done
+          echo "ES 未就绪" && exit 1
 
       - name: 运行集成测试
         env:
@@ -112,3 +128,13 @@ jobs:
           REDIS_HOST: localhost
           ES_URL: http://localhost:9200
         run: mvn -B -DskipFrontend=true test -Pit
+
+      - name: 失败时输出服务日志
+        if: failure()
+        run: |
+          echo "===== postgres ====="
+          docker logs $(docker ps -aqf "name=postgres" | head -1) 2>&1 | tail -60 || true
+          echo "===== elasticsearch ====="
+          docker logs $(docker ps -aqf "name=elasticsearch" | head -1) 2>&1 | tail -60 || true
+          echo "===== redis ====="
+          docker logs $(docker ps -aqf "name=redis" | head -1) 2>&1 | tail -30 || true

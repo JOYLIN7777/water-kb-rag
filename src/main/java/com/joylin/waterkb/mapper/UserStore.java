@@ -58,6 +58,29 @@ public class UserStore {
 
     @PostConstruct
     public void init() {
+        if (mapper != null) {
+            try {
+                if (mapper.count() > 0) {
+                    log.info("账号表已有数据，跳过配置种子");
+                    return;
+                }
+            } catch (Exception e) {
+                log.warn("账号表不可用，回退内存模式：{}", e.getMessage());
+                loadFromConfig();
+                return;
+            }
+        }
+        loadFromConfig();
+        if (mapper != null) {
+            users.values().forEach(this::persist);
+            log.info("已将配置账号写入账号表：{} 个", users.size());
+        }
+    }
+
+    /**
+     * 从配置串加载账号。
+     */
+    private void loadFromConfig() {
         for (String line : configuredUsers.split(";")) {
             if (line == null || line.isBlank()) {
                 continue;
@@ -80,31 +103,20 @@ public class UserStore {
         if (users.isEmpty()) {
             log.warn("未配置任何登录账号，登录接口将不可用。请配置 security.auth.users");
         }
-        loadFromDatabase();
     }
 
     /**
-     * 数据库账号覆盖同名的配置账号，保证后台编辑的结果重启后不丢失
+     * 数据库行转账号对象。
      */
-    private void loadFromDatabase() {
-        if (mapper == null) {
-            return;
-        }
-        try {
-            for (Map<String, Object> row : mapper.listAll()) {
-                String username = String.valueOf(row.get("username")).trim().toLowerCase();
-                List<String> groups = Arrays.stream(String.valueOf(row.get("groups")).split(","))
-                        .map(String::trim).filter(x -> !x.isEmpty()).toList();
-                users.put(username, new UserAccount(username, String.valueOf(row.get("passwordHash")), groups,
-                        String.valueOf(row.get("tenant")), String.valueOf(row.get("displayName")),
-                        Boolean.TRUE.equals(row.get("enabled")),
-                        nvl(String.valueOf(row.get("gender"))), nvl(String.valueOf(row.get("phone"))),
-                        nvl(String.valueOf(row.get("avatar")))));
-            }
-            log.info("已从 app_users 载入账号，当前账号数 {}", users.size());
-        } catch (Exception e) {
-            log.warn("账号持久化表不可用，后台修改仅在本次运行生效：{}", e.getMessage());
-        }
+    private static UserAccount toAccount(Map<String, Object> row) {
+        String username = String.valueOf(row.get("username")).trim().toLowerCase();
+        List<String> groups = Arrays.stream(String.valueOf(row.get("groups")).split(","))
+                .map(String::trim).filter(x -> !x.isEmpty()).toList();
+        return new UserAccount(username, String.valueOf(row.get("passwordHash")), groups,
+                String.valueOf(row.get("tenant")), String.valueOf(row.get("displayName")),
+                Boolean.TRUE.equals(row.get("enabled")),
+                nvl(String.valueOf(row.get("gender"))), nvl(String.valueOf(row.get("phone"))),
+                nvl(String.valueOf(row.get("avatar"))));
     }
 
     private static String nvl(String s) { return s == null ? "" : s.trim(); }
@@ -127,7 +139,7 @@ public class UserStore {
     public synchronized boolean create(String username, String rawPassword, List<String> groups,
                           String tenant, String displayName) {
         String name = username == null ? "" : username.trim().toLowerCase();
-        if (name.isBlank() || users.containsKey(name)) {
+        if (name.isBlank() || find(name) != null) {
             return false;
         }
         if (rawPassword == null || rawPassword.length() < 8) {
@@ -149,7 +161,7 @@ public class UserStore {
     public synchronized boolean update(String username, String displayName, List<String> groups,
                           String tenant, boolean enabled) {
         String name = username == null ? "" : username.trim().toLowerCase();
-        UserAccount u = users.get(name);
+        UserAccount u = find(name);
         if (u == null) {
             return false;
         }
@@ -169,7 +181,7 @@ public class UserStore {
      */
     public synchronized boolean setEnabled(String username, boolean enabled) {
         String name = username == null ? "" : username.trim().toLowerCase();
-        UserAccount u = users.get(name);
+        UserAccount u = find(name);
         if (u == null) {
             return false;
         }
@@ -184,7 +196,7 @@ public class UserStore {
      */
     public synchronized boolean delete(String username) {
         String name = username == null ? "" : username.trim().toLowerCase();
-        if (!users.containsKey(name)) {
+        if (find(name) == null) {
             return false;
         }
         users.remove(name);
@@ -201,7 +213,7 @@ public class UserStore {
      */
     public synchronized boolean resetPassword(String username, String newPassword) {
         String name = username == null ? "" : username.trim().toLowerCase();
-        UserAccount u = users.get(name);
+        UserAccount u = find(name);
         if (u == null || newPassword == null || newPassword.length() < 8) {
             return false;
         }
@@ -221,9 +233,9 @@ public class UserStore {
             return null;
         }
         String key = username.trim();
-        UserAccount u = users.get(key.toLowerCase());
+        UserAccount u = find(key);
         if (u == null && key.matches("\\d{11}")) {
-            u = users.values().stream().filter(a -> key.equals(a.phone())).findFirst().orElse(null);
+            u = findByPhone(key);
         }
         if (u == null || !u.enabled()) {
             return null;
@@ -236,7 +248,7 @@ public class UserStore {
      */
     public synchronized boolean updateProfile(String username, String gender, String phone, String avatar) {
         String name = username == null ? "" : username.trim().toLowerCase();
-        UserAccount u = users.get(name);
+        UserAccount u = find(name);
         if (u == null) {
             return false;
         }
@@ -245,8 +257,8 @@ public class UserStore {
             if (!p.matches("\\d{11}")) {
                 throw BizException.badRequest("手机号必须是 11 位数字");
             }
-            boolean taken = users.values().stream().anyMatch(a -> !a.username().equals(name) && p.equals(a.phone()));
-            if (taken) {
+            UserAccount owner = findByPhone(p);
+            if (owner != null && !owner.username().equals(name)) {
                 throw BizException.conflict("该手机号已被其他账号使用");
             }
         }
@@ -263,11 +275,33 @@ public class UserStore {
             return null;
         }
         String p = phone.trim();
-        return users.values().stream().filter(a -> p.equals(a.phone())).findFirst().orElse(null);
+        if (mapper == null) {
+            return users.values().stream().filter(a -> p.equals(a.phone())).findFirst().orElse(null);
+        }
+        try {
+            Map<String, Object> row = mapper.findByPhone(p);
+            return row == null ? null : toAccount(row);
+        } catch (Exception e) {
+            log.warn("手机号查询失败：{}", e.getMessage());
+            return null;
+        }
     }
 
     public UserAccount find(String username) {
-        return username == null ? null : users.get(username.trim().toLowerCase());
+        if (username == null) {
+            return null;
+        }
+        String name = username.trim().toLowerCase();
+        if (mapper == null) {
+            return users.get(name);
+        }
+        try {
+            Map<String, Object> row = mapper.findByUsername(name);
+            return row == null ? null : toAccount(row);
+        } catch (Exception e) {
+            log.warn("账号查询失败，回退内存：{}", e.getMessage());
+            return users.get(name);
+        }
     }
 
     /**
@@ -288,7 +322,15 @@ public class UserStore {
     }
 
     public List<UserAccount> list() {
-        return new ArrayList<>(users.values());
+        if (mapper == null) {
+            return new ArrayList<>(users.values());
+        }
+        try {
+            return mapper.listAll().stream().map(UserStore::toAccount).toList();
+        } catch (Exception e) {
+            log.warn("账号列表查询失败，回退内存：{}", e.getMessage());
+            return new ArrayList<>(users.values());
+        }
     }
 
     /**
