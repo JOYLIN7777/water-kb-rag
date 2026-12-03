@@ -9,14 +9,16 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 import com.joylin.waterkb.service.PermissionCatalog;
 import com.joylin.waterkb.service.RolePermissions;
+import org.junit.jupiter.api.DisplayName;
 
 /** 企业级 RBAC 权限判定单测：确保默认拒绝、admin 全权限、角色不可越权 */
 class RolePermissionsTest {
 
     private final RolePermissions service = new RolePermissions();
 
+    @DisplayName("权限码覆盖真实后台面板")
     @Test
-    void 权限码覆盖真实后台面板() {
+    void permissionCodesCoverAdminPanels() {
         assertEquals(Permission.ALL.size(), Permission.ALL.stream().distinct().count());
         assertTrue(Permission.ALL.contains(Permission.TOOL_WATER_QUERY));
         assertTrue(Permission.ALL.containsAll(List.of(
@@ -25,8 +27,9 @@ class RolePermissionsTest {
                 "组织架构/角色定义/菜单权限/后台文档/登录日志都要有独立权限码");
     }
 
+    @DisplayName("admin拥有全部权限码")
     @Test
-    void admin拥有全部权限码() {
+    void adminOwnsAllPermissionCodes() {
         UserContext.CurrentUser admin =
                 new UserContext.CurrentUser("admin", List.of("admin", "water-dept"), "default", "jwt");
         Set<String> owned = service.permissionsOf(admin);
@@ -37,8 +40,9 @@ class RolePermissionsTest {
                 Permission.ADMIN_ACCESS, Permission.USER_WRITE}, true));
     }
 
+    @DisplayName("admin自动拥有目录里新增的权限码无需改Java常量")
     @Test
-    void admin自动拥有目录里新增的权限码无需改Java常量() {
+    void adminAutoGainsNewCatalogCodes() {
         PermissionCatalog catalog = org.mockito.Mockito.mock(PermissionCatalog.class);
         org.mockito.Mockito.when(catalog.list()).thenReturn(List.of(
                 node("custom:newfeature"), node("doc:chunks")));
@@ -57,8 +61,9 @@ class RolePermissionsTest {
         return n;
     }
 
+    @DisplayName("分析员可问答上传但不可改模型或进后台")
     @Test
-    void 分析员可问答上传但不可改模型或进后台() {
+    void analystCanChatAndUploadButNotManageModels() {
         UserContext.CurrentUser analyst =
                 new UserContext.CurrentUser("analyst", List.of("water-dept", "analyst"), "default", "jwt");
         assertTrue(service.allows(analyst, new String[]{Permission.CHAT_USE}, false));
@@ -72,8 +77,9 @@ class RolePermissionsTest {
         assertFalse(service.allows(analyst, new String[]{Permission.USER_WRITE}, false), "分析员不得管用户");
     }
 
+    @DisplayName("只读用户只能问答查看不能上传删除")
     @Test
-    void 只读用户只能问答查看不能上传删除() {
+    void viewerCanOnlyReadNotUploadOrDelete() {
         UserContext.CurrentUser viewer =
                 new UserContext.CurrentUser("guest", List.of("viewer"), "default", "jwt");
         assertTrue(service.allows(viewer, new String[]{Permission.CHAT_USE}, false));
@@ -82,8 +88,9 @@ class RolePermissionsTest {
         assertFalse(service.allows(viewer, new String[]{Permission.DOC_DELETE}, false));
     }
 
+    @DisplayName("匿名用户与未知角色默认拒绝")
     @Test
-    void 匿名用户与未知角色默认拒绝() {
+    void anonymousAndUnknownRoleDeniedByDefault() {
         assertFalse(service.allows(UserContext.CurrentUser.ANONYMOUS,
                 new String[]{Permission.CHAT_USE}, false));
         UserContext.CurrentUser unknown =
@@ -92,8 +99,9 @@ class RolePermissionsTest {
         assertFalse(service.allows(unknown, new String[]{Permission.DOC_READ}, false));
     }
 
+    @DisplayName("多角色权限取并集但不产生越权")
     @Test
-    void 多角色权限取并集但不产生越权() {
+    void multipleRolesUnionWithoutEscalation() {
         UserContext.CurrentUser multi =
                 new UserContext.CurrentUser("u", List.of("viewer", "analyst"), "default", "jwt");
         assertTrue(service.allows(multi, new String[]{Permission.CHAT_USE}, false));
@@ -101,8 +109,9 @@ class RolePermissionsTest {
         assertFalse(service.allows(multi, new String[]{Permission.ADMIN_ACCESS}, false));
     }
 
+    @DisplayName("角色矩阵带中文显示名且内置角色回落正确")
     @Test
-    void 角色矩阵带中文显示名且内置角色回落正确() {
+    void roleMatrixUsesDisplayNames() {
         var matrix = service.roleMatrix();
         assertEquals(7, matrix.size(), "无数据库时角色来自 roles.json 种子（含 audit/user/ops 等）");
         assertTrue(matrix.stream().anyMatch(m -> "admin".equals(m.get("role"))
@@ -116,8 +125,9 @@ class RolePermissionsTest {
         assertEquals("运维人员", service.roleName("ops"));
     }
 
+    @DisplayName("all模式要求全部权限都满足")
     @Test
-    void all模式要求全部权限都满足() {
+    void allModeRequiresEveryPermission() {
         UserContext.CurrentUser analyst =
                 new UserContext.CurrentUser("analyst", List.of("analyst"), "default", "jwt");
         assertTrue(service.allows(analyst,

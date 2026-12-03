@@ -11,12 +11,14 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import org.junit.jupiter.api.DisplayName;
 
 /** 未注册权限码扫描：只列出代码在用、权限树没有的码 */
 class UnregisteredPermScannerTest {
 
+    @DisplayName("已注册权限码不出现在快捷列表")
     @Test
-    void 已注册权限码不出现在快捷列表() {
+    void registeredCodesAreNotListed() {
         PermissionNodeMapper mapper = mock(PermissionNodeMapper.class);
         RequestMappingHandlerMapping mapping = mock(RequestMappingHandlerMapping.class);
         when(mapping.getHandlerMethods()).thenReturn(Map.of());
@@ -27,8 +29,9 @@ class UnregisteredPermScannerTest {
         assertTrue(new UnregisteredPermScanner(mapper, mapping).scan().isEmpty(), "全部在用码已注册时应为空");
     }
 
+    @DisplayName("未注册的在用码会被列出并带来源")
     @Test
-    void 未注册的在用码会被列出并带来源() {
+    void unusedCodesAreListedWithSources() {
         PermissionNodeMapper mapper = mock(PermissionNodeMapper.class);
         when(mapper.listAllCodes()).thenReturn(List.of());
         RequestMappingHandlerMapping mapping = mock(RequestMappingHandlerMapping.class);

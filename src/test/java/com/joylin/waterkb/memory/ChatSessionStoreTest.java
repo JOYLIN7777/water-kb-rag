@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.joylin.waterkb.mapper.ChatSessionStore;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * 会话清单存储的降级行为。
@@ -26,8 +27,9 @@ class ChatSessionStoreTest {
         UserContext.clear();
     }
 
+    @DisplayName("无数据库时所有操作安全降级")
     @Test
-    void 无数据库时所有操作安全降级() {
+    void operationsDegradeGracefullyWithoutDatabase() {
         assertDoesNotThrow(() -> {
             assertTrue(store.list().isEmpty(), "没有数据库时清单应为空而不是抛异常");
             assertFalse(store.upsert("session-1", "云溪水库汛限水位"));
@@ -36,15 +38,17 @@ class ChatSessionStoreTest {
         });
     }
 
+    @DisplayName("空会话标识不写入")
     @Test
-    void 空会话标识不写入() {
+    void blankSessionIdIsNotPersisted() {
         assertFalse(store.upsert("", "标题"), "空 sessionId 直接拒绝");
         assertFalse(store.upsert(null, "标题"), "null sessionId 直接拒绝");
         assertFalse(store.delete("   "), "空白 sessionId 不当作有效删除");
     }
 
+    @DisplayName("有身份上下文时也不因缺库崩溃")
     @Test
-    void 有身份上下文时也不因缺库崩溃() {
+    void identityContextDoesNotBreakWithoutDatabase() {
         UserContext.resumeForAsync(new UserContext.CurrentUser(
                 "analyst", List.of("analyst"), "default", "jwt"));
         assertDoesNotThrow(() -> {

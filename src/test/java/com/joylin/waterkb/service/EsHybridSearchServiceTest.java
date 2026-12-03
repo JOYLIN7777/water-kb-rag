@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.joylin.waterkb.mapper.OrgStore;
 import com.joylin.waterkb.service.DocVisibilityService;
 import com.joylin.waterkb.service.EsHybridSearchService;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * 混合检索 DSL、RRF 融合与权限过滤单测（不依赖 ES 实例）。
@@ -56,8 +57,9 @@ class EsHybridSearchServiceTest {
         return new Document(text, meta);
     }
 
+    @DisplayName("权限过滤包含用户与部门")
     @Test
-    void 权限过滤包含用户与部门() {
+    void visibilityFilterIncludesUserAndTenant() {
         UserContext.resumeForAsync(new UserContext.CurrentUser("zhangsan", List.of("water-dept", "hydro-team"), "dept-a", "jwt"));
         String filter = service.buildPermissionFilter();
         assertTrue(filter.contains("zhangsan"));
@@ -66,15 +68,17 @@ class EsHybridSearchServiceTest {
         assertFalse(filter.contains("allowedGroups"), "功能角色组不参与数据可见过滤（防兄弟部门同角色越权）");
     }
 
+    @DisplayName("admin不受部门隔离限制")
     @Test
-    void admin不受部门隔离限制() {
+    void adminBypassesTenantIsolation() {
         UserContext.resumeForAsync(new UserContext.CurrentUser("boss", List.of("admin"), "dept-a", "jwt"));
         String filter = service.buildPermissionFilter();
         assertEquals("{\"match_all\":{}}", filter, "admin 全库可见，不拼任何过滤");
     }
 
+    @DisplayName("权限过滤强制包含部门隔离")
     @Test
-    void 权限过滤强制包含部门隔离() {
+    void visibilityFilterEnforcesTenantIsolation() {
         UserContext.resumeForAsync(new UserContext.CurrentUser("u", List.of("g1"), "dept-b", "jwt"));
         String filter = service.buildPermissionFilter();
         assertTrue(filter.contains("tenantId"));
@@ -86,16 +90,18 @@ class EsHybridSearchServiceTest {
         assertTrue(def.contains("must_not"), "默认部门需兼容历史无tenantId数据");
     }
 
+    @DisplayName("匿名用户只匹配本部门与自己的上传")
     @Test
-    void 匿名用户只匹配本部门与自己的上传() {
+    void anonymousMatchesOwnTenantUploadsOnly() {
         String filter = service.buildPermissionFilter();
         assertTrue(filter.contains("anonymous"));
         assertFalse(filter.contains("public"), "public 兜底已移除，匿名只能看 default 部门数据");
         assertFalse(filter.contains("\"match_all\""), "匿名不是 admin，不能全库可见");
     }
 
+    @DisplayName("RRF跨路去重且双路命中排在前面")
     @Test
-    void RRF跨路去重且双路命中排在前面() {
+    void rrfDeduplicatesAndRanksDualHitsFirst() {
         List<Document> fused = service.rrfFuse(
                 List.of(doc("a", "A"), doc("b", "B")),
                 List.of(doc("b", "B"), doc("c", "C")));
@@ -105,8 +111,9 @@ class EsHybridSearchServiceTest {
         assertEquals("C", fused.get(2).getText());
     }
 
+    @DisplayName("RRF按TopK截断")
     @Test
-    void RRF按TopK截断() {
+    void rrfTruncatesToTopK() {
         props.setTopK(2);
         List<Document> fused = service.rrfFuse(
                 List.of(doc("a", "A"), doc("b", "B"), doc("c", "C")),
@@ -114,8 +121,9 @@ class EsHybridSearchServiceTest {
         assertEquals(2, fused.size());
     }
 
+    @DisplayName("BM25与KNN模式DSL正确且权限强制注入")
     @Test
-    void BM25与KNN模式DSL正确且权限强制注入() throws Exception {
+    void bm25AndKnnDslInjectVisibility() throws Exception {
         UserContext.resumeForAsync(new UserContext.CurrentUser("u", List.of("g1")));
         float[] vec = {0.1f, 0.2f, 0.3f, 0.4f};
 
