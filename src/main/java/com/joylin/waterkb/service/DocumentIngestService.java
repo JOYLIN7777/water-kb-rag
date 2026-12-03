@@ -44,6 +44,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import com.joylin.waterkb.security.UserContext;
+import java.io.StringReader;
+import java.util.Comparator;
+import java.util.concurrent.Future;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 文档入库服务：解析 → 切片 → 向量化 → 落 pgvector。
@@ -157,13 +162,13 @@ public class DocumentIngestService {
             meta.put("uploadedAt", Instant.now().toString());
             // 行级权限：上传者为 owner；可见性由部门规则（tenantId + visibleSubtree）决定
             // allowedGroups 仅作元数据留存，检索过滤不再消费它（功能角色组不是数据可见组）
-            com.joylin.waterkb.security.UserContext.CurrentUser user = com.joylin.waterkb.security.UserContext.get();
+            UserContext.CurrentUser user = UserContext.get();
             meta.put("ownerUser", user.userId());
             // 部门知识库隔离：文档归属上传者的部门（org_key），
             // 可见性 = 本部门 ∪ 上级部门（默认） ∪ 下级子树（勾选下发），见 EsHybridSearchService
             meta.put("tenantId", user.tenantId());
             meta.put("visibleSubtree", includeSubtree);
-            java.util.List<String> groups = new java.util.ArrayList<>(user.groups());
+            List<String> groups = new ArrayList<>(user.groups());
             if (groups.isEmpty()) {
                 groups.add("public");
             }
@@ -268,7 +273,7 @@ public class DocumentIngestService {
         String content = readPlainText(bytes);
         List<String> headers = null;
         StringBuilder sb = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new java.io.StringReader(content))) {
+        try (BufferedReader reader = new BufferedReader(new StringReader(content))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 List<String> values = parseDelimitedLine(line, sep);
@@ -359,7 +364,7 @@ public class DocumentIngestService {
             dir = Files.createTempDirectory("rag-ocr-");
             Path src = dir.resolve("input." + ext);
             Files.write(src, bytes);
-            java.util.List<Path> images = new java.util.ArrayList<>();
+            List<Path> images = new ArrayList<>();
             if ("pdf".equals(ext)) {
                 // pdftoppm -r 200 -png input.pdf page → page-1.png / page-2.png …
                 run(dir, "pdftoppm", "-r", "200", "-png", src.toString(), dir.resolve("page").toString());
@@ -370,7 +375,7 @@ public class DocumentIngestService {
             } else {
                 images.add(src);
             }
-            images.sort(java.util.Comparator.comparing(p -> p.getFileName().toString()));
+            images.sort(Comparator.comparing(p -> p.getFileName().toString()));
             StringBuilder sb = new StringBuilder();
             for (Path img : images) {
                 // --psm 11：稀疏文本模式，比 psm 6（统一文本块）更适合工程图 / 示意图上的零散标注
@@ -433,18 +438,18 @@ public class DocumentIngestService {
         Process proc = pb.start();
         // 读取放到守护线程：若进程卡住不退出，主线程超时后 destroyForcibly 会让流 EOF，
         // 避免 readNBytes 在请求线程上无限阻塞。
-        java.util.concurrent.Future<byte[]> outFuture = java.util.concurrent.CompletableFuture.supplyAsync(
+        Future<byte[]> outFuture = CompletableFuture.supplyAsync(
                 () -> {
-                    try (java.io.InputStream in = proc.getInputStream()) {
+                    try (InputStream in = proc.getInputStream()) {
                         return in.readNBytes(OCR_OUTPUT_LIMIT);
                     } catch (Exception e) { return new byte[0]; }
                 });
         try {
-            if (!proc.waitFor(OCR_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!proc.waitFor(OCR_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 proc.destroyForcibly();
                 throw new IllegalStateException(cmd[0] + " 超时（" + OCR_TIMEOUT_SECONDS + "s），已强制终止");
             }
-            String out = new String(outFuture.get(5, java.util.concurrent.TimeUnit.SECONDS),
+            String out = new String(outFuture.get(5, TimeUnit.SECONDS),
                     java.nio.charset.StandardCharsets.UTF_8);
             if (proc.exitValue() != 0) {
                 throw new IllegalStateException(cmd[0] + " 退出码 " + proc.exitValue() + "：" + out.trim());

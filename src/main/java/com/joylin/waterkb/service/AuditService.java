@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import com.joylin.waterkb.model.AuditLog;
 import com.joylin.waterkb.vo.admin.AdminVO.AuditLogVO;
+import java.time.LocalDateTime;
 
 /**
  * 审计日志仓库。
@@ -49,7 +50,7 @@ public class AuditService {
      */
     public static AuditLog of(String tenant, String user, String groups, String action, String resource,
                               String detail, String ip, int status, long durationMs, String result) {
-        return new AuditLog(java.time.LocalDateTime.now(), tenant, user, groups, action,
+        return new AuditLog(LocalDateTime.now(), tenant, user, groups, action,
                 resource, detail, ip, status, durationMs, result);
     }
 

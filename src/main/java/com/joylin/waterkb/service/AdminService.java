@@ -4,6 +4,7 @@ import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.dto.admin.OrgCreateDTO;
 import com.joylin.waterkb.dto.admin.OrgUpdateDTO;
 import com.joylin.waterkb.dto.admin.PasswordResetDTO;
+import com.joylin.waterkb.dto.admin.PermNodeItemDTO;
 import com.joylin.waterkb.dto.admin.PermNodeSaveDTO;
 import com.joylin.waterkb.dto.admin.RolePermissionSaveDTO;
 import com.joylin.waterkb.dto.admin.UserCreateDTO;
@@ -12,6 +13,7 @@ import com.joylin.waterkb.mapper.ChatSessionStore;
 import com.joylin.waterkb.mapper.OrgStore;
 import com.joylin.waterkb.mapper.UserStore;
 import com.joylin.waterkb.security.Permission;
+import com.joylin.waterkb.security.Role;
 import com.joylin.waterkb.security.UnregisteredPermScanner;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.vo.OperationResultVO;
@@ -210,11 +212,11 @@ public class AdminService {
         String me = UserContext.get().userId();
         List<String> groups = body.groups();
         boolean enabled = body.enabled();
-        if (name.equals(me) && (!enabled || !groups.contains("admin"))) {
+        if (name.equals(me) && (!enabled || !groups.contains(Role.ADMIN))) {
             throw BizException.badRequest("不能禁用自己或移除自己的管理员角色");
         }
         UserStore.UserAccount before = users.find(name);
-        if (before != null && before.groups().contains("admin")) {
+        if (before != null && before.groups().contains(Role.ADMIN)) {
             boolean sameGroups = groups.equals(before.groups());
             String wantedTenant = body.tenant().trim();
             boolean sameTenant = wantedTenant.isEmpty() || wantedTenant.equals(before.tenant());
@@ -229,7 +231,7 @@ public class AdminService {
         }
         boolean callerAdmin = rolePermissions.permissionsOf(UserContext.get())
                 .contains(Permission.ADMIN_ACCESS);
-        if (!callerAdmin && groups.contains("admin")) {
+        if (!callerAdmin && groups.contains(Role.ADMIN)) {
             throw BizException.forbidden("只有管理员可以授予管理员角色");
         }
         if (!users.update(name, body.displayName(), groups, body.tenant(), enabled)) {
@@ -268,7 +270,7 @@ public class AdminService {
     public UserActionVO resetPassword(String username, PasswordResetDTO body) {
         String name = username.toLowerCase();
         UserStore.UserAccount target = users.find(name);
-        if (target != null && target.groups().contains("admin")) {
+        if (target != null && target.groups().contains(Role.ADMIN)) {
             throw BizException.forbidden("系统管理员账号的密码不可在用户管理中重置");
         }
         if (!users.resetPassword(name, passwordOf(body.password(), body.encrypted()))) {
@@ -359,7 +361,7 @@ public class AdminService {
     /**
      * 发现未登记权限节点。
      */
-    public PermDiscoverVO discoverPerms(List<Map<String, Object>> body) {
+    public PermDiscoverVO discoverPerms(List<PermNodeItemDTO> body) {
         Map<String, Object> result = permCatalog.discover(body);
         return new PermDiscoverVO(strListOf(result.get("added")), asInt(result.get("updated")));
     }
@@ -367,7 +369,7 @@ public class AdminService {
     /**
      * 对账权限节点清单。
      */
-    public PermSyncVO syncPerms(List<Map<String, Object>> body) {
+    public PermSyncVO syncPerms(List<PermNodeItemDTO> body) {
         Map<String, Object> result = permCatalog.sync(body);
         return new PermSyncVO(strListOf(result.get("added")),
                 strListOf(result.get("updated")), strListOf(result.get("retired")));
@@ -420,7 +422,7 @@ public class AdminService {
     private boolean isLastAdmin(String candidate) {
         int admins = 0;
         for (UserStore.UserAccount u : users.list()) {
-            if (u.enabled() && u.groups().contains("admin") && !u.username().equals(candidate)) {
+            if (u.enabled() && u.groups().contains(Role.ADMIN) && !u.username().equals(candidate)) {
                 admins++;
             }
         }

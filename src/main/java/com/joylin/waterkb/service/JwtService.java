@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.joylin.waterkb.security.UserContext;
+import java.util.UUID;
 
 /**
  * 零依赖 JWT（HS256）签发与校验。
@@ -47,7 +48,7 @@ public class JwtService {
      * 签一个演示 token（生产环境由 IdP 签发，此端点应关闭）。默认 access 类型，兼容旧调用。
      */
     public String issue(String user, List<String> groups, String tenant, long ttlSeconds) {
-        return issue(user, groups, tenant, ttlSeconds, "access", java.util.UUID.randomUUID().toString());
+        return issue(user, groups, tenant, ttlSeconds, "access", UUID.randomUUID().toString());
     }
 
     /**

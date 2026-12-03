@@ -3,6 +3,7 @@ package com.joylin.waterkb.controller;
 import com.joylin.waterkb.dto.admin.OrgCreateDTO;
 import com.joylin.waterkb.dto.admin.OrgUpdateDTO;
 import com.joylin.waterkb.dto.admin.PasswordResetDTO;
+import com.joylin.waterkb.dto.admin.PermNodeItemDTO;
 import com.joylin.waterkb.dto.admin.PermNodeSaveDTO;
 import com.joylin.waterkb.dto.admin.RolePermissionSaveDTO;
 import com.joylin.waterkb.dto.admin.UserCreateDTO;
@@ -145,12 +146,12 @@ public class AdminController {
     }
 
     @PostMapping("/perms/discover")
-    public PermDiscoverVO discoverPerms(@RequestBody List<Map<String, Object>> body) {
+    public PermDiscoverVO discoverPerms(@RequestBody List<PermNodeItemDTO> body) {
         return admin.discoverPerms(body);
     }
 
     @PostMapping("/perms/sync")
-    public PermSyncVO syncPerms(@RequestBody List<Map<String, Object>> body) {
+    public PermSyncVO syncPerms(@RequestBody List<PermNodeItemDTO> body) {
         return admin.syncPerms(body);
     }
 

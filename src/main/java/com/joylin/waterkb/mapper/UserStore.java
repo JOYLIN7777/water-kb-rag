@@ -70,7 +70,7 @@ public class UserStore {
             }
             String username = p[0].trim();
             String rawPwd = p[1];
-            List<String> groups = java.util.Arrays.stream(p[2].split(","))
+            List<String> groups = Arrays.stream(p[2].split(","))
                     .map(String::trim).filter(s -> !s.isEmpty()).toList();
             String tenant = p.length > 3 && !p[3].isBlank() ? p[3].trim() : "default";
             String display = p.length > 4 && !p[4].isBlank() ? p[4].trim() : username;

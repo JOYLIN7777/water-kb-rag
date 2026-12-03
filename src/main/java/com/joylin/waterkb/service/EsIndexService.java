@@ -19,6 +19,9 @@ import org.springframework.web.client.RestClient;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.ArrayList;
 
 /**
  * Elasticsearch 基础设施：索引初始化、健康检查、REST 调用封装。
@@ -46,8 +49,8 @@ public class EsIndexService {
         // 必须设超时：ES 假死时默认无限等待会挂住请求线程，与 SSE 并发叠加可打满线程池
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(java.time.Duration.ofSeconds(3));
-        factory.setReadTimeout(java.time.Duration.ofSeconds(10));
+        factory.setConnectTimeout(Duration.ofSeconds(3));
+        factory.setReadTimeout(Duration.ofSeconds(10));
         this.client = RestClient.builder()
                 .baseUrl(props.getUrl())
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, JSON_UTF8.toString())
@@ -219,7 +222,7 @@ public class EsIndexService {
             for (Map<String, Object> d : docs) {
                 ndjson.append("{\"index\":{\"_index\":\"").append(props.getIndex())
                         .append("\",\"_id\":\"").append(escape(d.get("id").toString())).append("\"}}\n");
-                Map<String, Object> source = new java.util.LinkedHashMap<>(d);
+                Map<String, Object> source = new LinkedHashMap<>(d);
                 source.remove("id");
                 ndjson.append(mapper.writeValueAsString(source)).append("\n");
             }
@@ -353,7 +356,7 @@ public class EsIndexService {
      * 某份文档的全部切片（按 chunkIndex 升序），供后台「分片预览」树状展开。
      *
      */
-    public java.util.Map<String, Object> listChunks(String fileName) {
+    public Map<String, Object> listChunks(String fileName) {
         int limit = 1000;
         String dsl = """
             {"size":%d,"_source":["chunkIndex","content","uploadedAt"],
@@ -363,16 +366,16 @@ public class EsIndexService {
         JsonNode root = search(props.getIndex(), dsl);
         JsonNode hits = root.path("hits");
         int total = hits.path("total").path("value").asInt(0);
-        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        List<Map<String, Object>> out = new ArrayList<>();
         for (JsonNode h : hits.path("hits")) {
             JsonNode src = h.path("_source");
-            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            Map<String, Object> m = new LinkedHashMap<>();
             m.put("chunkIndex", src.path("chunkIndex").asInt());
             m.put("content", src.path("content").asText(""));
             m.put("uploadedAt", src.path("uploadedAt").asText(""));
             out.add(m);
         }
-        Map<String, Object> res = new java.util.LinkedHashMap<>();
+        Map<String, Object> res = new LinkedHashMap<>();
         res.put("total", total);
         res.put("truncated", total > out.size());
         res.put("chunks", out);

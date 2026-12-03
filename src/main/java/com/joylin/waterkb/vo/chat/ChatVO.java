@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
 import java.util.Set;
+import java.sql.Timestamp;
 
 /**
  * 问答出参。
@@ -24,13 +25,13 @@ public final class ChatVO {
         private String mimeType;
         private String content;
         private String question;
-        private java.sql.Timestamp createdAt;
+        private Timestamp createdAt;
 
         public AttachmentVO() {
         }
 
         public AttachmentVO(Long id, String fileName, String mimeType, String content,
-                            String question, java.sql.Timestamp createdAt) {
+                            String question, Timestamp createdAt) {
             this.id = id;
             this.fileName = fileName;
             this.mimeType = mimeType;
@@ -59,9 +60,9 @@ public final class ChatVO {
 
         public void setQuestion(String question) { this.question = question; }
 
-        public java.sql.Timestamp getCreatedAt() { return createdAt; }
+        public Timestamp getCreatedAt() { return createdAt; }
 
-        public void setCreatedAt(java.sql.Timestamp createdAt) { this.createdAt = createdAt; }
+        public void setCreatedAt(Timestamp createdAt) { this.createdAt = createdAt; }
     }
 
     /**

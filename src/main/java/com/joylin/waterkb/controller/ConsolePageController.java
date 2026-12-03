@@ -1,5 +1,8 @@
 package com.joylin.waterkb.controller;
 
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +17,25 @@ import java.io.IOException;
 @RestController
 public class ConsolePageController {
 
+    private static final Logger log = LoggerFactory.getLogger(ConsolePageController.class);
+
+    /**
+     * 首页模板缓存。
+     */
+    private byte[] indexHtml;
+
+    @PostConstruct
+    void loadIndex() {
+        try {
+            ClassPathResource resource = new ClassPathResource("static/index.html");
+            if (resource.exists()) {
+                indexHtml = resource.getContentAsByteArray();
+            }
+        } catch (IOException e) {
+            log.warn("读取首页模板失败：{}", e.getMessage());
+        }
+    }
+
     @RequestMapping(value = {
             "/login.html", "/index.html",
             "/users.html", "/org.html", "/roles.html", "/perms.html",
@@ -21,14 +43,13 @@ public class ConsolePageController {
             "/manage.html", "/search.html", "/settings.html", "/profile.html",
             "/forgot.html", "/admin.html"
     })
-    public ResponseEntity<byte[]> spaFallback() throws IOException {
-        ClassPathResource resource = new ClassPathResource("static/index.html");
-        if (!resource.exists()) {
+    public ResponseEntity<byte[]> spaFallback() {
+        if (indexHtml == null) {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok()
                 .header("Cache-Control", "no-store")
                 .contentType(MediaType.valueOf("text/html;charset=UTF-8"))
-                .body(resource.getContentAsByteArray());
+                .body(indexHtml);
     }
 }

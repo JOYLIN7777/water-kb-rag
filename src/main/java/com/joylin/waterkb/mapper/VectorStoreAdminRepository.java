@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
 
 /**
  * 向量库管理操作（文档清单 / 按文件名删除）——底层已从 pgvector 切到 ES。
@@ -43,7 +44,7 @@ public class VectorStoreAdminRepository {
                         subtree = true;
                     }
                 }
-                Map<String, Object> row = new java.util.LinkedHashMap<>();
+                Map<String, Object> row = new LinkedHashMap<>();
                 String fullName = key.path("f").asText();
                 row.put("fileName", fullName);
                 row.put("displayName", fullName.substring(fullName.lastIndexOf('/') + 1));

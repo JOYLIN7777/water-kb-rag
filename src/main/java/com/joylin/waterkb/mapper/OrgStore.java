@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.security.SecureRandom;
 
 /**
  * 组织（原名"空间"）登记表，<b>树状</b>结构。
@@ -28,7 +29,10 @@ public class OrgStore {
 
     private final OrgMapper mapper;
     private final SchemaSeedMapper seedMapper;
+    private static final long RETRY_INTERVAL_MS = 60_000;
+
     private volatile boolean ready;
+    private volatile long lastAttemptAt;
 
     public OrgStore() { this(null, null); }
 
@@ -45,10 +49,15 @@ public class OrgStore {
         if (ready) {
             return;
         }
+        long now = System.currentTimeMillis();
+        if (now - lastAttemptAt < RETRY_INTERVAL_MS) {
+            return;
+        }
         synchronized (this) {
-            if (ready) {
+            if (ready || now - lastAttemptAt < RETRY_INTERVAL_MS) {
                 return;
             }
+            lastAttemptAt = now;
             try {
                 // 只在一条组织都没有时建第一个顶层组织。
                 // 不再专门造一个叫「默认组织」的内置项：组织就是组织，
@@ -162,7 +171,7 @@ public class OrgStore {
     }
 
     private static String randomLetters(int n) {
-        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        SecureRandom rnd = new SecureRandom();
         StringBuilder sb = new StringBuilder(n);
         for (int i = 0; i < n; i++) {
             sb.append((char) ('a' + rnd.nextInt(26)));

@@ -1,9 +1,10 @@
 package com.joylin.waterkb.common;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /**
- * OCR 结果质量判定：工程示意图 / 地图这类图片文字极少，
- * Tesseract 会把图上线条、艺术字识别成 "= ES ee nage ee s i Su" 这类噪声。
- * 这种垃圾入库会污染向量库、在检索时返回无意义片段，必须在入库前拦掉。
+ * OCR结果质量判定。
  */
 public final class OcrQuality {
 
@@ -43,7 +44,7 @@ public final class OcrQuality {
         }
         // 无中文时再查"碎片化"：工程图 OCR 常是 "ES ee nage s i Su" 这种 1-4 字母碎片，
         // 正常英文文档是连续长单词。若字母段平均长度 <=3 且没有中文，判为噪声。
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z]+").matcher(s);
+        Matcher m = Pattern.compile("[A-Za-z]+").matcher(s);
         int segments = 0, totalLetters = 0;
         while (m.find()) { segments++; totalLetters += m.group().length(); }
         return segments >= 3 && (double) totalLetters / segments <= 3;

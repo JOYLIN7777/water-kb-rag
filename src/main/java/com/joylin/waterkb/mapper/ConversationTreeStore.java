@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import com.joylin.waterkb.model.TreeNode;
+import java.util.Optional;
+import java.util.HashSet;
 
 /**
  * 会话消息树存储（pi-mono 风格 fork/rewind 的地基）。
@@ -145,21 +147,21 @@ public class ConversationTreeStore {
     /**
      * 取单个节点
      */
-    public java.util.Optional<TreeNode> get(String sessionId, String nodeId) {
+    public Optional<TreeNode> get(String sessionId, String nodeId) {
         UserContext.CurrentUser u = UserContext.get();
         return get(sessionId, u.tenantId(), u.userId(), nodeId);
     }
 
-    public java.util.Optional<TreeNode> get(String sessionId, String tenant, String user, String nodeId) {
+    public Optional<TreeNode> get(String sessionId, String tenant, String user, String nodeId) {
         try {
             Object raw = redis.opsForHash().get(keyFor(TREE, tenant, user, sessionId), nodeId);
             if (raw == null) {
-                return java.util.Optional.empty();
+                return Optional.empty();
             }
-            return java.util.Optional.of(mapper.readValue(raw.toString(), TreeNode.class));
+            return Optional.of(mapper.readValue(raw.toString(), TreeNode.class));
         } catch (Exception e) {
             log.warn("读取节点失败：{}", nodeId, e);
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
     }
 
@@ -170,9 +172,9 @@ public class ConversationTreeStore {
     public List<TreeNode> pathTo(String sessionId, String fromNodeId) {
         String cursor = fromNodeId == null ? head(sessionId) : fromNodeId;
         Deque<TreeNode> stack = new ArrayDeque<>();
-        Set<Object> seen = new java.util.HashSet<>();
+        Set<Object> seen = new HashSet<>();
         while (cursor != null && !ROOT.equals(cursor) && seen.add(cursor)) {
-            java.util.Optional<TreeNode> n = get(sessionId, cursor);
+            Optional<TreeNode> n = get(sessionId, cursor);
             if (n.isEmpty()) {
                 break;
             }
@@ -268,7 +270,7 @@ public class ConversationTreeStore {
      * 清空整个会话（树、head、分支一起删）
      */
     public void clear(String sessionId) {
-        redis.delete(java.util.List.of(key(TREE, sessionId), key(HEAD, sessionId), key(BRANCH, sessionId)));
+        redis.delete(List.of(key(TREE, sessionId), key(HEAD, sessionId), key(BRANCH, sessionId)));
     }
 
     private void refreshTtl(String sessionId) {

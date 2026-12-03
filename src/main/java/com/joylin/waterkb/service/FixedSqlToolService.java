@@ -20,6 +20,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.time.format.DateTimeFormatter;
+import java.sql.Timestamp;
+import java.util.Date;
+import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
 
 /**
  * 固定 SQL 工具引擎：后台配置的每个固定 SQL 工具动态注册为模型可调用的 Tool。
@@ -49,8 +54,8 @@ public class FixedSqlToolService {
     /**
      * 把所有启用的固定 SQL 工具转成 ToolCallback，供 ChatClient 注册
      */
-    public ToolCallback[] toolCallbacks(com.joylin.waterkb.security.UserContext.CurrentUser principal,
-                                       java.util.concurrent.atomic.AtomicReference<Boolean> usedToolRef) {
+    public ToolCallback[] toolCallbacks(UserContext.CurrentUser principal,
+                                       AtomicReference<Boolean> usedToolRef) {
         List<SqlTool> tools;
         try { tools = mapper.findEnabled(); }
         catch (Exception e) { log.warn("加载固定SQL工具失败，本次不注册：{}", e.getMessage()); return new ToolCallback[0]; }
@@ -123,21 +128,21 @@ public class FixedSqlToolService {
      * JDBC 时间列规范化：Timestamp 直接序列化会变成毫秒整数，模型拿到后自行推算
      * 经常把年份算错（实测 2026 被写成 2023）。统一转成可读时间字符串让模型照抄。
      */
-    public static java.util.List<Map<String, Object>> normalizeRows(java.util.List<Map<String, Object>> rows) {
+    public static List<Map<String, Object>> normalizeRows(List<Map<String, Object>> rows) {
         if (rows == null) {
-            return java.util.List.of();
+            return List.of();
         }
-        java.time.format.DateTimeFormatter fmt =
-                java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        java.util.List<Map<String, Object>> safe = new java.util.ArrayList<>();
+        DateTimeFormatter fmt =
+                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        List<Map<String, Object>> safe = new ArrayList<>();
         for (Map<String, Object> row : rows) {
-            Map<String, Object> one = new java.util.LinkedHashMap<>();
+            Map<String, Object> one = new LinkedHashMap<>();
             row.forEach((k, v) -> {
-                if (v instanceof java.sql.Timestamp ts) {
+                if (v instanceof Timestamp ts) {
                     one.put(k, ts.toLocalDateTime().format(fmt));
                 }
-                else if (v instanceof java.util.Date date) one.put(k, new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(date));
-                else if (v instanceof java.time.LocalDateTime ldt) one.put(k, ldt.format(fmt));
+                else if (v instanceof Date date) one.put(k, new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(date));
+                else if (v instanceof LocalDateTime ldt) one.put(k, ldt.format(fmt));
                 else one.put(k, v);
             });
             safe.add(one);
@@ -181,7 +186,7 @@ public class FixedSqlToolService {
             }
 
             var rows = provider.query(guarded.sql());
-            java.util.List<Map<String, Object>> normalized = normalizeRows(rows);
+            List<Map<String, Object>> normalized = normalizeRows(rows);
             // 指标无实测值时数据库返回 null。若原样交给模型，它会把 "value":null
             // 当成可叙述的内容复述出来（实测：回答里冒出"流量为null"）。
             // 这里把"无数据"转成一条行为指令：只让模型基于知识库作答，不提查询过程。

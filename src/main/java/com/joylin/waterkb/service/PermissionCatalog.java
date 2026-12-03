@@ -3,6 +3,7 @@ package com.joylin.waterkb.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.dto.admin.PermNodeItemDTO;
 import com.joylin.waterkb.mapper.PermissionNodeMapper;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
 import com.joylin.waterkb.security.Permission;
@@ -132,30 +133,30 @@ public class PermissionCatalog {
      * 页面自动发现：前端上报本页出现的 data-perm 节点，未知权限码自动建目录项。
      * 只补新增、不改名不删节点——管理员改过的显示名与手动加的节点始终保留。
      */
-    public Map<String, Object> discover(List<Map<String, Object>> items) {
+    public Map<String, Object> discover(List<PermNodeItemDTO> items) {
         List<String> added = new ArrayList<>();
         int updated = 0;
-        List<Map<String, Object>> safeItems = items == null ? List.of() : items;
-        for (Map<String, Object> item : safeItems) {
-            String code = s(item.get("code"));
+        List<PermNodeItemDTO> safeItems = items == null ? List.of() : items;
+        for (PermNodeItemDTO item : safeItems) {
+            String code = s(item.code());
             // 目录节点由内置目录维护，不接受页面上报
             if (!code.matches("^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$")) {
                 continue;
             }
-            String type = s(item.get("type"));
+            String type = s(item.type());
             if (!"menu".equals(type) && !"btn".equals(type)) {
                 continue;
             }
-            String name = s(item.get("name"));
+            String name = s(item.name());
             if (name.length() > 32) {
                 name = name.substring(0, 32);
             }
             if (name.isEmpty()) {
                 name = code;
             }
-            String parent = s(item.get("parentCode"));
-            String route = s(item.get("routePath"));
-            String module = s(item.get("module"));
+            String parent = s(item.parentCode());
+            String route = s(item.routePath());
+            String module = s(item.module());
             if (module.isEmpty()) {
                 module = "自定义";
             }
@@ -184,33 +185,27 @@ public class PermissionCatalog {
      * - 清单里消失的内置节点：标记"已下线"并从权限树隐藏（不硬删，角色授权不瞬间丢失）；
      * - 用户手工创建的自定义节点：完全不碰。
      */
-    public Map<String, Object> sync(List<Map<String, Object>> items) {
+    public Map<String, Object> sync(List<PermNodeItemDTO> items) {
         List<String> added = new ArrayList<>(), updated = new ArrayList<>(), retired = new ArrayList<>();
-        List<Map<String, Object>> safe = items == null ? List.of() : items;
+        List<PermNodeItemDTO> safe = items == null ? List.of() : items;
         Set<String> codes = new HashSet<>();
-        for (Map<String, Object> item : safe) {
-            String code = s(item.get("code"));
+        for (PermNodeItemDTO item : safe) {
+            String code = s(item.code());
             if (!code.matches("^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$")) {
                 continue;
             }
-            String name = s(item.get("name"));
+            String name = s(item.name());
             if (name.isEmpty()) {
                 name = code;
             }
-            String type = normalizeType(s(item.get("type")));
-            String parent = s(item.get("parentCode"));
+            String type = normalizeType(s(item.type()));
+            String parent = s(item.parentCode());
             if (!parent.isEmpty() && !exists(parent)) {
                 parent = "";
             }
-            String route = s(item.get("routePath"));
-            String module = s(item.get("module"));
-            int order = 0;
-            Object orderRaw = item.getOrDefault("orderNum", 0);
-            try {
-                order = Integer.parseInt(String.valueOf(orderRaw));
-            } catch (Exception e) {
-                log.warn("权限节点排序值无效：{}", orderRaw);
-            }
+            String route = s(item.routePath());
+            String module = s(item.module());
+            int order = item.orderNum() == null ? 0 : item.orderNum();
             codes.add(code);
             try {
                 if (exists(code)) {
@@ -226,9 +221,9 @@ public class PermissionCatalog {
             }
         }
         // 第二阶段：所有节点都建好后统一修正父子关系，避免清单里父节点排在子节点后面导致层级被清空
-        for (Map<String, Object> item : safe) {
-            String code = s(item.get("code"));
-            String parent = s(item.get("parentCode"));
+        for (PermNodeItemDTO item : safe) {
+            String code = s(item.code());
+            String parent = s(item.parentCode());
             if (code.isEmpty() || parent.isEmpty()) {
                 continue;
             }

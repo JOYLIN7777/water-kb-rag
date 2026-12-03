@@ -39,6 +39,13 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import com.joylin.waterkb.mapper.VectorStoreAdminRepository;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import java.util.LinkedHashSet;
+import java.util.Base64;
 
 /**
  * RAG 问答核心服务：检索 → 拼装 Prompt → 流式生成（含熔断降级）。
@@ -53,8 +60,23 @@ public class RagChatService {
      * 按用户可见范围分区（tenant+user），杜绝 A 用户生成的推荐串给 B 用户——
      * 检索本身虽按权限过滤，但池是缓存，不隔离就等于绕过权限。
      */
-    private final java.util.concurrent.ConcurrentHashMap<String, SuggestionPool> suggestionPools =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, SuggestionPool> suggestionPools =
+            new ConcurrentHashMap<>();
+
+    private static final long POOL_TTL_MS = 30 * 60 * 1000;
+    private static final long POOL_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+    private volatile long lastPoolCleanup;
+
+    /**
+     * 定期清理过期推荐池。
+     */
+    private void cleanSuggestionPools(long now) {
+        if (now - lastPoolCleanup < POOL_CLEANUP_INTERVAL_MS) {
+            return;
+        }
+        lastPoolCleanup = now;
+        suggestionPools.entrySet().removeIf(e -> now - e.getValue().createdAt > POOL_TTL_MS);
+    }
 
     /** 当前用户推荐池的 key：tenant+user 完全隔离（同部门不同用户也不共用） */
     private String suggestionKey() {
@@ -72,12 +94,12 @@ public class RagChatService {
     private static class SuggestionPool {
         final long createdAt;
         final List<List<String>> batches;
-        final java.util.concurrent.atomic.AtomicInteger cursor;
+        final AtomicInteger cursor;
 
         SuggestionPool(List<List<String>> batches) {
             this.createdAt = System.currentTimeMillis();
             this.batches = batches;
-            this.cursor = new java.util.concurrent.atomic.AtomicInteger(0);
+            this.cursor = new AtomicInteger(0);
         }
 
         List<String> next() {
@@ -365,7 +387,7 @@ public class RagChatService {
                 .onErrorResume(ex -> {
                     log.error("SSE 流异常，已安全收尾", ex);
                     // 模型连接超时：把异常文案替换成用户能看懂的提示
-                    if (ex instanceof java.util.concurrent.TimeoutException ||
+                    if (ex instanceof TimeoutException ||
                             String.valueOf(ex.getMessage()).contains("Did not observe any item")) {
                         ModelConfig failed = healthy;
                         if (failed != null && isInternalModel(failed)) {
@@ -423,14 +445,10 @@ public class RagChatService {
 
     public List<String> suggestQuestions(String[] seeds, int count, boolean refresh) {
         long now = System.currentTimeMillis();
-        // 惰性清理过期池：createdAt 之前只存不删，长期运行随用户数无界增长
-        if (suggestionPools.size() > 200) {
-            suggestionPools.entrySet().removeIf(e ->
-                    now - e.getValue().createdAt > 30 * 60 * 1000);
-        }
+        cleanSuggestionPools(now);
         String poolKey = suggestionKey();
         SuggestionPool pool = suggestionPools.get(poolKey);
-        if (pool != null && now - pool.createdAt < 30 * 60 * 1000 && !pool.batches.isEmpty()) {
+        if (pool != null && now - pool.createdAt < POOL_TTL_MS && !pool.batches.isEmpty()) {
             // 换一批直接从池里轮换，零模型调用；非刷新取当前批次
             return refresh ? pool.next() : pool.batches.get(0);
         }
@@ -479,7 +497,7 @@ public class RagChatService {
             }
 
             // 推荐是辅助能力，用稳定可用的云端 CHAT；内网模型常不可达，别让它拖慢首页
-            com.joylin.waterkb.model.ModelConfig c = modelConfigRepository.findAll().stream()
+            ModelConfig c = modelConfigRepository.findAll().stream()
                     .filter(m -> "CHAT".equalsIgnoreCase(m.getType()) && m.isEnabled()
                             && m.getBaseUrl() != null && m.getBaseUrl().contains("dashscope"))
                     .findFirst().orElse(modelConfigRepository.findActive("CHAT"));
@@ -573,7 +591,7 @@ public class RagChatService {
      */
     private String activeChatModelName(Long modelId) {
         try {
-            com.joylin.waterkb.model.ModelConfig c = modelId == null
+            ModelConfig c = modelId == null
                     ? modelConfigRepository.findActive("CHAT") : modelConfigRepository.findById(modelId);
             return c == null || c.getModel() == null ? "unknown" : c.getModel();
         } catch (Exception e) {
@@ -614,7 +632,7 @@ public class RagChatService {
                     UserContext.get();
             ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks(principal, usedToolRef);
             ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
-                    (java.util.function.Function<java.util.Map<String, Object>, String>) args ->
+                    (Function<Map<String, Object>, String>) args ->
                             UserContext.callWith(principal, () -> {
                                 usedToolRef.set(Boolean.TRUE);
                                 return text2SqlTool.queryHydrologyData(
@@ -622,13 +640,13 @@ public class RagChatService {
                             }))
                     .description("根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），返回真实查询结果。"
                             + "当用户询问具体水库/站点的实时或历史水位、流量、预报值时调用。只支持SELECT查询，不能修改数据。")
-                    .inputType(java.util.Map.class)
+                    .inputType(Map.class)
                     .inputSchema("{\"type\":\"object\",\"properties\":{\"question\":{\"type\":\"string\","
                             + "\"description\":\"用户的原始问题\"}},\"required\":[\"question\"]}")
                     .build();
             ToolCallback[] wrapped = { wrappedSql };
-            ToolCallback[] all = java.util.stream.Stream.concat(java.util.Arrays.stream(wrapped),
-                    java.util.Arrays.stream(fixedCallbacks)).toArray(ToolCallback[]::new);
+            ToolCallback[] all = Stream.concat(Arrays.stream(wrapped),
+                    Arrays.stream(fixedCallbacks)).toArray(ToolCallback[]::new);
             // 工具 schema 也占上下文：把 description + inputSchema 的字符数计入分解
             int toolsChars = 0;
             for (ToolCallback cb : all) {
@@ -692,7 +710,7 @@ public class RagChatService {
                     }
                     degraded[0] = true;
                     log.error("模型调用失败：{}", ex.getMessage());
-                    boolean timedOut = ex instanceof java.util.concurrent.TimeoutException
+                    boolean timedOut = ex instanceof TimeoutException
                             || String.valueOf(ex.getMessage()).contains("Did not observe any item");
                     String fallback = timedOut && isInternalModel(chosen)
                             ? modelErrorMessage("内网模型不可达，请检查内网连接或模型服务状态")
@@ -781,7 +799,7 @@ public class RagChatService {
      */
     private int resolveWindowTokens(Long modelId) {
         // 先解析模型的可选档位（用户偏好必须是档位之一，防止绕过 UI 写入任意值）
-        java.util.List<Integer> allowed = java.util.List.of();
+        List<Integer> allowed = List.of();
         int modelWindow = UserPreferenceStore.DEFAULT_CONTEXT_WINDOW;
         try {
             ModelConfig c = modelId == null ? modelConfigRepository.findActive("CHAT") : modelConfigRepository.findById(modelId);
@@ -809,7 +827,7 @@ public class RagChatService {
      * @return 窗口偏好出参
      */
     public ContextWindowVO myContextWindow() {
-        java.util.List<Integer> allowed = java.util.List.of();
+        List<Integer> allowed = List.of();
         try {
             ModelConfig c = modelConfigRepository.findActive("CHAT");
             if (c != null) {
@@ -817,7 +835,7 @@ public class RagChatService {
             }
         } catch (Exception ignored) { /* 取不到档位就用标准档位 */ }
         if (allowed.isEmpty()) {
-            allowed = java.util.List.of(32000, 64000, 128000, 256000, 512000, 960000);
+            allowed = List.of(32000, 64000, 128000, 256000, 512000, 960000);
         }
         // 用户未设置偏好一律标准 128K，不跟随模型配置值
         Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
@@ -833,7 +851,7 @@ public class RagChatService {
      * @return 是否保存成功（false 表示不在可选档位内）
      */
     public boolean saveMyContextWindow(int window) {
-        java.util.List<Integer> allowed = myContextWindow().contextWindows();
+        List<Integer> allowed = myContextWindow().contextWindows();
         if (!allowed.contains(window)) {
             return false;
         }
@@ -842,20 +860,20 @@ public class RagChatService {
     }
 
     /** 解析模型可选窗口档位 JSON 数组（如 "[128000,256000]"）；解析失败返回空列表 */
-    private java.util.List<Integer> parseWindowOptions(String json) {
+    private List<Integer> parseWindowOptions(String json) {
         if (json == null || json.isBlank()) {
-            return java.util.List.of();
+            return List.of();
         }
         try {
             com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(json);
             if (!node.isArray()) {
-                return java.util.List.of();
+                return List.of();
             }
-            java.util.List<Integer> out = new java.util.ArrayList<>();
+            List<Integer> out = new ArrayList<>();
             node.forEach(n -> { if (n.canConvertToInt()) out.add(n.intValue()); });
             return out;
         } catch (Exception e) {
-            return java.util.List.of();
+            return List.of();
         }
     }
 
@@ -1070,7 +1088,7 @@ public class RagChatService {
     private List<String> fallbackFollowUps(String question, List<Document> hits) {
         List<String> out = new ArrayList<>();
         if (hits != null) {
-            java.util.LinkedHashSet<String> docs = new java.util.LinkedHashSet<>();
+            LinkedHashSet<String> docs = new LinkedHashSet<>();
             for (Document d : hits) {
                 Object name = d.getMetadata() == null ? null : d.getMetadata().get("fileName");
                 if (name != null && !String.valueOf(name).isBlank()) {
@@ -1122,7 +1140,7 @@ public class RagChatService {
             }
             String mime = dataUrl.substring(5, dataUrl.indexOf(';'));
             try {
-                byte[] bytes = java.util.Base64.getDecoder().decode(dataUrl.substring(comma + 1));
+                byte[] bytes = Base64.getDecoder().decode(dataUrl.substring(comma + 1));
                 if (bytes.length > 5 * 1024 * 1024) {
                     log.warn("图片超过 5MB，已跳过：第 {} 张", i + 1);
                     continue;

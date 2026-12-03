@@ -3,6 +3,7 @@ package com.joylin.waterkb.common;
 import com.joylin.waterkb.mapper.RolePermissionMapper;
 import com.joylin.waterkb.common.RoleSeeds;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
+import com.joylin.waterkb.security.Role;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,7 +62,7 @@ public class RoleSeedInitializer {
                 String name = seed.name();
                 seedMapper.seedRoleName(code, name);
                 Set<String> perms = seed.permissions();
-                if ("admin".equals(code) || perms.contains("*")) {
+                if (Role.ADMIN.equals(code) || perms.contains("*")) {
                     continue;
                 }
                 for (String p : perms) {
