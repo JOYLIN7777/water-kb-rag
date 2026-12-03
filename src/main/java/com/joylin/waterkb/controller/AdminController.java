@@ -11,6 +11,7 @@ import com.joylin.waterkb.dto.admin.UserUpdateDTO;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.security.UserContext;
+import com.joylin.waterkb.mapper.OrgMigrationRow;
 import com.joylin.waterkb.service.AdminService;
 import com.joylin.waterkb.vo.OperationResultVO;
 import com.joylin.waterkb.vo.OrgActionVO;
@@ -92,6 +93,25 @@ public class AdminController {
     public OrgActionVO deleteOrg(@PathVariable String key,
                                  @RequestParam(required = false) String moveTo) {
         return admin.deleteOrg(key, moveTo);
+    }
+
+    /**
+     * 组织迁移任务记录。
+     */
+    @Operation(summary = "组织迁移任务记录。")
+    @GetMapping("/orgs/migrations")
+    public List<OrgMigrationRow> migrationTasks(
+            @RequestParam(required = false, defaultValue = "50") int limit) {
+        return admin.migrationTasks(limit);
+    }
+
+    /**
+     * 重放未完成的组织迁移任务。
+     */
+    @Operation(summary = "重放组织迁移任务。")
+    @PostMapping("/orgs/migrations/replay")
+    public OperationResultVO replayMigrations() {
+        return new OperationResultVO("已重放 " + admin.replayMigrations() + " 条迁移任务");
     }
 
     /**
