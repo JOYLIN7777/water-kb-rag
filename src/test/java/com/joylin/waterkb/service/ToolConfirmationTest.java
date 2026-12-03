@@ -7,6 +7,7 @@ import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * 用户答「需要」后的引导：只做权限提示，不再由后端执行任何工具，
@@ -27,8 +28,9 @@ class ToolConfirmationTest {
                 new ObjectMapper(), null, null, null, null);
     }
 
+    @DisplayName("确认后不再注入模拟数据")
     @Test
-    void 确认后不再注入模拟数据() throws Exception {
+    void confirmationStopsMockInjection() throws Exception {
         ToolPermissionRegistry reg = mock(ToolPermissionRegistry.class);
         when(reg.denyReason(anyString())).thenReturn(null);
         String prompt = apply(service(reg), "需要",
@@ -38,8 +40,9 @@ class ToolConfirmationTest {
         assertTrue(prompt.contains("禁止编造"), "指令必须明令禁止编造数据");
     }
 
+    @DisplayName("确认后仍引导模型走真实工具")
     @Test
-    void 确认后仍引导模型走真实工具() throws Exception {
+    void confirmationGuidesToRealTool() throws Exception {
         ToolPermissionRegistry reg = mock(ToolPermissionRegistry.class);
         when(reg.denyReason(anyString())).thenReturn(null);
         String prompt = apply(service(reg), "需要",
@@ -49,8 +52,9 @@ class ToolConfirmationTest {
         assertTrue(prompt.contains("禁止编造"), "必须禁止编造");
     }
 
+    @DisplayName("无权限时不泄露技术细节")
     @Test
-    void 无权限时不泄露技术细节() throws Exception {
+    void noPermissionDoesNotLeakDetails() throws Exception {
         ToolPermissionRegistry reg = mock(ToolPermissionRegistry.class);
         when(reg.denyReason(anyString())).thenReturn("缺少 chat:use（内部原因）");
         String prompt = apply(service(reg), "需要",
@@ -60,8 +64,9 @@ class ToolConfirmationTest {
         assertFalse(prompt.contains("chat:use"), prompt);
     }
 
+    @DisplayName("非确认短句不触发工具")
     @Test
-    void 非确认短句不触发工具() throws Exception {
+    void nonConfirmationDoesNotTriggerTool() throws Exception {
         ToolPermissionRegistry reg = mock(ToolPermissionRegistry.class);
         String prompt = apply(service(reg), "你好",
                 "助手：是否需要我调用实时水情查询工具查询大王滩水库？\n");

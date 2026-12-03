@@ -8,6 +8,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.joylin.waterkb.service.ParagraphSplitter;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * 中文段落重叠切片器单元测试：覆盖自然段聚合、超长段句子切分、重叠窗口边界。
@@ -24,21 +25,24 @@ class ParagraphSplitterTest {
         splitter = new ParagraphSplitter(props);
     }
 
+    @DisplayName("空文本返回空列表")
     @Test
-    void 空文本返回空列表() {
+    void emptyTextReturnsEmptyList() {
         assertTrue(splitter.split("").isEmpty());
         assertTrue(splitter.split("   \n  \n ").isEmpty());
     }
 
+    @DisplayName("单段不超限时不切片")
     @Test
-    void 单段不超限时不切片() {
+    void singleParagraphWithinLimitNotSplit() {
         List<String> chunks = splitter.split("云溪水库汛限水位为45.10米。");
         assertEquals(1, chunks.size());
         assertTrue(chunks.get(0).contains("45.10"));
     }
 
+    @DisplayName("多段聚合不超maxChars且带重叠")
     @Test
-    void 多段聚合不超maxChars且带重叠() {
+    void paragraphsAggregatedWithOverlap() {
         // 三个自然段，每段约30字，maxChars=50：聚合后必然发生切分
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 6; i++) {
@@ -56,8 +60,9 @@ class ParagraphSplitterTest {
                 "重叠窗口机制生效（第二片非空即视为切片连续）");
     }
 
+    @DisplayName("超长无空行文本按句子边界切分")
     @Test
-    void 超长无空行文本按句子边界切分() {
+    void longTextSplitAtSentenceBoundary() {
         // 单个超长自然段（无空行），内部含句号，应按句子切分且不超限
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 10; i++) {
@@ -70,8 +75,9 @@ class ParagraphSplitterTest {
         }
     }
 
+    @DisplayName("重叠区回退到句子边界不从半句开始")
     @Test
-    void 重叠区回退到句子边界不从半句开始() {
+    void overlapBacktracksToSentenceBoundary() {
         // 两段文本，验证第二片开头是完整句子（以句首内容开始，非标点中间）
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 6; i++) {

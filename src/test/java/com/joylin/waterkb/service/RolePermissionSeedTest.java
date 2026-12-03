@@ -11,14 +11,16 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * 角色权限真相源：运行期 RolePermissions 只读库；种子只在全新库写一次。
  */
 class RolePermissionSeedTest {
 
+    @DisplayName("运行期只从库加载不写种子")
     @Test
-    void 运行期只从库加载不写种子() {
+    void runtimeLoadsFromDatabaseOnly() {
         RolePermissionMapper mapper = mock(RolePermissionMapper.class);
         SchemaSeedMapper seed = mock(SchemaSeedMapper.class);
         when(mapper.listAllPermissions()).thenReturn(List.of(Map.of("role", "viewer", "permission", "chat:use")));
@@ -32,8 +34,9 @@ class RolePermissionSeedTest {
         verify(mapper).listAllPermissions();
     }
 
+    @DisplayName("现有库升级只打版本标记不写种子")
     @Test
-    void 现有库升级只打版本标记不写种子() {
+    void existingDatabaseUpgradeOnlyMarksVersion() {
         RolePermissionMapper roleMapper = mock(RolePermissionMapper.class);
         SchemaSeedMapper seedMapper = mock(SchemaSeedMapper.class);
         // 已有角色数据（模拟用户改过权限的库）
@@ -47,8 +50,9 @@ class RolePermissionSeedTest {
         verify(seedMapper).markMigration(anyString());
     }
 
+    @DisplayName("全新空库写一次种子并打标记")
     @Test
-    void 全新空库写一次种子并打标记() {
+    void freshDatabaseSeedsOnce() {
         RolePermissionMapper roleMapper = mock(RolePermissionMapper.class);
         SchemaSeedMapper seedMapper = mock(SchemaSeedMapper.class);
         when(seedMapper.hasMigration(anyString())).thenReturn(0);
@@ -62,8 +66,9 @@ class RolePermissionSeedTest {
         verify(seedMapper).markMigration(anyString());
     }
 
+    @DisplayName("已有版本标记直接跳过")
     @Test
-    void 已有版本标记直接跳过() {
+    void existingVersionMarkerSkips() {
         RolePermissionMapper roleMapper = mock(RolePermissionMapper.class);
         SchemaSeedMapper seedMapper = mock(SchemaSeedMapper.class);
         when(seedMapper.hasMigration(anyString())).thenReturn(1);

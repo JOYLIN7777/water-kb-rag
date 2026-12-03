@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.joylin.waterkb.service.DocumentIngestService;
 import com.joylin.waterkb.service.ParagraphSplitter;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * 多格式文档解析 + 入库链路测试。
@@ -62,16 +63,18 @@ class DocumentIngestServiceTest {
         }
     }
 
+    @DisplayName("支持格式列表包含常见办公格式")
     @Test
-    void 支持格式列表包含常见办公格式() {
+    void supportedFormatsContainOfficeTypes() {
         List<String> formats = DocumentIngestService.getSupportedExtensions().stream().toList();
         assertTrue(formats.containsAll(List.of(
                 "txt", "md", "pdf", "doc", "docx", "xls", "xlsx", "csv", "tsv", "pptx", "geojson")));
         assertTrue(formats.size() >= 30, "应覆盖尽可能多的格式，实际：" + formats.size());
     }
 
+    @DisplayName("geojson按纯文本解析入库")
     @Test
-    void geojson按纯文本解析入库() throws Exception {
+    void geojsonParsedAsPlainText() throws Exception {
         String geo = "{\"type\":\"FeatureCollection\",\"features\":[{\"properties\":{\"name\":\"大王滩水库管理范围线\"}}]}";
         UploadResult result = service.ingest("管理范围线.geojson", geo.getBytes(StandardCharsets.UTF_8));
         assertEquals(1, result.chunks());
@@ -79,8 +82,9 @@ class DocumentIngestServiceTest {
         assertTrue(docsCaptor.getValue().get(0).getText().contains("大王滩水库"));
     }
 
+    @DisplayName("xlsx保留表头字段语义并入向量库")
     @Test
-    void xlsx保留表头字段语义并入向量库() throws Exception {
+    void xlsxKeepsHeaderSemantics() throws Exception {
         UploadResult result = service.ingest("水情.xlsx", sampleXlsx());
 
         verify(vectorStore).add(docsCaptor.capture());
@@ -94,8 +98,9 @@ class DocumentIngestServiceTest {
         assertEquals("水情.xlsx", docsCaptor.getValue().get(0).getMetadata().get("fileName"));
     }
 
+    @DisplayName("csv保留表头且正确解析引号转义")
     @Test
-    void csv保留表头且正确解析引号转义() throws Exception {
+    void csvKeepsHeaderAndEscapesQuotes() throws Exception {
         String csv = "站点,备注\n云溪水库,\"水位 45.1,正常\"\n";
         service.ingest("水情.csv", csv.getBytes(StandardCharsets.UTF_8));
 
@@ -105,8 +110,9 @@ class DocumentIngestServiceTest {
         assertTrue(allText.contains("水位 45.1,正常"), "引号内的逗号不应被当分隔符：" + allText);
     }
 
+    @DisplayName("md文本正常入库")
     @Test
-    void md文本正常入库() throws Exception {
+    void markdownTextIngested() throws Exception {
         String md = "# 调度规程\n\n汛限水位为45.50米。\n\n opens the gate。";
         UploadResult result = service.ingest("规程.md", md.getBytes(StandardCharsets.UTF_8));
         assertEquals(1, result.chunks());
@@ -126,8 +132,9 @@ class DocumentIngestServiceTest {
         }
     }
 
+    @DisplayName("docx经Tika解析后正常入库")
     @Test
-    void docx经Tika解析后正常入库() throws Exception {
+    void docxParsedByTika() throws Exception {
         UploadResult result = service.ingest("规程.docx", sampleDocx());
 
         verify(vectorStore).add(docsCaptor.capture());
@@ -137,8 +144,9 @@ class DocumentIngestServiceTest {
         assertTrue(result.chars() > 20);
     }
 
+    @DisplayName("切片数超过批次上限时分批入库")
     @Test
-    void 切片数超过批次上限时分批入库() throws Exception {
+    void chunksExceedingBatchLimitArePersistedInBatches() throws Exception {
         // 用极小切片参数构造 >10 个切片，模拟用户上传大文档触发 DashScope batch 限制的场景
         RagProperties small = new RagProperties();
         small.setChunkMaxChars(20);
@@ -164,15 +172,17 @@ class DocumentIngestServiceTest {
         assertTrue(result.chunks() > 5, "应产生多于一个批次的切片数，实际：" + result.chunks());
     }
 
+    @DisplayName("不支持的格式直接拒绝")
     @Test
-    void 不支持的格式直接拒绝() {
+    void unsupportedFormatIsRejected() {
         assertThrows(BizException.class,
                 () -> service.ingest("恶意.exe", new byte[]{1, 2, 3}));
         verifyNoInteractions(vectorStore);
     }
 
+    @DisplayName("空文件被拒绝")
     @Test
-    void 空文件被拒绝() {
+    void emptyFileIsRejected() {
         assertThrows(BizException.class,
                 () -> service.ingest("空.txt", new byte[0]));
         verifyNoInteractions(vectorStore);
