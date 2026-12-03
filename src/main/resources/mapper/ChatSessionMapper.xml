@@ -4,7 +4,7 @@
 <mapper namespace="com.joylin.waterkb.mapper.ChatSessionMapper">
 
     <!-- 时间戳原样返回 Timestamp，由 Store 转毫秒（避免 SQL EXTRACT 的时区陷阱） -->
-    <select id="listByUser" resultType="java.util.HashMap">
+    <select id="listByUser" resultType="com.joylin.waterkb.mapper.ChatSessionRow">
         SELECT session_id AS "id", title AS "title",
                created_at AS "createdAt", updated_at AS "updatedAt"
         FROM chat_session

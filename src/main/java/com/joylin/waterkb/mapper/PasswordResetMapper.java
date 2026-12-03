@@ -26,7 +26,7 @@ public interface PasswordResetMapper {
     /**
      * 查询全部申请。
      */
-    List<Map<String, Object>> listAll();
+    List<PasswordResetRow> listAll();
 
     /**
      * 批准申请。
@@ -42,7 +42,7 @@ public interface PasswordResetMapper {
     /**
      * 查询有效重置码。
      */
-    List<Map<String, Object>> findValidCodes(@Param("username") String username);
+    List<PasswordResetCodeRow> findValidCodes(@Param("username") String username);
 
     /**
      * 标记为已使用。

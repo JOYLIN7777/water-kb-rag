@@ -1,9 +1,9 @@
 package com.joylin.waterkb.vo;
 
+import com.joylin.waterkb.vo.admin.AdminVO.AuditLogVO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 审计日志出参。
@@ -12,5 +12,5 @@ import java.util.Map;
 public record AuditLogsVO(
         @Schema(description = "租户") String tenant,
         @Schema(description = "可见范围") String scope,
-        @Schema(description = "日志列表") List<Map<String, Object>> logs) {
+        @Schema(description = "日志列表") List<AuditLogVO> logs) {
 }

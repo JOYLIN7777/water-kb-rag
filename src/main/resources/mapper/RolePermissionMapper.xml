@@ -3,11 +3,11 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.joylin.waterkb.mapper.RolePermissionMapper">
 
-    <select id="listAllPermissions" resultType="java.util.LinkedHashMap">
+    <select id="listAllPermissions" resultType="com.joylin.waterkb.mapper.RolePermissionRow">
         SELECT role, permission FROM role_permissions ORDER BY role, permission
     </select>
 
-    <select id="listAllNames" resultType="java.util.LinkedHashMap">
+    <select id="listAllNames" resultType="com.joylin.waterkb.mapper.RoleNameRow">
         SELECT role, role_name AS "roleName" FROM role_definitions
     </select>
 

@@ -11,6 +11,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.joylin.waterkb.mapper.AuditStatsRow;
 import com.joylin.waterkb.model.AuditLog;
 import com.joylin.waterkb.vo.admin.AdminVO.AuditLogVO;
 import java.time.LocalDateTime;
@@ -69,60 +70,60 @@ public class AuditService {
     /**
      * 查询审计日志：按当前租户强制过滤，只返回最近 limit 条
      */
-    public List<Map<String, Object>> recent(String tenant, int limit) {
+    public List<AuditLogVO> recent(String tenant, int limit) {
         try {
             return mapper.recent(tenant, Math.min(Math.max(limit, 1), 10000));
         } catch (Exception e) {
             log.warn("审计查询失败：{}", e.getMessage());
-            return new ArrayList<>();
+            return List.of();
         }
     }
 
     /**
      * 查询全部审计日志（审计部门专用）：不限租户，只返回最近 limit 条
      */
-    public List<Map<String, Object>> recentAll(int limit) {
+    public List<AuditLogVO> recentAll(int limit) {
         try {
             return mapper.recentAll(Math.min(Math.max(limit, 1), 10000));
         } catch (Exception e) {
             log.warn("全量审计查询失败：{}", e.getMessage());
-            return new ArrayList<>();
+            return List.of();
         }
     }
 
     /**
      * 按类型导出：login=登录/登出/刷新令牌，operation=其余业务操作；审计部门不限租户
      */
-    public List<Map<String, Object>> export(String tenant, boolean all, String type, int limit) {
+    public List<AuditLogVO> export(String tenant, boolean all, String type, int limit) {
         try {
             return mapper.export(tenant, all, type, Math.min(Math.max(limit, 1), 5000));
         } catch (Exception e) {
             log.warn("审计导出查询失败：{}", e.getMessage());
-            return new ArrayList<>();
+            return List.of();
         }
     }
 
     /**
      * 全量审计统计（审计部门专用）
      */
-    public Map<String, Object> statsAll() {
+    public AuditStatsRow statsAll() {
         try {
             return mapper.statsAll();
         } catch (Exception e) {
             log.warn("全量审计统计失败：{}", e.getMessage());
-            return Map.of("total", 0L, "denied", 0L, "errors", 0L);
+            return new AuditStatsRow();
         }
     }
 
     /**
      * 审计统计：总条数 / 拒绝数 / 错误数
      */
-    public Map<String, Object> stats(String tenant) {
+    public AuditStatsRow stats(String tenant) {
         try {
             return mapper.stats(tenant);
         } catch (Exception e) {
             log.warn("审计统计失败：{}", e.getMessage());
-            return Map.of("total", 0L, "denied", 0L, "errors", 0L);
+            return new AuditStatsRow();
         }
     }
 }
