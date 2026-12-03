@@ -4,7 +4,6 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 账号表Mapper。
@@ -12,17 +11,20 @@ import java.util.Map;
 @Mapper
 public interface UserMapper {
 
-    List<Map<String, Object>> listAll();
+    /**
+     * 全部账号。
+     */
+    List<UserRow> listAll();
 
     /**
      * 按用户名查单个账号。
      */
-    Map<String, Object> findByUsername(@Param("username") String username);
+    UserRow findByUsername(@Param("username") String username);
 
     /**
      * 按手机号查单个账号。
      */
-    Map<String, Object> findByPhone(@Param("phone") String phone);
+    UserRow findByPhone(@Param("phone") String phone);
 
     /**
      * 账号总数。
