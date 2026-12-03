@@ -357,7 +357,7 @@ public class EsIndexService {
      * 某份文档的全部切片（按 chunkIndex 升序），供后台「分片预览」树状展开。
      *
      */
-    public Map<String, Object> listChunks(String fileName) {
+    public com.joylin.waterkb.mapper.ChunkListRow listChunks(String fileName) {
         int limit = 1000;
         String dsl = """
             {"size":%d,"_source":["chunkIndex","content","uploadedAt"],
@@ -367,19 +367,19 @@ public class EsIndexService {
         JsonNode root = search(props.getIndex(), dsl);
         JsonNode hits = root.path("hits");
         int total = hits.path("total").path("value").asInt(0);
-        List<Map<String, Object>> out = new ArrayList<>();
+        List<com.joylin.waterkb.mapper.ChunkItemRow> out = new ArrayList<>();
         for (JsonNode h : hits.path("hits")) {
             JsonNode src = h.path("_source");
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("chunkIndex", src.path("chunkIndex").asInt());
-            m.put("content", src.path("content").asText(""));
-            m.put("uploadedAt", src.path("uploadedAt").asText(""));
-            out.add(m);
+            com.joylin.waterkb.mapper.ChunkItemRow item = new com.joylin.waterkb.mapper.ChunkItemRow();
+            item.setChunkIndex(src.path("chunkIndex").asInt());
+            item.setContent(src.path("content").asText(""));
+            item.setUploadedAt(src.path("uploadedAt").asText(""));
+            out.add(item);
         }
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("total", total);
-        res.put("truncated", total > out.size());
-        res.put("chunks", out);
+        com.joylin.waterkb.mapper.ChunkListRow res = new com.joylin.waterkb.mapper.ChunkListRow();
+        res.setTotal(total);
+        res.setTruncated(total > out.size());
+        res.setChunks(out);
         return res;
     }
 

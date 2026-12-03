@@ -27,8 +27,8 @@ public class VectorStoreAdminRepository {
      * 同名文档在不同部门是独立条目（fileName 相同但 tenantId 不同），
      * 前端据此显示部门徽标、删除时后端也按部门范围拦截。
      */
-    public List<Map<String, Object>> listDocuments() {
-        List<Map<String, Object>> out = new ArrayList<>();
+    public List<DocumentSummaryRow> listDocuments() {
+        List<DocumentSummaryRow> out = new ArrayList<>();
         try {
             JsonNode buckets = es.listDocuments();
             Iterator<JsonNode> it = buckets.elements();
@@ -44,15 +44,15 @@ public class VectorStoreAdminRepository {
                         subtree = true;
                     }
                 }
-                Map<String, Object> row = new LinkedHashMap<>();
                 String fullName = key.path("f").asText();
-                row.put("fileName", fullName);
-                row.put("displayName", fullName.substring(fullName.lastIndexOf('/') + 1));
-                row.put("chunks", b.path("doc_count").asInt());
-                row.put("uploadedAt", b.path("latest").path("value_as_string").asText(""));
-                row.put("ownerUser", owner.isEmpty() ? "" : owner.get(0).path("key").asText());
-                row.put("tenantId", tenantId);
-                row.put("visibleSubtree", subtree);
+                DocumentSummaryRow row = new DocumentSummaryRow();
+                row.setFileName(fullName);
+                row.setDisplayName(fullName.substring(fullName.lastIndexOf('/') + 1));
+                row.setChunks(b.path("doc_count").asInt());
+                row.setUploadedAt(b.path("latest").path("value_as_string").asText(""));
+                row.setOwnerUser(owner.isEmpty() ? "" : owner.get(0).path("key").asText());
+                row.setTenantId(tenantId);
+                row.setVisibleSubtree(subtree);
                 out.add(row);
             }
         } catch (Exception e) {
@@ -75,12 +75,15 @@ public class VectorStoreAdminRepository {
     /**
      * 单份文档的全部切片（供分片树状预览）
      */
-    public Map<String, Object> listChunks(String fileName) {
+    public ChunkListRow listChunks(String fileName) {
         try {
             return es.listChunks(fileName);
         } catch (Exception e) {
-            // ES 未就绪时返回空结果，不让接口 500
-            return Map.of("total", 0, "truncated", false, "chunks", List.of());
+            ChunkListRow empty = new ChunkListRow();
+            empty.setTotal(0);
+            empty.setTruncated(false);
+            empty.setChunks(List.of());
+            return empty;
         }
     }
 }

@@ -1,10 +1,8 @@
 package com.joylin.waterkb.mapper;
 
+import com.joylin.waterkb.dto.admin.PermNodeSeedDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-
-import java.util.List;
-import java.util.Map;
 
 /**
  * 启动种子与数据对账数据访问。
@@ -15,12 +13,12 @@ public interface SchemaSeedMapper {
     /**
      * 首次写入内置权限节点。
      */
-    int seedPermissionNode(Map<String, Object> node);
+    int seedPermissionNode(PermNodeSeedDTO node);
 
     /**
      * 重排内置节点结构。
      */
-    int syncPermissionNode(Map<String, Object> node);
+    int syncPermissionNode(PermNodeSeedDTO node);
 
     /**
      * 权限节点改名。
