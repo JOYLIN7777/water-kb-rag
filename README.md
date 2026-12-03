@@ -78,7 +78,7 @@ flowchart LR
 
 ## 快速启动
 
-前置：JDK 17、Maven 3.8+、Node.js 20+、Docker Desktop、本机 Redis（6379）。前端在 `mvn package` 时自动构建（`-DskipFrontend=true` 可跳过）。
+前置：JDK 17、Maven 3.8+、Node.js 20+、Docker Desktop、本机 Redis（6379）。前端在 `mvn package` 时自动构建并输出到 `src/main/resources/static/`——该目录不入库，由构建生成，因此全新克隆后请直接跑完整 `mvn package`。
 
 ### 方式 A：全部容器化部署（推荐演示）
 
@@ -162,7 +162,8 @@ docker compose up -d --build app  # 代码改动后：重新 package + 重建镜
 > `npm install` 若报 `EPERM`（全局 npm 缓存目录无写权限，常见于公司机器），改用工作区缓存：
 > `npm install --cache ./.npm-cache`（`.npm-cache` 已加入 .gitignore）。
 >
-> 前端构建产物已随 `mvn package` 输出到 `src/main/resources/static/`，只启动后端即可访问 `http://localhost:18080`。
+> 前端构建产物由 `mvn package` 输出到 `src/main/resources/static/`（已加入 `.gitignore`），只启动后端即可访问 `http://localhost:18080`。
+> `-DskipFrontend=true` 仅用于已有产物的场景（如 CI 的集成测试）；全新克隆跳过前端会导致页面 404。
 
 ### 接口示例
 
