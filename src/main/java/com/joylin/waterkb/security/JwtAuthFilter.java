@@ -5,6 +5,8 @@ import static com.joylin.waterkb.common.ErrorCode.UNAUTHORIZED;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.service.AuditService;
+import com.joylin.waterkb.vo.Response;
+import org.slf4j.MDC;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -85,10 +87,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 }
                 request.setAttribute(UserContext.JWT_PRINCIPAL, principal);
                 // 日志按人和租户可查
-                org.slf4j.MDC.put("userId", principal.userId());
-                org.slf4j.MDC.put("tenantId", principal.tenantId());
+                MDC.put("userId", principal.userId());
+                MDC.put("tenantId", principal.tenantId());
                 try { chain.doFilter(request, response); }
-                finally { org.slf4j.MDC.remove("userId"); org.slf4j.MDC.remove("tenantId"); }
+                finally { MDC.remove("userId"); MDC.remove("tenantId"); }
                 return;
             }
             reject(request, response, "Authentication is disabled");
@@ -119,6 +121,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         response.setCharacterEncoding("UTF-8");
         // 日志保留英文原因便于排查，响应给用户用中文友好提示
         String userMessage = "登录已过期或无效，请重新登录";
-        mapper.writeValue(response.getWriter(), com.joylin.waterkb.vo.ApiResponse.error(UNAUTHORIZED, userMessage));
+        mapper.writeValue(response.getWriter(), Response.error(UNAUTHORIZED, userMessage));
     }
 }

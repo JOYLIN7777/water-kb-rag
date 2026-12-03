@@ -1,16 +1,18 @@
 package com.joylin.waterkb.controller;
 
+import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.dto.ContextWindowUpdateDTO;
 import com.joylin.waterkb.model.ModelConfig;
-import com.joylin.waterkb.vo.MessageVO;
+import com.joylin.waterkb.vo.ModelActionVO;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.service.ModelRegistry;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 模型配置管理接口（作品集重点：模型可插拔、数据出域可控的落地证据）。
@@ -43,9 +45,10 @@ public class ModelController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ModelConfig> get(@PathVariable long id) {
+    public ModelConfig get(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
-        return c == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(masked(c));
+        if (c == null) throw BizException.notFound("模型配置不存在：" + id);
+        return masked(c);
     }
 
     /**
@@ -74,20 +77,20 @@ public class ModelController {
 
     @PostMapping
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO create(@RequestBody ModelConfig body) {
+    public ModelActionVO create(@RequestBody ModelConfig body) {
         validate(body);
         repository.insert(body.getName(), body.getType(), body.getBaseUrl(), body.getApiKey(),
                 body.getModel(), body.getDimensions(), false, body.getContextWindow(), body.getContextWindows());
-        return new MessageVO("模型配置已创建", null, null, null, body.getName(), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ModelActionVO("模型配置已创建", null, body.getName(), null, null, null);
     }
 
     @PutMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO update(@PathVariable long id, @RequestBody ModelConfig body) {
+    public ModelActionVO update(@PathVariable long id, @RequestBody ModelConfig body) {
         validate(body);
         if (repository.update(id, body.getName(), body.getType(), body.getBaseUrl(), body.getApiKey(),
                 body.getModel(), body.getDimensions(), body.isEnabled(), body.getContextWindow(), body.getContextWindows()) == 0) {
-            throw new IllegalArgumentException("模型配置不存在：" + id);
+            throw BizException.notFound("模型配置不存在：" + id);
         }
         // 改的是激活配置 → 缓存与代理一起刷新；如果顺手禁用了它，必须同时取消激活，
         // 否则外面列表仍显示「使用中」，代理还在调一个禁用模型。
@@ -96,17 +99,17 @@ public class ModelController {
             if (!current.isEnabled()) repository.deactivate(id);
             registry.invalidate();
         }
-        return new MessageVO("模型配置已更新", null, id, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ModelActionVO("模型配置已更新", id, null, null, null, null);
     }
 
     @DeleteMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO delete(@PathVariable long id) {
+    public ModelActionVO delete(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
-        if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
-        if (c.isActive()) throw new IllegalArgumentException("不能删除正在使用的模型，请先激活其他配置");
+        if (c == null) throw BizException.notFound("模型配置不存在：" + id);
+        if (c.isActive()) throw BizException.conflict("不能删除正在使用的模型，请先激活其他配置");
         repository.delete(id);
-        return new MessageVO("已删除", null, id, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ModelActionVO("已删除", id, null, null, null, null);
     }
 
     /**
@@ -119,28 +122,25 @@ public class ModelController {
      */
     @PutMapping("/{id}/context-window")
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO updateContextWindow(@PathVariable long id,
-                                                   @RequestBody Map<String, Object> body) {
-        Object raw = body.get("contextWindow");
-        Integer window = raw instanceof Number n ? n.intValue()
-                : raw == null ? null : Integer.parseInt(String.valueOf(raw));
-        if (repository.updateContextWindow(id, window) == 0) {
-            throw new IllegalArgumentException("模型配置不存在：" + id);
+    public ModelActionVO updateContextWindow(@PathVariable long id,
+                                                   @Valid @RequestBody ContextWindowUpdateDTO body) {
+        if (repository.updateContextWindow(id, body.contextWindow()) == 0) {
+            throw BizException.notFound("模型配置不存在：" + id);
         }
         registry.invalidate();
-        return new MessageVO("上下文窗口已更新", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, window, null, null, null, null);
+        return new ModelActionVO("上下文窗口已更新", null, null, null, body.contextWindow(), null);
     }
 
     @PostMapping("/{id}/activate")
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO activate(@PathVariable long id) {
+    public ModelActionVO activate(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
-        if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
-        if (!c.isEnabled()) throw new IllegalArgumentException("该配置已禁用，无法激活");
+        if (c == null) throw BizException.notFound("模型配置不存在：" + id);
+        if (!c.isEnabled()) throw BizException.conflict("该配置已禁用，无法激活");
         registry.validateBeforeActivate(c);
-        if (repository.activate(id) == 0) throw new IllegalArgumentException("激活失败：" + id);
+        if (repository.activate(id) == 0) throw BizException.notFound("激活失败：" + id);
         registry.invalidate();
-        return new MessageVO("已激活：" + c.getName(), null, null, null, null, null, c.getType(), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ModelActionVO("已激活：" + c.getName(), null, null, c.getType(), null, null);
     }
 
     /**
@@ -150,13 +150,13 @@ public class ModelController {
      */
     @PostMapping("/{id}/set-default")
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO setDefault(@PathVariable long id) {
+    public ModelActionVO setDefault(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
-        if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
-        if (!c.isEnabled()) throw new IllegalArgumentException("已禁用的模型不能设为默认");
-        if (repository.setDefault(id) == 0) throw new IllegalArgumentException("设置失败：" + id);
+        if (c == null) throw BizException.notFound("模型配置不存在：" + id);
+        if (!c.isEnabled()) throw BizException.conflict("已禁用的模型不能设为默认");
+        if (repository.setDefault(id) == 0) throw BizException.notFound("设置失败：" + id);
         registry.invalidate();
-        return new MessageVO("已设为全局默认：" + c.getName(), null, id, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ModelActionVO("已设为全局默认：" + c.getName(), id, null, null, null, null);
     }
 
     /**
@@ -166,12 +166,12 @@ public class ModelController {
      */
     @PostMapping("/{id}/deactivate")
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO deactivate(@PathVariable long id) {
+    public ModelActionVO deactivate(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
-        if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
-        if (repository.deactivate(id) == 0) throw new IllegalArgumentException("取消激活失败：" + id);
+        if (c == null) throw BizException.notFound("模型配置不存在：" + id);
+        if (repository.deactivate(id) == 0) throw BizException.notFound("取消激活失败：" + id);
         registry.invalidate();
-        return new MessageVO("已取消激活：" + c.getName(), null, null, null, null, null, c.getType(), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ModelActionVO("已取消激活：" + c.getName(), null, null, c.getType(), null, null);
     }
 
     /**
@@ -184,35 +184,36 @@ public class ModelController {
      */
     @PostMapping("/test")
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO testDraft(@RequestBody ModelConfig body) {
+    public ModelActionVO testDraft(@RequestBody ModelConfig body) {
         validate(body);
         String result = registry.test(body);
-        return new MessageVO(null, null, null, null, body.getName(), null, body.getType(), null, null, null, null, null, null, null, null, null, null, null, result == null ? "测试失败" : result, null, null, null);
+        return new ModelActionVO(null, null, body.getName(), body.getType(), null,
+                result == null ? "测试失败" : result);
     }
 
     @PostMapping("/{id}/test")
     @RequirePermission(Permission.MODEL_WRITE)
-    public MessageVO test(@PathVariable long id) {
+    public ModelActionVO test(@PathVariable long id) {
         ModelConfig c = repository.findById(id);
-        if (c == null) throw new IllegalArgumentException("模型配置不存在：" + id);
+        if (c == null) throw BizException.notFound("模型配置不存在：" + id);
         String result = registry.test(c);
         // 测试成功即解除跳过；测试失败立即标记，后续提问直接走其它可用模型
         if (result != null && result.startsWith("OK")) registry.markSuccess(id);
         else registry.markFailure(id);
-        return new MessageVO(null, null, null, null, c.getName(), null, c.getType(), null, null, null, null, null, null, null, null, null, null, null, result, null, null, null);
+        return new ModelActionVO(null, null, c.getName(), c.getType(), null, result);
     }
 
     private void validate(ModelConfig c) {
-        if (c.getName() == null || c.getName().isBlank()) throw new IllegalArgumentException("名称不能为空");
+        if (c.getName() == null || c.getName().isBlank()) throw BizException.badRequest("名称不能为空");
         if (!"CHAT".equalsIgnoreCase(c.getType()) && !"EMBEDDING".equalsIgnoreCase(c.getType())) {
-            throw new IllegalArgumentException("type 只能是 CHAT 或 EMBEDDING");
+            throw BizException.badRequest("type 只能是 CHAT 或 EMBEDDING");
         }
         if (c.getBaseUrl() == null || !c.getBaseUrl().startsWith("http")) {
-            throw new IllegalArgumentException("base-url 必须以 http:// 或 https:// 开头");
+            throw BizException.badRequest("base-url 必须以 http:// 或 https:// 开头");
         }
-        if (c.getModel() == null || c.getModel().isBlank()) throw new IllegalArgumentException("模型名不能为空");
+        if (c.getModel() == null || c.getModel().isBlank()) throw BizException.badRequest("模型名不能为空");
         if ("EMBEDDING".equalsIgnoreCase(c.getType()) && c.getDimensions() == null) {
-            throw new IllegalArgumentException("EMBEDDING 配置必须填写维度");
+            throw BizException.badRequest("EMBEDDING 配置必须填写维度");
         }
     }
 }

@@ -114,7 +114,14 @@ export default function UsersPanel() {
     // 先本地乐观更新，失败再回滚：开关是高频操作，等接口回来才动会显得卡
     setUsers(list => list.map(x => x.username === u.username ? { ...x, enabled } : x))
     try {
-      await adminApi.updateUser(u.username, { enabled })
+      await adminApi.updateUser(u.username, {
+        displayName: u.displayName || u.username,
+        tenant: u.tenant,
+        groups: u.groups || [],
+        enabled,
+        gender: u.gender,
+        phone: u.phone
+      })
       message.success(enabled ? '已启用' : '已停用')
     } catch (e: unknown) {
       setUsers(list => list.map(x => x.username === u.username ? { ...x, enabled: !enabled } : x))

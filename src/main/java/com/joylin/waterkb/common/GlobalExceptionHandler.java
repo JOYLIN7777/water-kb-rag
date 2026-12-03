@@ -2,23 +2,26 @@ package com.joylin.waterkb.common;
 
 import static com.joylin.waterkb.common.ErrorCode.*;
 
+import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.vo.Response;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.boot.autoconfigure.web.servlet.MultipartProperties;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindException;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.validation.BindException;
-
-import com.joylin.waterkb.vo.ErrorResponseVO;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
- * 全局异常处理：统一返回 {code, message} 结构与真实 HTTP 状态码。
+ * 全局异常处理：统一返回 Response 结构，并按业务码设置 HTTP 状态。
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -26,7 +29,7 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /**
-     * multipart 配置（用于超限提示动态显示真实上限，避免提示文案与配置脱节）
+     * multipart 配置，用于超限提示显示真实上限。
      */
     private final MultipartProperties multipartProperties;
 
@@ -35,93 +38,111 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 业务校验类错误：400
+     * 业务异常。
+     */
+    @ExceptionHandler(BizException.class)
+    public Response<Void> handleBiz(BizException e, HttpServletResponse response) {
+        response.setStatus(httpStatusOf(e.code()));
+        return Response.error(e.code(), e.getMessage());
+    }
+
+    /**
+     * 业务校验类参数错误。
      */
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponseVO> handleBadRequest(IllegalArgumentException e) {
-        return ResponseEntity.badRequest().body(new ErrorResponseVO(INVALID_ARGUMENT, e.getMessage()));
+    public Response<Void> handleBadRequest(IllegalArgumentException e, HttpServletResponse response) {
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
+        return Response.error(INVALID_ARGUMENT, e.getMessage());
     }
 
     /**
-     * 参数校验失败：400（取首条校验消息，避免前端拿到一堆字段错误）
+     * 参数校验失败。
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponseVO> handleValid(MethodArgumentNotValidException e) {
-        String msg = e.getBindingResult().getAllErrors().isEmpty() ? "参数校验失败"
-                : e.getBindingResult().getAllErrors().get(0).getDefaultMessage();
-        return ResponseEntity.badRequest().body(new ErrorResponseVO(INVALID_ARGUMENT, msg == null ? "参数校验失败" : msg));
+    public Response<Void> handleValid(MethodArgumentNotValidException e, HttpServletResponse response) {
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
+        return Response.error(INVALID_ARGUMENT, firstError(e.getBindingResult(), "参数校验失败"));
     }
 
     /**
-     * 参数绑定失败：400
+     * 参数绑定失败。
      */
     @ExceptionHandler(BindException.class)
-    public ResponseEntity<ErrorResponseVO> handleBind(BindException e) {
-        String msg = e.getBindingResult().getAllErrors().isEmpty() ? "参数绑定失败"
-                : e.getBindingResult().getAllErrors().get(0).getDefaultMessage();
-        return ResponseEntity.badRequest().body(new ErrorResponseVO(INVALID_ARGUMENT, msg == null ? "参数绑定失败" : msg));
+    public Response<Void> handleBind(BindException e, HttpServletResponse response) {
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
+        return Response.error(INVALID_ARGUMENT, firstError(e.getBindingResult(), "参数绑定失败"));
     }
 
     /**
-     * 状态冲突：409（Service 层 IllegalStateException 明确表达业务状态不对）
+     * 业务状态冲突。
      */
     @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<ErrorResponseVO> handleState(IllegalStateException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ErrorResponseVO(HttpStatus.CONFLICT.value(), e.getMessage() == null ? "状态冲突" : e.getMessage()));
+    public Response<Void> handleState(IllegalStateException e, HttpServletResponse response) {
+        response.setStatus(HttpStatus.CONFLICT.value());
+        return Response.error(HttpStatus.CONFLICT.value(),
+                e.getMessage() == null ? "状态冲突" : e.getMessage());
     }
 
     /**
-     * 数据完整性冲突：409（唯一约束、外键约束等）
+     * 数据完整性冲突。
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponseVO> handleIntegrity(DataIntegrityViolationException e) {
+    public Response<Void> handleIntegrity(DataIntegrityViolationException e, HttpServletResponse response) {
         log.warn("数据完整性冲突：{}", e.getMessage());
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ErrorResponseVO(HttpStatus.CONFLICT.value(), "数据已存在或关联冲突"));
+        response.setStatus(HttpStatus.CONFLICT.value());
+        return Response.error(HttpStatus.CONFLICT.value(), "数据已存在或关联冲突");
     }
 
     /**
-     * 上传文件超限：413（上限文案动态读取并格式化为可读单位，避免出现 524288000B 这种原始字节数）
+     * 上传文件超限。
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ErrorResponseVO> handleMaxUpload(MaxUploadSizeExceededException e) {
+    public Response<Void> handleMaxUpload(MaxUploadSizeExceededException e, HttpServletResponse response) {
         var max = multipartProperties.getMaxFileSize();
         String readable = max.toGigabytes() >= 1 ? max.toGigabytes() + "GB" : max.toMegabytes() + "MB";
-        return ResponseEntity.status(UPLOAD_TOO_LARGE).body(new ErrorResponseVO(UPLOAD_TOO_LARGE,
-                "文件超过大小限制（上限 " + readable + "）"));
+        response.setStatus(UPLOAD_TOO_LARGE);
+        return Response.error(UPLOAD_TOO_LARGE, "文件超过大小限制（上限 " + readable + "）");
     }
 
     /**
-     * 大模型 API 调用失败：502。
-     * 原始 message 可能含 base URL、密钥片段或内网拓扑，绝不能直接回前端；
-     * 详情只写服务端日志（带堆栈），用户凭 requestId 让管理员定位。
+     * 大模型接口调用失败，原始信息只写日志。
      */
     @ExceptionHandler(NonTransientAiException.class)
-    public ResponseEntity<ErrorResponseVO> handleAiError(NonTransientAiException e) {
-        log.error("大模型接口调用失败（requestId={}）：{}", org.slf4j.MDC.get("requestId"), e.getMessage(), e);
-        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                .body(new ErrorResponseVO(AI_UPSTREAM, "大模型服务暂时不可用，请稍后重试"));
+    public Response<Void> handleAiError(NonTransientAiException e, HttpServletResponse response) {
+        log.error("大模型接口调用失败（requestId={}）：{}", MDC.get("requestId"), e.getMessage(), e);
+        response.setStatus(HttpStatus.BAD_GATEWAY.value());
+        return Response.error(AI_UPSTREAM, "大模型服务暂时不可用，请稍后重试");
     }
 
     /**
-     * 静态资源不存在（例如已删除的旧页面）应返回 404，不要被兜底成 500
+     * 静态资源不存在。
      */
-    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
-    public ResponseEntity<ErrorResponseVO> handleNoResource(Exception e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponseVO(NOT_FOUND, "页面不存在或已下线"));
+    @ExceptionHandler(NoResourceFoundException.class)
+    public Response<Void> handleNoResource(NoResourceFoundException e, HttpServletResponse response) {
+        response.setStatus(HttpStatus.NOT_FOUND.value());
+        return Response.error(NOT_FOUND, "页面不存在或已下线");
     }
 
     /**
-     * 兜底：500（必须把异常打进日志，否则排查时无迹可循）
+     * 兜底异常。
      */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponseVO> handleOther(Exception e) {
+    public Response<Void> handleOther(Exception e, HttpServletResponse response) {
         log.error("未处理异常：{}", e.getMessage(), e);
-        // 响应头带 requestId：用户报错时把它贴过来，就能查到对应日志与审计行
-        return ResponseEntity.internalServerError()
-                .header("X-Request-Id", org.slf4j.MDC.get("requestId") == null ? "" : org.slf4j.MDC.get("requestId"))
-                .body(new ErrorResponseVO(INTERNAL, "服务内部异常，请稍后重试"));
+        response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        String requestId = MDC.get("requestId");
+        if (requestId != null) {
+            response.setHeader("X-Request-Id", requestId);
+        }
+        return Response.error(INTERNAL, "服务内部异常，请稍后重试");
+    }
+
+    private static String firstError(BindingResult result, String fallback) {
+        String msg = result.getAllErrors().isEmpty() ? fallback : result.getAllErrors().get(0).getDefaultMessage();
+        return msg == null ? fallback : msg;
+    }
+
+    private static int httpStatusOf(int code) {
+        return HttpStatus.resolve(code) == null ? HttpStatus.BAD_REQUEST.value() : code;
     }
 }

@@ -4,6 +4,7 @@ import static com.joylin.waterkb.common.ErrorCode.FORBIDDEN;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.service.AuditService;
+import com.joylin.waterkb.vo.Response;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -57,7 +58,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        mapper.writeValue(response.getWriter(), com.joylin.waterkb.vo.ApiResponse.error(FORBIDDEN, "没有操作权限"));
+        mapper.writeValue(response.getWriter(), Response.error(FORBIDDEN, "没有操作权限"));
         return false;
     }
 }

@@ -1,5 +1,6 @@
 package com.joylin.waterkb.rag;
 
+import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.config.RagProperties;
 import com.joylin.waterkb.vo.UploadResult;
 import org.apache.poi.ss.usermodel.Cell;
@@ -165,14 +166,14 @@ class DocumentIngestServiceTest {
 
     @Test
     void 不支持的格式直接拒绝() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(BizException.class,
                 () -> service.ingest("恶意.exe", new byte[]{1, 2, 3}));
         verifyNoInteractions(vectorStore);
     }
 
     @Test
     void 空文件被拒绝() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(BizException.class,
                 () -> service.ingest("空.txt", new byte[0]));
         verifyNoInteractions(vectorStore);
     }

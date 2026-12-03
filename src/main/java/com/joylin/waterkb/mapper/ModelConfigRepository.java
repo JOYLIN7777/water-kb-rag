@@ -1,5 +1,6 @@
 package com.joylin.waterkb.mapper;
 
+import com.joylin.waterkb.common.exception.BizException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -138,7 +139,7 @@ public class ModelConfigRepository {
      */
     public int updateContextWindow(long id, Integer contextWindow) {
         if (contextWindow == null || contextWindow <= 0) {
-            throw new IllegalArgumentException("上下文窗口必须为正整数");
+            throw BizException.badRequest("上下文窗口必须为正整数");
         }
         return mapper.updateContextWindow(id, contextWindow);
     }

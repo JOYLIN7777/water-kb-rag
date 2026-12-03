@@ -5,9 +5,11 @@ import com.joylin.waterkb.dto.sqltool.SqlToolSaveDTO;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.service.SqlToolService;
+import com.joylin.waterkb.vo.DeleteResultVO;
 import com.joylin.waterkb.vo.sqltool.DatasourceVO;
 import com.joylin.waterkb.vo.sqltool.SqlToolVO;
 import com.joylin.waterkb.vo.sqltool.SqlValidateVO;
+import com.joylin.waterkb.vo.system.SystemVO.SqlTablesVO;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,7 +42,12 @@ public class SqlToolController {
     public SqlToolVO get(@PathVariable long id) { return service.findTool(id); }
 
     @GetMapping("/tables")
-    public Map<String, Object> tables() { return service.listTables(); }
+    public SqlTablesVO tables() {
+        Map<String, Object> tables = service.listTables();
+        List<String> names = tables.get("tables") instanceof List<?> list
+                ? list.stream().map(String::valueOf).toList() : List.of();
+        return new SqlTablesVO(String.valueOf(tables.get("source")), names);
+    }
 
     @PostMapping("/validate")
     public SqlValidateVO validate(@Valid @RequestBody SqlToolSaveDTO dto) { return service.validate(dto); }
@@ -57,9 +64,9 @@ public class SqlToolController {
 
     @DeleteMapping("/{id}")
     @RequirePermission(Permission.SQL_TOOL_WRITE)
-    public com.joylin.waterkb.vo.MessageVO delete(@PathVariable long id) {
+    public DeleteResultVO delete(@PathVariable long id) {
         service.delete(id);
-        return new com.joylin.waterkb.vo.MessageVO(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true, null);
+        return new DeleteResultVO("SQL 工具已删除", true);
     }
 
     @GetMapping("/datasource")

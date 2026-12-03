@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.common.exception.BizException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -123,7 +124,7 @@ public class ModelRegistry {
      */
     public ChatModel currentChatModel() {
         ModelConfig c = repository.findActive("CHAT");
-        if (c == null) throw new IllegalStateException("未配置激活的 CHAT 模型，请到「模型配置」页激活一个");
+        if (c == null) throw BizException.badRequest("未配置激活的 CHAT 模型，请到「模型配置」页激活一个");
         return chatModel(c);
     }
 
@@ -203,7 +204,7 @@ public class ModelRegistry {
         if (actual == null) return; // 空表：以配置维度为准
         int wanted = c.getDimensions() == null ? -1 : c.getDimensions();
         if (wanted != actual) {
-            throw new IllegalArgumentException("维度不兼容：向量库当前为 " + actual + " 维，该模型为 " + wanted +
+            throw BizException.badRequest("维度不兼容：向量库当前为 " + actual + " 维，该模型为 " + wanted +
                     " 维。切换需先清空并重建向量库（会丢失全部已入库文档），请在管理页确认后再操作");
         }
     }
@@ -252,7 +253,7 @@ public class ModelRegistry {
         base = base.replaceAll("/v1/chat/completions/?$", "")
                    .replaceAll("/chat/completions/?$", "")
                    .replaceAll("/v1/?$", "");
-        if (base.isEmpty()) throw new IllegalArgumentException("模型服务地址不能为空");
+        if (base.isEmpty()) throw BizException.badRequest("模型服务地址不能为空");
         return OpenAiApi.builder()
                 .baseUrl(base)
                 .apiKey(key)

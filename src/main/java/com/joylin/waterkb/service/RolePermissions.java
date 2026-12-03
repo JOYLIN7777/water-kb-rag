@@ -1,5 +1,7 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.common.exception.BizException;
+import org.springframework.transaction.annotation.Transactional;
 import com.joylin.waterkb.mapper.RolePermissionMapper;
 import com.joylin.waterkb.common.RoleSeeds;
 
@@ -188,14 +190,14 @@ public class RolePermissions {
      * 事务保证「删旧权限+插新权限+改名」原子性；内存视图在提交后重建，
      * 避免中途失败把残缺权限载入内存、下一次请求就按错误权限鉴权。
      */
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public void setPermissions(String role, List<String> permissions, String displayName) {
         String name = normalize(role);
-        if (name.isEmpty()) throw new IllegalArgumentException("角色名不能为空");
-        if (name.equals("admin")) throw new IllegalArgumentException("管理员角色拥有全部权限，不可修改");
+        if (name.isEmpty()) throw BizException.badRequest("角色名不能为空");
+        if (name.equals("admin")) throw BizException.forbidden("管理员角色拥有全部权限，不可修改");
         if (permissions == null || permissions.stream().anyMatch(p ->
                 catalog == null ? !Permission.ALL.contains(p) : !catalog.exists(p))) {
-            throw new IllegalArgumentException("存在不合法的权限码");
+            throw BizException.badRequest("存在不合法的权限码");
         }
         if (mapper == null) throw new IllegalStateException("当前环境无数据库，角色权限不可配置");
         mapper.deletePermissions(name);
@@ -224,7 +226,7 @@ public class RolePermissions {
      */
     public boolean deleteRole(String role) {
         String name = normalize(role);
-        if (name.equals("admin")) throw new IllegalArgumentException("管理员角色不可删除");
+        if (name.equals("admin")) throw BizException.forbidden("管理员角色不可删除");
         if (mapper == null) throw new IllegalStateException("当前环境无数据库，角色权限不可配置");
         int rows = mapper.deletePermissions(name);
         mapper.deleteName(name);

@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service.impl;
 
+import com.joylin.waterkb.common.exception.BizException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.constant.SqlToolConstant;
 import com.joylin.waterkb.datasource.WaterDataProvider;
@@ -55,7 +56,7 @@ public class SqlToolServiceImpl implements SqlToolService {
     @Override
     public SqlToolVO findTool(long id) {
         SqlTool tool = mapper.findById(id);
-        if (tool == null) throw new IllegalArgumentException("SQL 工具不存在：" + id);
+        if (tool == null) throw BizException.notFound("SQL 工具不存在：" + id);
         return toVO(tool);
     }
 
@@ -81,7 +82,7 @@ public class SqlToolServiceImpl implements SqlToolService {
 
     @Override
     public SqlToolVO edit(long id, SqlToolSaveDTO dto) {
-        if (mapper.findById(id) == null) throw new IllegalArgumentException("SQL 工具不存在：" + id);
+        if (mapper.findById(id) == null) throw BizException.notFound("SQL 工具不存在：" + id);
         checkTool(dto);
         SqlTool tool = new SqlTool();
         apply(dto, tool);
@@ -93,7 +94,7 @@ public class SqlToolServiceImpl implements SqlToolService {
 
     @Override
     public void delete(long id) {
-        if (mapper.delete(id) == 0) throw new IllegalArgumentException("SQL 工具不存在：" + id);
+        if (mapper.delete(id) == 0) throw BizException.notFound("SQL 工具不存在：" + id);
     }
 
     @Override
@@ -125,11 +126,11 @@ public class SqlToolServiceImpl implements SqlToolService {
     public DatasourceVO saveDatasource(DatasourceSaveDTO dto) {
         String type = dto.getSourceType();
         if (!SqlToolConstant.SOURCE_TYPES.contains(type)) {
-            throw new IllegalArgumentException("数据源类型只能是 jdbc/http");
+            throw BizException.badRequest("数据源类型只能是 jdbc/http");
         }
         int maxRows = dto.getMaxRows() == null ? SqlToolConstant.DEFAULT_MAX_ROWS : dto.getMaxRows();
         if (maxRows <= 0 || maxRows > SqlToolConstant.MAX_ROWS_LIMIT) {
-            throw new IllegalArgumentException("最大返回行数须在 1 到 " + SqlToolConstant.MAX_ROWS_LIMIT + " 之间");
+            throw BizException.badRequest("最大返回行数须在 1 到 " + SqlToolConstant.MAX_ROWS_LIMIT + " 之间");
         }
         String configJson = restoreSecrets(dto.getConfigJson());
         SqlDatasource old = mapper.findDatasource();
@@ -149,10 +150,10 @@ public class SqlToolServiceImpl implements SqlToolService {
      */
     private void checkTool(SqlToolSaveDTO dto) {
         if (dto.getSqlTemplate() == null || dto.getSqlTemplate().isBlank()) {
-            throw new IllegalArgumentException("SQL 模板不能为空");
+            throw BizException.badRequest("SQL 模板不能为空");
         }
         SqlGuard.Result result = sqlGuard.check(fillParams(dto.getSqlTemplate(), dto.getParamsJson()));
-        if (!result.ok()) throw new IllegalArgumentException("SQL 模板不合法：" + result.reason());
+        if (!result.ok()) throw BizException.badRequest("SQL 模板不合法：" + result.reason());
     }
 
     /**

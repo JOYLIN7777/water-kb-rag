@@ -1,5 +1,6 @@
 package com.joylin.waterkb.mapper;
 
+import com.joylin.waterkb.common.exception.BizException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -217,9 +218,9 @@ public class UserStore {
         if (u == null) return false;
         String p = nvl(phone);
         if (!p.isEmpty()) {
-            if (!p.matches("\\d{11}")) throw new IllegalArgumentException("手机号必须是 11 位数字");
+            if (!p.matches("\\d{11}")) throw BizException.badRequest("手机号必须是 11 位数字");
             boolean taken = users.values().stream().anyMatch(a -> !a.username().equals(name) && p.equals(a.phone()));
-            if (taken) throw new IllegalArgumentException("该手机号已被其他账号使用");
+            if (taken) throw BizException.conflict("该手机号已被其他账号使用");
         }
         UserAccount next = new UserAccount(u.username(), u.passwordHash(), u.groups(), u.tenant(),
                 u.displayName(), u.enabled(), nvl(gender), p, nvl(avatar));

@@ -1,18 +1,18 @@
 package com.joylin.waterkb.controller;
 
-import com.joylin.waterkb.service.EsIndexService;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
+import com.joylin.waterkb.service.EsIndexService;
+import com.joylin.waterkb.vo.system.SystemVO.HealthComponentsVO;
+import com.joylin.waterkb.vo.system.SystemVO.HealthVO;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 /**
- * 综合健康检查：把 ES / PostgreSQL / Redis 三个依赖的状态一次返回，
- * 供运维和前端状态胶囊使用。原 /api/search/health 保持兼容（只看 ES）。
+ * 综合健康检查：一次返回 ES、PostgreSQL、Redis 的连通状态。
  */
 @RestController
 @RequestMapping("/api/health")
@@ -29,24 +29,25 @@ public class HealthController {
     }
 
     @GetMapping
-    public Map<String, Object> health() {
-        Map<String, Object> components = new LinkedHashMap<>();
-        components.put("es", probe(es::healthy));
-        components.put("db", probe(() -> {
-            return seedMapper.ping() == 1;
-        }));
-        components.put("redis", probe(() -> {
-            redis.hasKey("__health_probe__");
-            return true;
-        }));
-        boolean allUp = components.values().stream().allMatch(v -> Boolean.TRUE.equals(v));
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("status", allUp ? "UP" : "DOWN");
-        result.put("components", components);
-        return result;
+    public HealthVO health() {
+        HealthComponentsVO components = new HealthComponentsVO(
+                probe(es::healthy),
+                probe(() -> seedMapper.ping() == 1),
+                probe(() -> {
+                    redis.hasKey("__health_probe__");
+                    return true;
+                }));
+        boolean allUp = Boolean.TRUE.equals(components.es())
+                && Boolean.TRUE.equals(components.db())
+                && Boolean.TRUE.equals(components.redis());
+        return new HealthVO(allUp ? "UP" : "DOWN", components);
     }
 
-    private boolean probe(java.util.function.BooleanSupplier p) {
-        try { return p.getAsBoolean(); } catch (Exception e) { return false; }
+    private boolean probe(BooleanSupplier p) {
+        try {
+            return p.getAsBoolean();
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

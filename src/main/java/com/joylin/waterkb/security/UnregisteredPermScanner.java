@@ -1,5 +1,10 @@
 package com.joylin.waterkb.security;
 
+import com.joylin.waterkb.mapper.PermissionNodeMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
@@ -35,10 +40,10 @@ public class UnregisteredPermScanner {
     private static final Pattern VUE_PERM = Pattern.compile("has\\(['\"]([a-z][a-z0-9_.:-]*)['\"]\\)");
     private static final Pattern CODE = Pattern.compile("^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$");
 
-    private final com.joylin.waterkb.mapper.PermissionNodeMapper permissionNodeMapper;
+    private final PermissionNodeMapper permissionNodeMapper;
     private final org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mapping;
 
-    public UnregisteredPermScanner(com.joylin.waterkb.mapper.PermissionNodeMapper permissionNodeMapper,
+    public UnregisteredPermScanner(PermissionNodeMapper permissionNodeMapper,
                                    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mapping) {
         this.permissionNodeMapper = permissionNodeMapper;
         this.mapping = mapping;
@@ -60,13 +65,13 @@ public class UnregisteredPermScanner {
     private void scanFileSystem(String root, Pattern re, Map<String, List<String>> out) {
         java.io.File dir = new java.io.File(root);
         if (!dir.isDirectory()) return;
-        java.nio.file.Path base = dir.toPath();
-        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(base)) {
+        Path base = dir.toPath();
+        try (Stream<Path> files = Files.walk(base)) {
             files.filter(f -> f.toString().endsWith(".tsx") || f.toString().endsWith(".ts")).forEach(f -> {
                 String rel = base.relativize(f).toString().replace('\\', '/');
                 try {
                     int lineNo = 0;
-                    for (String line : java.nio.file.Files.readAllLines(f, StandardCharsets.UTF_8)) {
+                    for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
                         lineNo++;
                         Matcher m = re.matcher(line);
                         while (m.find()) out.computeIfAbsent(m.group(1), k -> new ArrayList<>()).add("frontend-react/" + rel + ":" + lineNo);
