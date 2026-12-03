@@ -1,6 +1,7 @@
 package com.joylin.waterkb.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.joylin.waterkb.common.MetricsRecorder;
 import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.mapper.RefreshTokenStore;
 import com.joylin.waterkb.mapper.UserStore;
@@ -34,12 +35,14 @@ public class AuthService {
     private final PasswordResetService passwordReset;
     private final LoginCryptoService crypto;
     private final LoginAttemptGuard loginGuard;
+    private final MetricsRecorder metrics;
     private final long accessTtl;
     private final long refreshTtl;
 
     public AuthService(JwtService jwt, UserStore users, RefreshTokenStore store, AuditService audit,
                        PermissionService permissions, PasswordResetService passwordReset,
                        LoginCryptoService crypto, LoginAttemptGuard loginGuard,
+                       MetricsRecorder metrics,
                        @Value("${security.auth.access-ttl-seconds:1800}") long accessTtl,
                        @Value("${security.auth.refresh-ttl-seconds:604800}") long refreshTtl) {
         this.jwt = jwt;
@@ -50,6 +53,7 @@ public class AuthService {
         this.passwordReset = passwordReset;
         this.crypto = crypto;
         this.loginGuard = loginGuard;
+        this.metrics = metrics;
         this.accessTtl = accessTtl;
         this.refreshTtl = refreshTtl;
     }
@@ -73,6 +77,7 @@ public class AuthService {
         UserAccount u = users.authenticate(username, password);
         if (u == null) {
             loginGuard.onFailure(username);
+            metrics.loginFailure();
             audit.record(AuditService.of("default", username == null ? "anonymous" : username, "",
                     "POST /api/auth/login", "/api/auth/login", "Login failed",
                     remoteAddr, HttpStatus.UNAUTHORIZED.value(), 0, "DENIED"));

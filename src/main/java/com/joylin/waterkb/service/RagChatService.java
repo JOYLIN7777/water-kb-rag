@@ -5,6 +5,7 @@ import com.joylin.waterkb.vo.ContextWindowVO;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.ConversationContextResolver;
+import com.joylin.waterkb.common.MetricsRecorder;
 import com.joylin.waterkb.config.RagProperties;
 
 import com.joylin.waterkb.model.ModelConfig;
@@ -50,6 +51,7 @@ public class RagChatService {
     private final ChatWindowService windowService;
 
     private final ChatStreamAssembler assembler;
+    private final MetricsRecorder metrics;
 
     public RagChatService(ModelRegistry modelRegistry,
                           ChatPromptBuilder promptBuilder,
@@ -62,7 +64,8 @@ public class RagChatService {
                           ChatRetrievalService retrieval,
                           ChatWindowService windowService,
                           ChatSuggestionService suggestionService,
-                          ChatStreamAssembler assembler) {
+                          ChatStreamAssembler assembler, MetricsRecorder metrics) {
+        this.metrics = metrics;
         this.suggestionService = suggestionService;
         this.promptBuilder = promptBuilder;
         this.modelRegistry = modelRegistry;
@@ -90,6 +93,7 @@ public class RagChatService {
                                                     List<String> images) {
         // 同步捕获身份快照：SSE 的 doFinally 在 Reactor 异步线程执行，
         // 那时 Filter 已 clear ThreadLocal，直接读会拿到 anonymous/default（多租户串台）。
+        metrics.chatRequest();
         final String tenantAtStart = UserContext.get().tenantId();
         final String userAtStart = UserContext.get().userId();
         final long startAt = System.currentTimeMillis();
@@ -281,6 +285,7 @@ public class RagChatService {
                 done.put("suggestions", questions);
             }
             if (degraded[0]) {
+                metrics.chatDegraded();
                 // 熔断/降级分支没有真实请求模型，不记用量、也不回消耗值
                 // （回 0 会让用户误以为这次调用免费，属于数据失真）
                 done.put("degraded", true);

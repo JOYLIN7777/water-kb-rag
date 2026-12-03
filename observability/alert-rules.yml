@@ -1,0 +1,64 @@
+groups:
+  - name: waterkb-availability
+    rules:
+      - alert: WaterKbDown
+        expr: up{job="waterkb"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "water-kb-rag 实例不可达"
+          description: "Prometheus 连续1分钟抓不到 /actuator/prometheus，服务可能已停止或管理端口不通。"
+
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="waterkb",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count{job="waterkb"}[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HTTP 5xx 错误率超过 5%"
+          description: "最近5分钟5xx占比 {{ $value | humanizePercentage }}，请检查服务日志。"
+
+      - alert: ChatDegraded
+        expr: sum(rate(waterkb_chat_degraded_total{job="waterkb"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "问答链路持续降级"
+          description: "模型调用失败后走降级文案，可能是模型服务不可达或密钥失效。"
+
+  - name: waterkb-resources
+    rules:
+      - alert: DbPoolPending
+        expr: hikaricp_connections_pending{job="waterkb"} > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "数据库连接池排队超过5"
+          description: "当前等待连接的请求 {{ $value }} 个，检查慢查询或连接数配置。"
+
+      - alert: HeapUsageHigh
+        expr: |
+          sum(jvm_memory_used_bytes{job="waterkb",area="heap"})
+          /
+          clamp_min(sum(jvm_memory_max_bytes{job="waterkb",area="heap"}), 1) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "JVM 堆使用率超过90%"
+          description: "当前 {{ $value | humanizePercentage }}，存在 OOM 风险。"
+
+      - alert: LoginFailureSpike
+        expr: sum(rate(waterkb_login_failures_total{job="waterkb"}[5m])) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "登录失败速率异常"
+          description: "每秒失败 {{ $value }} 次，可能是密码爆破或客户端配置错误。"
