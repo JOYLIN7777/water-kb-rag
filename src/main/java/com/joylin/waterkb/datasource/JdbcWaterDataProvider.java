@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.service.SqlRuntimeConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,22 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
     private final AtomicReference<String> signature = new AtomicReference<>("");
     private final AtomicReference<JdbcTemplate> template = new AtomicReference<>();
 
-    public JdbcWaterDataProvider(SqlRuntimeConfig config) { this.config = config; }
+    private final String envUrl;
+    private final String envUser;
+    private final String envPassword;
+    private final String envDriver;
+
+    public JdbcWaterDataProvider(SqlRuntimeConfig config,
+                                 @Value("${WATER_DB_URL:}") String envUrl,
+                                 @Value("${WATER_DB_USER:}") String envUser,
+                                 @Value("${WATER_DB_PASSWORD:}") String envPassword,
+                                 @Value("${WATER_DB_DRIVER:org.postgresql.Driver}") String envDriver) {
+        this.config = config;
+        this.envUrl = envUrl;
+        this.envUser = envUser;
+        this.envPassword = envPassword;
+        this.envDriver = envDriver;
+    }
 
     @Override
     public String sourceName() { return "jdbc"; }
@@ -36,10 +52,10 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
      */
     private JdbcTemplate jdbc() {
         Map<String, Object> cfg = parseCfg();
-        String url = str(cfg, "url", System.getenv("WATER_DB_URL"));
-        String user = str(cfg, "user", System.getenv("WATER_DB_USER"));
-        String pass = str(cfg, "password", System.getenv("WATER_DB_PASSWORD"));
-        String driver = str(cfg, "driver", System.getenv().getOrDefault("WATER_DB_DRIVER", "org.postgresql.Driver"));
+        String url = str(cfg, "url", envUrl);
+        String user = str(cfg, "user", envUser);
+        String pass = str(cfg, "password", envPassword);
+        String driver = str(cfg, "driver", envDriver);
         String sig = String.valueOf(url) + "|" + user + "|" + pass + "|" + driver;
         JdbcTemplate cur = template.get();
         if (cur != null && signature.get().equals(sig)) {

@@ -1,6 +1,7 @@
 package com.joylin.waterkb.security;
 
 import com.joylin.waterkb.mapper.PermissionNodeMapper;
+import com.joylin.waterkb.vo.admin.UnusedPermVO;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
@@ -95,7 +96,7 @@ public class UnregisteredPermScanner {
     /**
      * code → 来源描述（多个来源合并）
      */
-    public List<Map<String, Object>> scan() {
+    public List<UnusedPermVO> scan() {
         Map<String, List<String>> sources = collectSources();
 
         Set<String> registered;
@@ -106,18 +107,15 @@ public class UnregisteredPermScanner {
             return List.of();
         }
 
-        List<Map<String, Object>> out = new ArrayList<>();
+        List<UnusedPermVO> out = new ArrayList<>();
         sources.forEach((code, where) -> {
             if (!CODE.matcher(code).matches() || registered.contains(code)) {
                 return;
             }
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("code", code);
-            row.put("name", suggestName(code));
-            row.put("sources", where.stream().distinct().limit(4).toList());
-            out.add(row);
+            out.add(new UnusedPermVO(code, suggestName(code),
+                    where.stream().distinct().limit(4).toList()));
         });
-        out.sort(Comparator.comparing(m -> String.valueOf(m.get("code"))));
+        out.sort(Comparator.comparing(UnusedPermVO::code));
         return out;
     }
 

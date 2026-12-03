@@ -6,6 +6,7 @@ import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.service.ModelConfigService;
 import com.joylin.waterkb.vo.ModelActionVO;
+import com.joylin.waterkb.vo.ModelConfigVO;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,12 +34,12 @@ public class ModelController {
     }
 
     @GetMapping
-    public List<ModelConfig> list() {
+    public List<ModelConfigVO> list() {
         return models.list();
     }
 
     @GetMapping("/{id}")
-    public ModelConfig get(@PathVariable long id) {
+    public ModelConfigVO get(@PathVariable long id) {
         return models.get(id);
     }
 

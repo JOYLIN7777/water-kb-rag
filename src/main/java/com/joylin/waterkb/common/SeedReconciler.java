@@ -1,6 +1,7 @@
 package com.joylin.waterkb.common;
 
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
+import com.joylin.waterkb.security.Permission;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +32,7 @@ public class SeedReconciler {
      * 已废弃的内置角色默认权限：(角色, 权限)
      */
     private static final List<String[]> REMOVED_ROLE_PERMS = List.<String[]>of(
-            new String[]{"audit", "doc:write"});
+            new String[]{"audit", Permission.DOC_WRITE});
 
     /**
      * 构造种子对账器。

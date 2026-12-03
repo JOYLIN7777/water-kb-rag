@@ -34,8 +34,9 @@ public class PromptController {
 
     @PutMapping
     @RequirePermission(Permission.ADMIN_ACCESS)
-    public Map<String, Object> save(@RequestBody Map<String, String> body) {
-        return prompts.save(body);
+    public OperationResultVO save(@RequestBody Map<String, String> body) {
+        prompts.save(body);
+        return new OperationResultVO("已保存");
     }
 
     @PutMapping("/reset")

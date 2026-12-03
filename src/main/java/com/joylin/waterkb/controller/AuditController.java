@@ -5,6 +5,7 @@ import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.service.RolePermissions;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.security.UserContext;
+import com.joylin.waterkb.vo.AuditLogsVO;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -43,11 +44,11 @@ public class AuditController {
     }
 
     @GetMapping("/logs")
-    public Map<String, Object> logs(@RequestParam(required = false, defaultValue = "100") int limit) {
+    public AuditLogsVO logs(@RequestParam(required = false, defaultValue = "100") int limit) {
         String tenant = UserContext.get().tenantId();
         boolean all = isAuditDepartment(UserContext.get());
-        return Map.of("tenant", tenant, "scope", all ? "all" : "tenant",
-                "logs", all ? audit.recentAll(limit) : audit.recent(tenant, limit));
+        return new AuditLogsVO(tenant, all ? "all" : "tenant",
+                all ? audit.recentAll(limit) : audit.recent(tenant, limit));
     }
 
     /**

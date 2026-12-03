@@ -5,6 +5,7 @@ import com.joylin.waterkb.dto.ContextWindowUpdateDTO;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.model.ModelConfig;
 import com.joylin.waterkb.vo.ModelActionVO;
+import com.joylin.waterkb.vo.ModelConfigVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,14 +28,14 @@ public class ModelConfigService {
     /**
      * 模型配置列表。
      */
-    public List<ModelConfig> list() {
+    public List<ModelConfigVO> list() {
         return repository.findAll().stream().map(ModelConfigService::masked).toList();
     }
 
     /**
      * 模型配置详情。
      */
-    public ModelConfig get(long id) {
+    public ModelConfigVO get(long id) {
         ModelConfig c = repository.findById(id);
         if (c == null) {
             throw BizException.notFound("模型配置不存在：" + id);
@@ -178,23 +179,11 @@ public class ModelConfigService {
         return new ModelActionVO(null, null, c.getName(), c.getType(), null, result);
     }
 
-    private static ModelConfig masked(ModelConfig src) {
-        ModelConfig c = new ModelConfig();
-        c.setId(src.getId());
-        c.setName(src.getName());
-        c.setType(src.getType());
-        c.setBaseUrl(src.getBaseUrl());
-        c.setApiKey(src.maskedKey());
-        c.setModel(src.getModel());
-        c.setDimensions(src.getDimensions());
-        c.setContextWindow(src.getContextWindow());
-        c.setContextWindows(src.getContextWindows());
-        c.setEnabled(src.isEnabled());
-        c.setActive(src.isActive());
-        c.setDefault(src.isDefault());
-        c.setCreatedAt(src.getCreatedAt());
-        c.setUpdatedAt(src.getUpdatedAt());
-        return c;
+    private static ModelConfigVO masked(ModelConfig src) {
+        return new ModelConfigVO(src.getId(), src.getName(), src.getType(), src.getBaseUrl(),
+                src.maskedKey(), src.getModel(), src.getDimensions(), src.getContextWindow(),
+                src.getContextWindows(), src.isEnabled(), src.isActive(), src.isDefault(),
+                src.getCreatedAt(), src.getUpdatedAt());
     }
 
     private void validate(ModelConfig c) {

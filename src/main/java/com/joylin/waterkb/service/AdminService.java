@@ -28,6 +28,7 @@ import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import com.joylin.waterkb.vo.admin.AdminVO.PermSyncVO;
 import com.joylin.waterkb.vo.admin.AdminVO.RoleVO;
 import com.joylin.waterkb.vo.admin.AdminVO.UserVO;
+import com.joylin.waterkb.vo.admin.UnusedPermVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -93,6 +94,13 @@ public class AdminService {
             out.add(o);
         }
         return out;
+    }
+
+    /**
+     * 组织清单。
+     */
+    public List<OrgVO> orgOptions() {
+        return orgs.list();
     }
 
     /**
@@ -375,7 +383,7 @@ public class AdminService {
     /**
      * 权限树未登记的权限码。
      */
-    public List<Map<String, Object>> unusedPermCodes() {
+    public List<UnusedPermVO> unusedPermCodes() {
         return unregisteredPermScanner.scan();
     }
 

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.mapper.PermissionNodeMapper;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
+import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -64,9 +65,9 @@ public class PermissionCatalog {
      */
     private static final Map<String, String[]> RENAMES = Map.of(
             "system:root", new String[]{"系统管理", "管理后台"},
-            "admin:access", new String[]{"管理后台", "进入管理后台"},
-            "user:read", new String[]{"用户查看", "用户管理"},
-            "audit:read", new String[]{"审计日志", "操作日志"});
+            Permission.ADMIN_ACCESS, new String[]{"管理后台", "进入管理后台"},
+            Permission.USER_READ, new String[]{"用户查看", "用户管理"},
+            Permission.AUDIT_READ, new String[]{"审计日志", "操作日志"});
 
     private final PermissionNodeMapper mapper;
     private final SchemaSeedMapper seedMapper;
