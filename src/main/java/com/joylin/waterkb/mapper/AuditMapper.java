@@ -1,6 +1,7 @@
 package com.joylin.waterkb.mapper;
 
 import com.joylin.waterkb.model.AuditLog;
+import com.joylin.waterkb.vo.admin.AdminVO.AuditLogVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -27,7 +28,7 @@ public interface AuditMapper {
     /**
      * 登录日志。
      */
-    List<Map<String, Object>> loginLogs(@Param("tenant") String tenant, @Param("limit") int limit);
+    List<AuditLogVO> loginLogs(@Param("tenant") String tenant, @Param("limit") int limit);
 
     /**
      * 本部门审计。

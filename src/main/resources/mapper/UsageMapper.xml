@@ -17,7 +17,7 @@
                 #{sessionId}, #{question}, #{tenantId})
     </insert>
 
-    <select id="records" resultType="java.util.HashMap">
+    <select id="records" resultType="com.joylin.waterkb.vo.usage.UsageVO$RecordVO">
         SELECT ts, user_id AS "user", model, prompt_tokens AS "promptTokens",
                completion_tokens AS "completionTokens", duration_ms AS "durationMs",
                session_id AS "sessionId", question
@@ -41,11 +41,12 @@
         WHERE <include refid="scopeFilter"/>
     </select>
 
-    <select id="modelRows" resultType="java.util.HashMap">
-        SELECT model, COUNT(*) AS reqs, COALESCE(SUM(prompt_tokens),0) AS pt,
-               COALESCE(SUM(completion_tokens),0) AS ct
+    <select id="modelRows" resultType="com.joylin.waterkb.vo.usage.UsageVO$ModelRowVO">
+        SELECT model, COUNT(*) AS "requests",
+               COALESCE(SUM(prompt_tokens),0) AS "inputTokens",
+               COALESCE(SUM(completion_tokens),0) AS "outputTokens"
         FROM model_usage
         WHERE <include refid="scopeFilter"/>
-        GROUP BY model ORDER BY reqs DESC
+        GROUP BY model ORDER BY COUNT(*) DESC
     </select>
 </mapper>

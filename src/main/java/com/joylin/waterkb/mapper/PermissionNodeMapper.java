@@ -1,10 +1,10 @@
 package com.joylin.waterkb.mapper;
 
+import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 权限节点数据访问。
@@ -20,7 +20,7 @@ public interface PermissionNodeMapper {
     /**
      * 查询全部有效节点。
      */
-    List<Map<String, Object>> listAll();
+    List<PermNodeVO> listAll();
 
     /**
      * 判断节点是否存在。

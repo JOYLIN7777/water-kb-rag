@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import com.joylin.waterkb.service.ToolPermissionRegistry;
 import org.springframework.stereotype.Service;
 
@@ -31,17 +32,17 @@ public class PermissionService {
     private List<Map<String, Object>> menus() {
         List<Map<String, Object>> out = new ArrayList<>();
         try {
-            for (Map<String, Object> n : permCatalog.list()) {
-                String type = String.valueOf(n.getOrDefault("nodeType", ""));
-                String route = String.valueOf(n.getOrDefault("routePath", ""));
+            for (PermNodeVO n : permCatalog.list()) {
+                String type = n.getNodeType() == null ? "" : n.getNodeType();
+                String route = n.getRoutePath() == null ? "" : n.getRoutePath();
                 if (!"menu".equals(type) || route.isEmpty() || "null".equals(route)) continue;
-                String code = String.valueOf(n.getOrDefault("code", ""));
+                String code = n.getCode() == null ? "" : n.getCode();
                 // 个人中心对所有已登录用户开放，不参与权限码判定
                 List<String> required = (!code.isEmpty() && !"null".equals(code) && !"profile:read".equals(code))
                         ? List.of(code) : List.of();
-                Map<String, Object> item = menu(String.valueOf(n.getOrDefault("name", code)), route, required);
-                String parent = String.valueOf(n.getOrDefault("parentCode", ""));
-                String icon = String.valueOf(n.getOrDefault("icon", ""));
+                Map<String, Object> item = menu(n.getName() == null ? code : n.getName(), route, required);
+                String parent = n.getParentCode() == null ? "" : n.getParentCode();
+                String icon = n.getIcon() == null ? "" : n.getIcon();
                 item.put("group", "null".equals(parent) ? "" : parent);
                 item.put("icon", "null".equals(icon) ? "" : icon);
                 out.add(item);
@@ -89,14 +90,14 @@ public class PermissionService {
         // 侧栏分组目录（从权限树的 directory 节点读，改分组名只改库）
         List<Map<String, Object>> navGroups = new ArrayList<>();
         try {
-            for (Map<String, Object> n : permCatalog.list()) {
-                if (!"directory".equals(String.valueOf(n.getOrDefault("nodeType", "")))) continue;
-                String code = String.valueOf(n.getOrDefault("code", ""));
-                if (code.isEmpty() || "null".equals(code)) continue;
+            for (PermNodeVO n : permCatalog.list()) {
+                if (!"directory".equals(n.getNodeType())) continue;
+                String code = n.getCode();
+                if (code == null || code.isEmpty() || "null".equals(code)) continue;
                 Map<String, Object> g = new LinkedHashMap<>();
                 g.put("code", code);
-                g.put("name", n.getOrDefault("name", code));
-                g.put("order", n.getOrDefault("orderNum", 0));
+                g.put("name", n.getName() == null ? code : n.getName());
+                g.put("order", n.getOrderNum() == null ? 0 : n.getOrderNum());
                 navGroups.add(g);
             }
         } catch (Exception ignored) { }
@@ -124,9 +125,11 @@ public class PermissionService {
         // 全量权限码以权限目录（数据库）为准，新增节点后无需改Java常量
         List<String> allPerms = new ArrayList<>();
         try {
-            for (Map<String, Object> n : permCatalog.list()) {
-                String code = String.valueOf(n.getOrDefault("code", ""));
-                if (!code.isEmpty() && !"null".equals(code) && !allPerms.contains(code)) allPerms.add(code);
+            for (PermNodeVO n : permCatalog.list()) {
+                String code = n.getCode();
+                if (code != null && !code.isEmpty() && !"null".equals(code) && !allPerms.contains(code)) {
+                    allPerms.add(code);
+                }
             }
         } catch (Exception e) {
             log.warn("权限目录读取失败，全量权限码为空：{}", e.getMessage());

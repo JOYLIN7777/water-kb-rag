@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import com.joylin.waterkb.model.AuditLog;
+import com.joylin.waterkb.vo.admin.AdminVO.AuditLogVO;
 
 /**
  * 审计日志仓库。
@@ -55,7 +56,7 @@ public class AuditService {
     /**
      * 登录日志：直接在 SQL 层按登录/刷新动作过滤，避免高频业务日志把登录记录挤出最近 N 条
      */
-    public List<Map<String, Object>> loginLogs(String tenant, int limit) {
+    public List<AuditLogVO> loginLogs(String tenant, int limit) {
         try {
             return mapper.loginLogs(tenant, Math.min(Math.max(limit, 1), 10000));
         } catch (Exception e) {

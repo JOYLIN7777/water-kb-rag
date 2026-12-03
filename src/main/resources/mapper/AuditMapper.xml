@@ -10,7 +10,7 @@
         VALUES(#{ts}, #{tenantId}, #{userId}, #{groups}, #{action}, #{resource}, #{detail}, #{ip}, #{status}, #{durationMs}, #{result})
     </insert>
 
-    <select id="loginLogs" resultType="java.util.LinkedHashMap">
+    <select id="loginLogs" resultType="com.joylin.waterkb.vo.admin.AdminVO$AuditLogVO">
         SELECT <include refid="cols"/> FROM audit_log
         WHERE tenant_id=#{tenant}
           AND (action LIKE '%/api/auth/login%' OR action LIKE '%/api/auth/refresh%')

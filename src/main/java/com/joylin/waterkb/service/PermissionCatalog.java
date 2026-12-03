@@ -1,6 +1,7 @@
 package com.joylin.waterkb.service;
 
 import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import com.joylin.waterkb.mapper.PermissionNodeMapper;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
 
@@ -115,21 +116,12 @@ public class PermissionCatalog {
     /**
      * 全部权限节点（内置 + 自定义），按模块与内置顺序排列
      */
-    public List<Map<String, Object>> list() {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> row : mapper.listAll()) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("code", row.get("code"));
-            m.put("name", row.get("name"));
-            m.put("nodeType", row.get("nodeType"));
-            m.put("module", row.get("module"));
-            m.put("description", row.get("description"));
-            m.put("builtin", row.get("builtin"));
-            m.put("parentCode", row.get("parentCode") == null ? "" : row.get("parentCode"));
-            m.put("routePath", row.get("routePath") == null ? "" : row.get("routePath"));
-            m.put("orderNum", row.get("orderNum"));
-            m.put("icon", row.get("icon") == null ? "" : row.get("icon"));
-            out.add(m);
+    public List<PermNodeVO> list() {
+        List<PermNodeVO> out = mapper.listAll();
+        for (PermNodeVO node : out) {
+            node.setParentCode(node.getParentCode() == null ? "" : node.getParentCode());
+            node.setRoutePath(node.getRoutePath() == null ? "" : node.getRoutePath());
+            node.setIcon(node.getIcon() == null ? "" : node.getIcon());
         }
         return out;
     }

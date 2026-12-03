@@ -107,13 +107,14 @@ public class AdminController {
             counts.merge(u.tenant() == null ? "default" : u.tenant(), 1, Integer::sum);
         }
         List<OrgVO> out = new ArrayList<>();
-        for (Map<String, Object> m : orgs.list()) {
-            String key = String.valueOf(m.get("key"));
+        for (OrgVO o : orgs.list()) {
+            String key = o.getKey();
             int all = 0;
             for (String k : orgs.subtreeKeys(key)) all += counts.getOrDefault(k, 0);
-            out.add(new OrgVO(key, String.valueOf(m.get("name")),
-                    String.valueOf(m.getOrDefault("parentKey", "")),
-                    (Boolean) m.get("builtin"), counts.getOrDefault(key, 0), all, orgs.childCount(key)));
+            o.setMembers(counts.getOrDefault(key, 0));
+            o.setMembersAll(all);
+            o.setChildren(orgs.childCount(key));
+            out.add(o);
         }
         return out;
     }
@@ -424,15 +425,7 @@ public class AdminController {
      */
     @GetMapping("/perms")
     public List<PermNodeVO> perms() {
-        List<PermNodeVO> out = new ArrayList<>();
-        for (Map<String, Object> m : permCatalog.list()) {
-            out.add(new PermNodeVO(
-                    str(m.get("code")), str(m.get("name")), str(m.get("nodeType")),
-                    str(m.get("module")), objStr(m.get("description")), (Boolean) m.get("builtin"),
-                    str(m.get("parentCode")), str(m.get("routePath")),
-                    asInt(m.get("orderNum")), str(m.get("icon"))));
-        }
-        return out;
+        return permCatalog.list();
     }
 
     /**
@@ -526,13 +519,6 @@ public class AdminController {
     @RequirePermission(Permission.LOGINLOG_READ)
     public List<AuditLogVO> loginLogs(@RequestParam(required = false, defaultValue = "100") int limit) {
         String tenant = UserContext.get().tenantId();
-        List<AuditLogVO> out = new ArrayList<>();
-        for (Map<String, Object> m : audit.loginLogs(tenant, Math.min(Math.max(limit, 1), 10000))) {
-            out.add(new AuditLogVO(m.get("ts"), objStr(m.get("tenant_id")), objStr(m.get("user_id")),
-                    objStr(m.get("groups")), objStr(m.get("action")), objStr(m.get("resource")),
-                    objStr(m.get("detail")), objStr(m.get("ip")),
-                    asInt(m.get("status")), asLong(m.get("duration_ms")), objStr(m.get("result"))));
-        }
-        return out;
+        return audit.loginLogs(tenant, Math.min(Math.max(limit, 1), 10000));
     }
 }

@@ -11,6 +11,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import com.joylin.waterkb.vo.usage.UsageVO.ModelRowVO;
+import com.joylin.waterkb.vo.usage.UsageVO.RecordVO;
+import com.joylin.waterkb.vo.usage.UsageVO.RecordsVO;
+import com.joylin.waterkb.vo.usage.UsageVO.SummaryVO;
+import com.joylin.waterkb.vo.usage.UsageVO.TotalsVO;
 
 /**
  * 本地模型用量记录：每次真实调用对话模型后落一条记录。
@@ -67,50 +72,50 @@ public class UsageRecorder {
     /**
      * 逐次调用明细（用量页钻取用）。
      */
-    public List<Map<String, Object>> records(String scope, int limit) {
+    public List<RecordVO> records(String scope, int limit) {
         return records(scope, limit, null);
     }
 
     /**
      * admin：按月份(YYYY-MM)或具体日期(YYYY-MM-DD)过滤明细
      */
-    public List<Map<String, Object>> recordsByPeriod(String scope, int limit, String month, String date) {
+    public List<RecordVO> recordsByPeriod(String scope, int limit, String month, String date) {
         return records(scope, limit, null, null, month, date);
     }
 
     /**
      * 部门：按月份/日期过滤本部门明细
      */
-    public List<Map<String, Object>> recordsByTenant(String scope, int limit, String tenant, String month, String date) {
+    public List<RecordVO> recordsByTenant(String scope, int limit, String tenant, String month, String date) {
         return records(scope, limit, tenant, null, month, date);
     }
 
     /**
      * 只看某个账号的明细（非 admin 用）
      */
-    public List<Map<String, Object>> recordsOfUser(String scope, int limit, String user) {
+    public List<RecordVO> recordsOfUser(String scope, int limit, String user) {
         return records(scope, limit, null, user, null, null);
     }
 
-    public List<Map<String, Object>> recordsOfUser(String scope, int limit, String user, String month, String date) {
+    public List<RecordVO> recordsOfUser(String scope, int limit, String user, String month, String date) {
         return records(scope, limit, null, user, month, date);
     }
 
     /**
      * tenant 非空时只返回本部门明细；admin 传 null 看全库
      */
-    public List<Map<String, Object>> records(String scope, int limit, String tenant) {
+    public List<RecordVO> records(String scope, int limit, String tenant) {
         return records(scope, limit, tenant, null, null, null);
     }
 
-    private List<Map<String, Object>> records(String scope, int limit, String tenant, String user) {
+    private List<RecordVO> records(String scope, int limit, String tenant, String user) {
         return records(scope, limit, tenant, user, null, null);
     }
 
     /**
      * month=YYYY-MM / date=YYYY-MM-DD；date 优先于 month
      */
-    private List<Map<String, Object>> records(String scope, int limit, String tenant, String user,
+    private List<RecordVO> records(String scope, int limit, String tenant, String user,
                                               String month, String date) {
         return records(scope, limit, tenant, user, month, date, null);
     }
@@ -118,7 +123,7 @@ public class UsageRecorder {
     /**
      * 带分页偏移的明细查询；offset 为空时不分页
      */
-    private List<Map<String, Object>> records(String scope, int limit, String tenant, String user,
+    private List<RecordVO> records(String scope, int limit, String tenant, String user,
                                               String month, String date, Integer offset) {
         int cap = Math.min(Math.max(limit <= 0 ? 200 : limit, 1), 500);
         LocalDate today = LocalDate.now(ZONE);
@@ -156,84 +161,58 @@ public class UsageRecorder {
     /**
      * 数据库行转前端记录
      */
-    private List<Map<String, Object>> mapRows(List<Map<String, Object>> rows) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> row : rows) {
-            Map<String, Object> r = new LinkedHashMap<>();
-            java.sql.Timestamp ts = (java.sql.Timestamp) row.get("ts");
-            r.put("ts", ts == null ? null : ts.toLocalDateTime().toString());
-            r.put("user", row.get("user"));
-            r.put("model", row.get("model"));
-            long pt = ((Number) row.get("promptTokens")).longValue();
-            long ct = ((Number) row.get("completionTokens")).longValue();
-            r.put("promptTokens", pt);
-            r.put("completionTokens", ct);
-            r.put("totalTokens", pt + ct);
-            r.put("durationMs", row.get("durationMs"));
-            r.put("sessionId", row.get("sessionId"));
-            r.put("question", row.get("question"));
-            out.add(r);
+    private List<RecordVO> mapRows(List<RecordVO> rows) {
+        for (RecordVO r : rows) {
+            long pt = r.getPromptTokens() == null ? 0L : r.getPromptTokens();
+            long ct = r.getCompletionTokens() == null ? 0L : r.getCompletionTokens();
+            r.setPromptTokens(pt);
+            r.setCompletionTokens(ct);
+            r.setTotalTokens(pt + ct);
         }
-        return out;
+        return rows;
     }
 
     /**
      * 本地聚合：今日/本月请求次数与 Token 消耗 + 按模型明细。
      * 返回结构与百炼官方 summary 一致，前端无需区分数据来源。
      */
-    public Map<String, Object> summary() { return summary(null); }
+    public SummaryVO summary() { return summary(null); }
 
     /**
      * 只看某个账号的汇总（非 admin 用）
      */
-    public Map<String, Object> summaryOfUser(String user) {
+    public SummaryVO summaryOfUser(String user) {
         return summary(null, user);
     }
 
     /**
      * tenant 非空时只统计本部门；admin 传 null 看全库
      */
-    public Map<String, Object> summary(String tenant) {
+    public SummaryVO summary(String tenant) {
         return summary(tenant, null);
     }
 
-    private Map<String, Object> summary(String tenant, String user) {
+    private SummaryVO summary(String tenant, String user) {
         LocalDate today = LocalDate.now(ZONE);
         boolean scoped = tenant != null && !tenant.isBlank();
         boolean byUser = user != null && !user.isBlank();
-        String extra = (scoped ? " AND tenant_id=?" : "") + (byUser ? " AND user_id=?" : "");
-        String todayWhere = "ts >= ?" + extra;
         java.sql.Timestamp todayStart = java.sql.Timestamp.valueOf(today.atStartOfDay(ZONE).toLocalDateTime());
-        Object[] todayArgs = byUser ? new Object[]{todayStart, user} : scoped ? new Object[]{todayStart, tenant} : new Object[]{todayStart};
-        Map<String, Object> totals = new LinkedHashMap<>();
-        totals.put("todayRequests", count(todayStart, scoped ? tenant : null, byUser ? user : null));
-        totals.put("todayTokens", tokens(todayStart, scoped ? tenant : null, byUser ? user : null));
         java.sql.Timestamp monthStart = java.sql.Timestamp.valueOf(today.withDayOfMonth(1).atStartOfDay(ZONE).toLocalDateTime());
-        String monthWhere = "ts >= ?" + extra;
-        Object[] monthArgs = byUser ? new Object[]{monthStart, user} : scoped ? new Object[]{monthStart, tenant} : new Object[]{monthStart};
-        totals.put("monthRequests", count(monthStart, scoped ? tenant : null, byUser ? user : null));
-        totals.put("monthTokens", tokens(monthStart, scoped ? tenant : null, byUser ? user : null));
+        TotalsVO totals = new TotalsVO(
+                count(todayStart, scoped ? tenant : null, byUser ? user : null),
+                tokens(todayStart, scoped ? tenant : null, byUser ? user : null),
+                count(monthStart, scoped ? tenant : null, byUser ? user : null),
+                tokens(monthStart, scoped ? tenant : null, byUser ? user : null));
 
-        List<Map<String, Object>> models = new ArrayList<>();
+        List<ModelRowVO> models = new ArrayList<>();
         try {
-            for (Map<String, Object> row : mapper.modelRows(monthStart, scoped ? tenant : null, byUser ? user : null)) {
-                Map<String, Object> row2 = new LinkedHashMap<>();
-                row2.put("model", row.get("model"));
-                row2.put("requests", row.get("reqs"));
-                row2.put("inputTokens", row.get("pt"));
-                row2.put("outputTokens", row.get("ct"));
-                models.add(row2);
-            }
+            models.addAll(mapper.modelRows(monthStart, scoped ? tenant : null, byUser ? user : null));
         } catch (Exception ignored) { }
 
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("totals", totals);
-        result.put("models", models);
-        result.put("configured", true);
         // 本地口径才有逐条明细（官方只给汇总），前端据此决定"点卡片看明细"是否可用
-        result.put("localDrill", true);
-        result.put("hint", "数据来自本系统的真实调用记录（实时统计）。配置 BAILIAN_WORKSPACE_ID 后可切换为阿里云百炼官方用量。");
-        return result;
+        return new SummaryVO(totals, models, true, true, null,
+                "数据来自本系统的真实调用记录（实时统计）。配置 BAILIAN_WORKSPACE_ID 后可切换为阿里云百炼官方用量。",
+                null, null);
     }
 
     private long count(java.sql.Timestamp start, String tenant, String user) {
@@ -248,7 +227,7 @@ public class UsageRecorder {
      * 分页明细：返回当前页记录与符合条件的总数。
      * 筛选口径与 records 一致（month=YYYY-MM / date=YYYY-MM-DD，date 优先）。
      */
-    public Map<String, Object> recordsPage(String scope, int pageNum, int pageSize, String tenant,
+    public RecordsVO recordsPage(String scope, int pageNum, int pageSize, String tenant,
                                            String user, String month, String date,
                                            String filterUser, String filterModel) {
         // 上界钳制：pageNum 极大时 (page-1)*size 会 int 溢出为负，PostgreSQL OFFSET 负数报错；
@@ -260,15 +239,10 @@ public class UsageRecorder {
         boolean byUser = user != null && !user.isBlank();
         String fu = filterUser == null || filterUser.isBlank() ? null : filterUser;
         String fm = filterModel == null || filterModel.isBlank() ? null : filterModel;
-        List<Map<String, Object>> rows = mapRows(mapper.records(range[0], range[1],
+        List<RecordVO> rows = mapRows(mapper.records(range[0], range[1],
                 scoped ? tenant : null, byUser ? user : null, size, (page - 1) * size, fu, fm));
         long total = mapper.count(range[0], range[1], scoped ? tenant : null, byUser ? user : null, fu, fm);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("records", rows);
-        out.put("total", total);
-        out.put("pageNum", page);
-        out.put("pageSize", size);
-        return out;
+        return new RecordsVO(rows, total, total, page, size, null, null, null);
     }
 
     /**

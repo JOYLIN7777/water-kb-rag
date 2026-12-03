@@ -1,6 +1,7 @@
 package com.joylin.waterkb.service;
 
 import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import org.springframework.transaction.annotation.Transactional;
 import com.joylin.waterkb.mapper.RolePermissionMapper;
 import com.joylin.waterkb.common.RoleSeeds;
@@ -106,9 +107,9 @@ public class RolePermissions {
         if (catalog == null) return java.util.Set.copyOf(Permission.ALL);  // 仅单测无数据库环境
         try {
             Set<String> fromDb = new LinkedHashSet<>();
-            for (Map<String, Object> row : catalog.list()) {
-                String code = String.valueOf(row.getOrDefault("code", ""));
-                if (!code.isEmpty() && !"null".equals(code)) fromDb.add(code);
+            for (PermNodeVO node : catalog.list()) {
+                String code = node.getCode();
+                if (code != null && !code.isEmpty() && !"null".equals(code)) fromDb.add(code);
             }
             return Set.copyOf(fromDb);
         } catch (Exception e) {
