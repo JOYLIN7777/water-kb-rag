@@ -352,7 +352,9 @@ public class DocumentIngestService {
         return line.toString();
     }
 
-    private boolean isImageExt(String ext) { return IMAGE_EXTENSIONS.contains(ext); }
+    private boolean isImageExt(String ext) {
+        return IMAGE_EXTENSIONS.contains(ext);
+    }
 
     /**
      * OCR 兜底：扫描版 PDF 先用 pdftoppm 转图片，图片直接落临时文件，

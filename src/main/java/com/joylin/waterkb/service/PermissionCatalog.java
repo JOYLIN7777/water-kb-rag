@@ -74,7 +74,9 @@ public class PermissionCatalog {
     private final PermissionNodeMapper mapper;
     private final SchemaSeedMapper seedMapper;
 
-    public PermissionCatalog() { this(null, null); }
+    public PermissionCatalog() {
+        this(null, null);
+    }
 
     @Autowired
     public PermissionCatalog(PermissionNodeMapper mapper, SchemaSeedMapper seedMapper) {
@@ -249,7 +251,9 @@ public class PermissionCatalog {
         return Map.of("added", added, "updated", updated, "retired", retired);
     }
 
-    private static String s(Object v) { return v == null ? "" : String.valueOf(v).trim(); }
+    private static String s(Object v) {
+        return v == null ? "" : String.valueOf(v).trim();
+    }
 
     /**
      * 新增自定义节点：标识格式 xxx:yyy 且不与现有节点冲突（兼容旧 5 参调用）

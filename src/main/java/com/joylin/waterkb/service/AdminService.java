@@ -480,13 +480,21 @@ public class AdminService {
         return admins == 0;
     }
 
-    private static String str(Object v) { return v == null ? "" : String.valueOf(v).trim(); }
+    private static String str(Object v) {
+        return v == null ? "" : String.valueOf(v).trim();
+    }
 
-    private static String objStr(Object v) { return v == null ? null : String.valueOf(v); }
+    private static String objStr(Object v) {
+        return v == null ? null : String.valueOf(v);
+    }
 
-    private static Long asLong(Object v) { return v instanceof Number n ? n.longValue() : null; }
+    private static Long asLong(Object v) {
+        return v instanceof Number n ? n.longValue() : null;
+    }
 
-    private static Integer asInt(Object v) { return v instanceof Number n ? n.intValue() : null; }
+    private static Integer asInt(Object v) {
+        return v instanceof Number n ? n.intValue() : null;
+    }
 
     private static List<String> strListOf(Object v) {
         return v instanceof List<?> list ? list.stream().map(String::valueOf).toList() : List.of();

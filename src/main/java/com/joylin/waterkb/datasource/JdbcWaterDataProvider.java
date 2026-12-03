@@ -45,7 +45,9 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
     }
 
     @Override
-    public String sourceName() { return "jdbc"; }
+    public String sourceName() {
+        return "jdbc";
+    }
 
     /**
      * 按配置（优先后台表单，其次环境变量）构造并缓存 JdbcTemplate
@@ -96,8 +98,11 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
     }
 
     private Map<String, Object> parseCfg() {
-        try { return mapper.readValue(config.configJson(), Map.class); }
-        catch (Exception e) { return Map.of(); }
+        try {
+            return mapper.readValue(config.configJson(), Map.class);
+        } catch (Exception e) {
+            return Map.of();
+        }
     }
 
     private static String str(Map<String, Object> m, String key, String fallback) {

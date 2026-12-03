@@ -65,7 +65,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (isWhite(path)) { chain.doFilter(request, response); return; }
+        if (isWhite(path)) {
+            chain.doFilter(request, response);
+            return;
+        }
 
         String auth = request.getHeader(HttpHeaders.AUTHORIZATION);
         boolean hasBearer = auth != null && auth.startsWith("Bearer ");
