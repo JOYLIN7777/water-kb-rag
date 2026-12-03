@@ -33,7 +33,7 @@ public class SearchController {
     }
 
     /**
-     * 三种模式对比，权限码与菜单页一致。
+     * 检索模式对比。
      */
     @RequirePermission(Permission.SEARCH_USE)
     @GetMapping("/compare")
@@ -46,7 +46,7 @@ public class SearchController {
     }
 
     /**
-     * ES 健康与索引状态。
+     * ES健康状态。
      */
     @GetMapping("/health")
     public HealthVO health() {

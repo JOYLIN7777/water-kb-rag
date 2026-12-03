@@ -43,6 +43,9 @@ public class ConsolePageController {
             "/manage.html", "/search.html", "/settings.html", "/profile.html",
             "/forgot.html", "/admin.html"
     })
+    /**
+     * SPA路由回退。
+     */
     public ResponseEntity<byte[]> spaFallback() {
         if (indexHtml == null) {
             return ResponseEntity.notFound().build();

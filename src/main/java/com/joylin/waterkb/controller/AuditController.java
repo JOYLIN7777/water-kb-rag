@@ -48,6 +48,9 @@ public class AuditController {
         return rolePermissions.permissionsOf(user).contains(Permission.AUDIT_READ);
     }
 
+    /**
+     * 审计日志列表。
+     */
     @GetMapping("/logs")
     public AuditLogsVO logs(@RequestParam(required = false, defaultValue = "100") int limit) {
         String tenant = UserContext.get().tenantId();
@@ -102,6 +105,9 @@ public class AuditController {
         return v == null ? "" : String.valueOf(v);
     }
 
+    /**
+     * 审计统计。
+     */
     @GetMapping("/stats")
     public AuditStatsVO stats() {
         String tenant = UserContext.get().tenantId();

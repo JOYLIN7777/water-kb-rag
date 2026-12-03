@@ -33,34 +33,52 @@ public class ModelController {
         this.models = models;
     }
 
+    /**
+     * 模型配置列表。
+     */
     @GetMapping
     public List<ModelConfigVO> list() {
         return models.list();
     }
 
+    /**
+     * 模型配置详情。
+     */
     @GetMapping("/{id}")
     public ModelConfigVO get(@PathVariable long id) {
         return models.get(id);
     }
 
+    /**
+     * 新增模型配置。
+     */
     @PostMapping
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO create(@RequestBody ModelConfigSaveDTO body) {
         return models.create(body);
     }
 
+    /**
+     * 修改模型配置。
+     */
     @PutMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO update(@PathVariable long id, @RequestBody ModelConfigSaveDTO body) {
         return models.update(id, body);
     }
 
+    /**
+     * 删除模型配置。
+     */
     @DeleteMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO delete(@PathVariable long id) {
         return models.delete(id);
     }
 
+    /**
+     * 更新上下文窗口。
+     */
     @PutMapping("/{id}/context-window")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO updateContextWindow(@PathVariable long id,
@@ -68,30 +86,45 @@ public class ModelController {
         return models.updateContextWindow(id, body);
     }
 
+    /**
+     * 激活模型配置。
+     */
     @PostMapping("/{id}/activate")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO activate(@PathVariable long id) {
         return models.activate(id);
     }
 
+    /**
+     * 设为全局默认。
+     */
     @PostMapping("/{id}/set-default")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO setDefault(@PathVariable long id) {
         return models.setDefault(id);
     }
 
+    /**
+     * 取消激活。
+     */
     @PostMapping("/{id}/deactivate")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO deactivate(@PathVariable long id) {
         return models.deactivate(id);
     }
 
+    /**
+     * 新增前连通性测试。
+     */
     @PostMapping("/test")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO testDraft(@RequestBody ModelConfigSaveDTO body) {
         return models.testDraft(body);
     }
 
+    /**
+     * 连通性测试。
+     */
     @PostMapping("/{id}/test")
     @RequirePermission(Permission.MODEL_WRITE)
     public ModelActionVO test(@PathVariable long id) {

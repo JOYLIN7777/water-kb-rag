@@ -33,6 +33,9 @@ public class DocumentController {
         this.docs = docs;
     }
 
+    /**
+     * 上传文档。
+     */
     @PostMapping("/upload")
     @RequirePermission(Permission.DOC_WRITE)
     public UploadResult upload(@RequestParam("file") MultipartFile file,
@@ -41,23 +44,35 @@ public class DocumentController {
         return docs.upload(file.getOriginalFilename(), file.getBytes(), includeSubtree);
     }
 
+    /**
+     * 支持的文档格式。
+     */
     @GetMapping(value = "/formats", produces = MediaType.APPLICATION_JSON_VALUE)
     public FormatsVO formats() {
         return docs.formats();
     }
 
+    /**
+     * 文档清单。
+     */
     @GetMapping(value = "/list", produces = MediaType.APPLICATION_JSON_VALUE)
     @RequirePermission(Permission.DOC_READ)
     public List<ItemVO> list() {
         return docs.list();
     }
 
+    /**
+     * 文档分片清单。
+     */
     @GetMapping(value = "/chunks", produces = MediaType.APPLICATION_JSON_VALUE)
     @RequirePermission(Permission.DOC_READ)
     public ChunksVO chunks(@RequestParam String fileName) {
         return docs.chunks(fileName);
     }
 
+    /**
+     * 删除文档。
+     */
     @DeleteMapping
     @RequirePermission(Permission.DOC_DELETE)
     public DocActionVO delete(@RequestParam String fileName,

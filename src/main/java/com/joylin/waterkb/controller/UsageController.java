@@ -24,11 +24,17 @@ public class UsageController {
         this.usage = usage;
     }
 
+    /**
+     * 用量汇总。
+     */
     @GetMapping("/summary")
     public SummaryVO summary() {
         return usage.summary();
     }
 
+    /**
+     * 调用明细。
+     */
     @GetMapping("/records")
     public RecordsVO records(@RequestParam(defaultValue = "today") String scope,
                              @RequestParam(defaultValue = "200") int limit,

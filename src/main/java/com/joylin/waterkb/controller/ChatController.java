@@ -68,63 +68,99 @@ public class ChatController {
           .subscribeOn(Schedulers.boundedElastic());
     }
 
+    /**
+     * 首页推荐问题。
+     */
     @GetMapping("/suggestions")
     public List<String> suggestions(@RequestParam(required = false, defaultValue = "4") int limit,
                                     @RequestParam(required = false, defaultValue = "false") boolean refresh) {
         return chat.suggestions(limit, refresh);
     }
 
+    /**
+     * 会话历史。
+     */
     @GetMapping("/history")
     public List<HistoryMessageVO> history(@RequestParam String sessionId) {
         return chat.history(sessionId);
     }
 
+    /**
+     * 清空会话。
+     */
     @DeleteMapping("/history")
     public ChatSessionActionVO clear(@RequestParam String sessionId) {
         return chat.clear(sessionId);
     }
 
+    /**
+     * 首屏会话清单。
+     */
     @GetMapping("/bootstrap")
     public List<SessionItemVO> bootstrap() {
         return chat.sessions();
     }
 
+    /**
+     * 可选对话模型。
+     */
     @GetMapping("/models")
     public List<ModelVO> chatModels() {
         return chat.chatModels();
     }
 
+    /**
+     * 会话清单。
+     */
     @GetMapping("/sessions")
     public List<SessionItemVO> sessions() {
         return chat.sessions();
     }
 
+    /**
+     * 新建会话。
+     */
     @PostMapping("/sessions")
     public ChatSessionActionVO createSession(@Valid @RequestBody ChatSessionCreateDTO body) {
         return chat.createSession(body);
     }
 
+    /**
+     * 刷新会话。
+     */
     @PutMapping("/sessions/{sessionId}")
     public ChatSessionActionVO touchSession(@PathVariable String sessionId,
                                             @Valid @RequestBody(required = false) ChatSessionUpdateDTO body) {
         return chat.touchSession(sessionId, body);
     }
 
+    /**
+     * 删除会话。
+     */
     @DeleteMapping("/sessions/{sessionId}")
     public ChatSessionActionVO deleteSession(@PathVariable String sessionId) {
         return chat.deleteSession(sessionId);
     }
 
+    /**
+     * 可见工具清单。
+     */
     @GetMapping("/tools")
     public List<ToolVO> tools() {
         return chat.tools();
     }
 
+    /**
+     * 当前用户上下文窗口。
+     */
     @GetMapping("/my-context-window")
     public ContextWindowVO myContextWindow() {
         return ragChatService.myContextWindow();
     }
 
+    /**
+     * 保存当前用户上下文窗口。
+     */
     @PutMapping("/my-context-window")
     public ContextWindowVO updateMyContextWindow(@Valid @RequestBody ContextWindowUpdateDTO dto) {
         if (!ragChatService.saveMyContextWindow(dto.contextWindow())) {

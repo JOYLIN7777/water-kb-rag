@@ -26,12 +26,18 @@ public class PromptController {
         this.prompts = prompts;
     }
 
+    /**
+     * 读取提示词配置。
+     */
     @GetMapping
     @RequirePermission(Permission.ADMIN_ACCESS)
     public Map<String, PromptItemVO> get() {
         return prompts.get();
     }
 
+    /**
+     * 保存提示词配置。
+     */
     @PutMapping
     @RequirePermission(Permission.ADMIN_ACCESS)
     public OperationResultVO save(@RequestBody Map<String, String> body) {
@@ -39,6 +45,9 @@ public class PromptController {
         return new OperationResultVO("已保存");
     }
 
+    /**
+     * 恢复内置默认。
+     */
     @PutMapping("/reset")
     @RequirePermission(Permission.ADMIN_ACCESS)
     public OperationResultVO reset(@RequestBody Map<String, String> body) {

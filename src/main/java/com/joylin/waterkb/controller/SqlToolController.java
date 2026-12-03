@@ -35,12 +35,21 @@ public class SqlToolController {
 
     public SqlToolController(SqlToolService service) { this.service = service; }
 
+    /**
+     * 固定SQL工具列表。
+     */
     @GetMapping
     public List<SqlToolVO> list() { return service.listTools(); }
 
+    /**
+     * 固定SQL工具详情。
+     */
     @GetMapping("/{id}")
     public SqlToolVO get(@PathVariable long id) { return service.findTool(id); }
 
+    /**
+     * 数据源表清单。
+     */
     @GetMapping("/tables")
     public SqlTablesVO tables() {
         Map<String, Object> tables = service.listTables();
@@ -49,19 +58,31 @@ public class SqlToolController {
         return new SqlTablesVO(String.valueOf(tables.get("source")), names);
     }
 
+    /**
+     * 校验SQL模板。
+     */
     @PostMapping("/validate")
     public SqlValidateVO validate(@Valid @RequestBody SqlToolSaveDTO dto) { return service.validate(dto); }
 
+    /**
+     * 新增固定SQL工具。
+     */
     @PostMapping
     @RequirePermission(Permission.SQL_TOOL_WRITE)
     public SqlToolVO create(@Valid @RequestBody SqlToolSaveDTO dto) { return service.create(dto); }
 
+    /**
+     * 修改固定SQL工具。
+     */
     @PutMapping("/{id}")
     @RequirePermission(Permission.SQL_TOOL_WRITE)
     public SqlToolVO update(@PathVariable long id, @Valid @RequestBody SqlToolSaveDTO dto) {
         return service.edit(id, dto);
     }
 
+    /**
+     * 删除固定SQL工具。
+     */
     @DeleteMapping("/{id}")
     @RequirePermission(Permission.SQL_TOOL_WRITE)
     public DeleteResultVO delete(@PathVariable long id) {
@@ -69,9 +90,15 @@ public class SqlToolController {
         return new DeleteResultVO("SQL 工具已删除", true);
     }
 
+    /**
+     * 数据源配置。
+     */
     @GetMapping("/datasource")
     public DatasourceVO getDatasource() { return service.getDatasource(); }
 
+    /**
+     * 保存数据源配置。
+     */
     @PutMapping("/datasource")
     @RequirePermission(Permission.SQL_TOOL_WRITE)
     public DatasourceVO saveDatasource(@Valid @RequestBody DatasourceSaveDTO dto) {

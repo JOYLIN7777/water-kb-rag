@@ -19,6 +19,9 @@ public class HealthController {
         this.health = health;
     }
 
+    /**
+     * 健康检查。
+     */
     @GetMapping
     public HealthVO health() {
         return health.health();
