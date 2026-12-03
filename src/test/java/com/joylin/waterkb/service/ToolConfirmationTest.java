@@ -25,7 +25,8 @@ class ToolConfirmationTest {
     private static RagChatService service(ToolPermissionRegistry reg) {
         // 只用到权限依赖，其余构造参数传 null
         return new RagChatService(null, null, null, reg, null, null, null, null,
-                new ObjectMapper(), null, null, (ChatRetrievalService) null, (ChatWindowService) null);
+                new ObjectMapper(), null, null, (ChatRetrievalService) null, (ChatWindowService) null,
+                (ChatSuggestionService) null);
     }
 
     @DisplayName("确认后不再注入模拟数据")
