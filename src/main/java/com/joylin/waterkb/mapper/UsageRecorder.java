@@ -126,31 +126,11 @@ public class UsageRecorder {
     private List<RecordVO> records(String scope, int limit, String tenant, String user,
                                               String month, String date, Integer offset) {
         int cap = Math.min(Math.max(limit <= 0 ? 200 : limit, 1), 500);
-        LocalDate today = LocalDate.now(ZONE);
-        LocalDate from = "month".equalsIgnoreCase(scope) ? today.withDayOfMonth(1) : today;
-        Timestamp start;
-        Timestamp end = null;
-        try {
-            if (date != null && !date.isBlank()) {
-                LocalDate d = LocalDate.parse(date.trim());
-                start = Timestamp.valueOf(d.atStartOfDay(ZONE).toLocalDateTime());
-                end = Timestamp.valueOf(d.plusDays(1).atStartOfDay(ZONE).toLocalDateTime());
-            } else if (month != null && !month.isBlank()) {
-                YearMonth ym = YearMonth.parse(month.trim());
-                start = Timestamp.valueOf(ym.atDay(1).atStartOfDay(ZONE).toLocalDateTime());
-                end = Timestamp.valueOf(ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toLocalDateTime());
-            } else {
-                start = Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
-            }
-        } catch (Exception e) {
-            // 非法日期参数退回当前 scope 口径，不让坏参数导致接口报错
-            start = Timestamp.valueOf(from.atStartOfDay(ZONE).toLocalDateTime());
-            end = null;
-        }
+        Timestamp[] range = timeRange(scope, month, date);
         boolean scoped = tenant != null && !tenant.isBlank();
         boolean byUser = user != null && !user.isBlank();
         try {
-            return mapRows(mapper.records(start, end, scoped ? tenant : null,
+            return mapRows(mapper.records(range[0], range[1], scoped ? tenant : null,
                     byUser ? user : null, cap, offset));
         } catch (Exception e) {
             log.warn("读取用量明细失败，返回空列表", e);

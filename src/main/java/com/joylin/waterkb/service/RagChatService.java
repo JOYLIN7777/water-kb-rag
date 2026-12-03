@@ -357,13 +357,6 @@ public class RagChatService {
     }
 
     /**
-     * 首页推荐问题。
-     */
-    public List<String> suggestQuestions(String[] seeds, int count) {
-        return suggestionService.suggestQuestions(seeds, count);
-    }
-
-    /**
      * 首页推荐问题，支持换一批。
      */
     public List<String> suggestQuestions(String[] seeds, int count, boolean refresh) {

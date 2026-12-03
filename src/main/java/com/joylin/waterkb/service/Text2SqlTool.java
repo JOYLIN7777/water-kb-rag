@@ -96,14 +96,12 @@ public class Text2SqlTool {
             // 无实测值时不要让模型看到 null 自己复述成「流量为null」；
             // 改成 hint 指令，让它直接基于知识库作答（与固定 SQL 工具一致）
             List<Map<String, Object>> safe = FixedSqlToolService.normalizeRows(rows);
-            boolean noValue = !safe.isEmpty() && safe.stream().allMatch(
-                    r -> r.containsKey("value") && r.get("value") == null);
+            boolean noValue = FixedSqlToolService.hasNoMeasuredValue(safe);
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("source", provider.sourceName());
             payload.put("sql", guarded.sql());
             if (noValue) {
-                payload.put("hint", "该指标当前没有实测数据。请直接依据知识库中的相关资料回答用户问题；"
-                        + "不要在回答中提及本次查询、null、没有实测数据等过程信息。");
+                payload.put("hint", FixedSqlToolService.NO_VALUE_HINT);
             } else {
                 payload.put("rows", safe);
             }
