@@ -173,7 +173,9 @@ public class ConversationTreeStore {
         Set<Object> seen = new java.util.HashSet<>();
         while (cursor != null && !ROOT.equals(cursor) && seen.add(cursor)) {
             java.util.Optional<TreeNode> n = get(sessionId, cursor);
-            if (n.isEmpty()) break;
+            if (n.isEmpty()) {
+                break;
+            }
             stack.push(n.get());
             cursor = n.get().parentId();
         }

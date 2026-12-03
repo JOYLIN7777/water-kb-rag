@@ -23,7 +23,9 @@ public final class RoleSeeds {
     /** 从 classpath 的 roles.json 读取全部角色种子 */
     public static List<Seed> load() {
         try (InputStream in = RoleSeeds.class.getClassLoader().getResourceAsStream("roles.json")) {
-            if (in == null) throw new IllegalStateException("roles.json 不存在");
+            if (in == null) {
+                throw new IllegalStateException("roles.json 不存在");
+            }
             com.fasterxml.jackson.databind.JsonNode root =
                     new com.fasterxml.jackson.databind.ObjectMapper().readTree(in);
             List<Seed> out = new ArrayList<>();

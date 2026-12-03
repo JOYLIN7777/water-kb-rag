@@ -138,7 +138,9 @@ public class JwtService {
 
             List<String> groups = new ArrayList<>();
             JsonNode g = claims.path("groups");
-            if (g.isArray()) g.forEach(n -> groups.add(n.asText()));
+            if (g.isArray()) {
+                g.forEach(n -> groups.add(n.asText()));
+            }
 
             String tenant = claims.path("tenant").asText("default");
             return new UserContext.CurrentUser(sub, List.copyOf(groups), tenant, "jwt");

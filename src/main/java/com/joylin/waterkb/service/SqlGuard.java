@@ -97,7 +97,9 @@ public class SqlGuard {
             while (m.find()) {
                 String table = m.group(1).toLowerCase(Locale.ROOT);
                 int dot = table.lastIndexOf('.');
-                if (dot >= 0) table = table.substring(dot + 1); // 去掉 schema 前缀
+                if (dot >= 0) {
+                    table = table.substring(dot + 1);  // 去掉 schema 前缀
+                }
                 if (!allowed.contains(table)) {
                     return Result.deny("表 " + table + " 不在可查询范围");
                 }

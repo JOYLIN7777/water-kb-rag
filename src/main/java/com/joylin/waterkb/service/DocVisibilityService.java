@@ -107,7 +107,9 @@ public class DocVisibilityService {
     private static String joinQuote(java.util.Collection<String> values) {
         StringBuilder sb = new StringBuilder();
         for (String v : values) {
-            if (sb.length() > 0) sb.append(',');
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
             sb.append(quote(v));
         }
         return sb.toString();

@@ -125,7 +125,9 @@ public class ChatSessionStore {
             return false;
         }
         String t = title == null ? "" : title.trim();
-        if (t.length() > 200) t = t.substring(0, 200);
+        if (t.length() > 200) {
+            t = t.substring(0, 200);
+        }
         try {
             // 标题只在原本为空时补写：首问之后用户可能已手动改过标题，
             // 不能每轮都被问题文本覆盖回去。tenant_id 只是记录值，不再参与主键与查询
@@ -158,7 +160,9 @@ public class ChatSessionStore {
             return false;
         }
         String t = title == null ? "" : title.trim();
-        if (t.length() > 200) t = t.substring(0, 200);
+        if (t.length() > 200) {
+            t = t.substring(0, 200);
+        }
         try {
             return mapper.rename(t, user(), sessionId) > 0;
         } catch (Exception e) {

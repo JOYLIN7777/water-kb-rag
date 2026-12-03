@@ -161,7 +161,9 @@ public class EsHybridSearchService {
             JsonNode hit = it.next();
             JsonNode src = hit.path("_source");
             String text = src.path("content").asText("");
-            if (text.isEmpty()) continue;
+            if (text.isEmpty()) {
+                continue;
+            }
             Map<String, Object> meta = new HashMap<>();
             meta.put("esId", hit.path("_id").asText(""));
             meta.put("fileName", src.path("fileName").asText("未知文件"));
@@ -175,7 +177,9 @@ public class EsHybridSearchService {
     private static String joinVector(float[] vector) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < vector.length; i++) {
-            if (i > 0) sb.append(',');
+            if (i > 0) {
+                sb.append(',');
+            }
             sb.append(vector[i]);
         }
         return sb.toString();

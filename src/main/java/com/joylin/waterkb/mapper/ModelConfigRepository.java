@@ -51,7 +51,9 @@ public class ModelConfigRepository {
     @PostConstruct
     private void seedIfEmpty() {
         Integer count = mapper.count();
-        if (count != null && count > 0) return;
+        if (count != null && count > 0) {
+            return;
+        }
         seedMapper.seedModel("DashScope · " + seedChatModel, "CHAT", seedBaseUrl, seedApiKey, seedChatModel, null);
         seedMapper.seedModel("DashScope · " + seedEmbeddingModel, "EMBEDDING", seedBaseUrl, seedApiKey, seedEmbeddingModel, seedDimensions);
         log.info("模型配置表为空，已从环境变量导入种子配置（chat={}, embedding={}, dims={}）",

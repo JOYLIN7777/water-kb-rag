@@ -44,7 +44,9 @@ public class SeedReconciler {
     @PostConstruct
     public void reconcile() {
         try {
-            if (mapper.hasMigration(VERSION) > 0) return;
+            if (mapper.hasMigration(VERSION) > 0) {
+                return;
+            }
 
             for (String code : RETIRED_NODES) {
                 mapper.retireNode(code);

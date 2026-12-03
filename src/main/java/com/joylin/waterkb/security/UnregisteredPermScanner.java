@@ -64,7 +64,9 @@ public class UnregisteredPermScanner {
      */
     private void scanFileSystem(String root, Pattern re, Map<String, List<String>> out) {
         java.io.File dir = new java.io.File(root);
-        if (!dir.isDirectory()) return;
+        if (!dir.isDirectory()) {
+            return;
+        }
         Path base = dir.toPath();
         try (Stream<Path> files = Files.walk(base)) {
             files.filter(f -> f.toString().endsWith(".tsx") || f.toString().endsWith(".ts")).forEach(f -> {
@@ -106,7 +108,9 @@ public class UnregisteredPermScanner {
 
         List<Map<String, Object>> out = new ArrayList<>();
         sources.forEach((code, where) -> {
-            if (!CODE.matcher(code).matches() || registered.contains(code)) return;
+            if (!CODE.matcher(code).matches() || registered.contains(code)) {
+                return;
+            }
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("code", code);
             row.put("name", suggestName(code));

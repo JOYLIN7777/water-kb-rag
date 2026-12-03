@@ -254,7 +254,9 @@ public class RagChatService {
             }
             if (!degraded[0]) {
                 breaker.recordSuccess();
-                if (healthy != null && healthy.getId() != null) modelRegistry.markSuccess(healthy.getId());
+                if (healthy != null && healthy.getId() != null) {
+                    modelRegistry.markSuccess(healthy.getId());
+                }
             }
             long durationMs = System.currentTimeMillis() - startAt;
 
@@ -324,11 +326,17 @@ public class RagChatService {
             done.put("durationMs", durationMs);
             // 回传本轮两个节点的 id 与父节点：前端「从这里再问」要靠它定位父节点，
             // 否则刚问完的那一轮在页面上没有 id，只能等下次刷新会话才拿得到。
-            if (nodes != null) done.put("nodes", nodes);
+            if (nodes != null) {
+                done.put("nodes", nodes);
+            }
             // 模型偶尔输出空标记块，用检索到的文档主题生成兜底追问，保证回答末尾总有可点的问题
             List<String> questions = followUps.questions();
-            if (!degraded[0] && questions.isEmpty()) questions = fallbackFollowUps(question, hits);
-            if (!degraded[0] && !questions.isEmpty()) done.put("suggestions", questions);
+            if (!degraded[0] && questions.isEmpty()) {
+                questions = fallbackFollowUps(question, hits);
+            }
+            if (!degraded[0] && !questions.isEmpty()) {
+                done.put("suggestions", questions);
+            }
             if (degraded[0]) {
                 // 熔断/降级分支没有真实请求模型，不记用量、也不回消耗值
                 // （回 0 会让用户误以为这次调用免费，属于数据失真）
@@ -382,12 +390,16 @@ public class RagChatService {
                     }
                     // 把错误文案发给前端展示：否则用户只看到 sources 后就没了，不知道发生了什么
                     String shown = answerBuf.toString();
-                    if (shown.isBlank()) shown = "（回答生成异常，请稍后重试）";
+                    if (shown.isBlank()) {
+                        shown = "（回答生成异常，请稍后重试）";
+                    }
                     return Flux.concat(Flux.just(sse("message", shown)),
                             Flux.just(sse("done", "{\"done\":true,\"error\":true}")));
                 })
                 .doOnCancel(() -> {
-                    if (!persisted.compareAndSet(false, true)) return;
+                    if (!persisted.compareAndSet(false, true)) {
+                        return;
+                    }
                     try {
                         String partial = answerBuf.toString();
                         String text = partial.isBlank()
@@ -430,25 +442,35 @@ public class RagChatService {
             int listed = 0;
             for (Map<String, Object> d : visibleDocuments()) {
                 String name = String.valueOf(d.getOrDefault("fileName", "")).trim();
-                if (name.isEmpty() || "null".equals(name)) continue;
+                if (name.isEmpty() || "null".equals(name)) {
+                    continue;
+                }
                 List<Document> probe = sampleChunks(name, 1);
-                if (probe.isEmpty()) continue;                       // 无片段：跳过
+                if (probe.isEmpty()) {
+                    continue;  // 无片段：跳过
+                }
                 String probeName = String.valueOf(probe.get(0).getMetadata() == null ? ""
                         : probe.get(0).getMetadata().getOrDefault("fileName", ""));
-                if (!probeName.isBlank() && !probeName.equals(name)) continue;  // 检索命中的是别的文档：跳过
+                if (!probeName.isBlank() && !probeName.equals(name)) {
+                    continue;  // 检索命中的是别的文档：跳过
+                }
                 context.append("- ").append(name.replaceAll("\\.[^.]+$", "")).append("\n");
                 String text = String.valueOf(probe.get(0).getText() == null ? "" : probe.get(0).getText())
                         .replaceAll("\\s+", " ").trim();
                 if (!text.isEmpty()) {
                     context.append("  内容：").append(text.length() > 120 ? text.substring(0, 120) : text).append("\n");
                 }
-                if (++listed >= 12 || context.length() > 2000) break;
+                if (++listed >= 12 || context.length() > 2000) {
+                    break;
+                }
             }
             // 再附少量种子片段，覆盖不同主题
             for (int i = 0; i < Math.min(3, seeds.length); i++) {
                 for (Document d : sampleChunks(seeds[i], 1)) {
                     String text = String.valueOf(d.getText() == null ? "" : d.getText()).replaceAll("\\s+", " ").trim();
-                    if (text.isEmpty()) continue;
+                    if (text.isEmpty()) {
+                        continue;
+                    }
                     context.append("片段：").append(text.length() > 160 ? text.substring(0, 160) : text).append("\n");
                 }
             }
@@ -494,8 +516,12 @@ public class RagChatService {
                 for (String line : raw.split("\\r?\\n")) {
                     String q = line.replaceAll("^\\s*\\d+[.、)]\\s*", "").replaceAll("^[-*•]\\s*", "")
                             .replaceAll("[?？\\s]+$", "").trim();
-                    if (q.length() >= 8 && q.length() <= 40 && !out.contains(q + "？")) out.add(q + "？");
-                    if (out.size() >= generateCount) break;
+                    if (q.length() >= 8 && q.length() <= 40 && !out.contains(q + "？")) {
+                        out.add(q + "？");
+                    }
+                    if (out.size() >= generateCount) {
+                        break;
+                    }
                 }
             }
             if (out.isEmpty()) {
@@ -618,7 +644,9 @@ public class RagChatService {
             chatClient = modelRegistry.chatClientFor(chosen, new Object[0], all);
         } catch (Exception ex) {
             breaker.recordFailure();
-            if (chosen != null && chosen.getId() != null) modelRegistry.markFailure(chosen.getId());
+            if (chosen != null && chosen.getId() != null) {
+                modelRegistry.markFailure(chosen.getId());
+            }
             degraded[0] = true;
             log.error("Chat 模型构建失败：{}", ex.getMessage());
             String fallback = modelErrorMessage("模型配置异常，无法生成回答，请联系管理员检查模型设置");
@@ -634,7 +662,9 @@ public class RagChatService {
                 .system(systemPrompt)
                 .user(u -> {
                     u.text(question);
-                    if (!media.isEmpty()) u.media(media.toArray(new org.springframework.ai.content.Media[0]));
+                    if (!media.isEmpty()) {
+                        u.media(media.toArray(new org.springframework.ai.content.Media[0]));
+                    }
                 })
                 .stream()
                 .chatResponse()
@@ -657,7 +687,9 @@ public class RagChatService {
                         ? resp.getResult().getOutput().getText() : "")
                 .onErrorResume(ex -> {
                     breaker.recordFailure();
-                    if (chosen != null && chosen.getId() != null) modelRegistry.markFailure(chosen.getId());
+                    if (chosen != null && chosen.getId() != null) {
+                        modelRegistry.markFailure(chosen.getId());
+                    }
                     degraded[0] = true;
                     log.error("模型调用失败：{}", ex.getMessage());
                     boolean timedOut = ex instanceof java.util.concurrent.TimeoutException
@@ -754,7 +786,9 @@ public class RagChatService {
         try {
             ModelConfig c = modelId == null ? modelConfigRepository.findActive("CHAT") : modelConfigRepository.findById(modelId);
             if (c != null) {
-                if (c.getContextWindow() != null && c.getContextWindow() > 0) modelWindow = c.getContextWindow();
+                if (c.getContextWindow() != null && c.getContextWindow() > 0) {
+                    modelWindow = c.getContextWindow();
+                }
                 allowed = parseWindowOptions(c.getContextWindows());
             }
         } catch (Exception ignored) { /* 取不到就按默认窗口 */ }
@@ -778,9 +812,13 @@ public class RagChatService {
         java.util.List<Integer> allowed = java.util.List.of();
         try {
             ModelConfig c = modelConfigRepository.findActive("CHAT");
-            if (c != null) allowed = parseWindowOptions(c.getContextWindows());
+            if (c != null) {
+                allowed = parseWindowOptions(c.getContextWindows());
+            }
         } catch (Exception ignored) { /* 取不到档位就用标准档位 */ }
-        if (allowed.isEmpty()) allowed = java.util.List.of(32000, 64000, 128000, 256000, 512000, 960000);
+        if (allowed.isEmpty()) {
+            allowed = java.util.List.of(32000, 64000, 128000, 256000, 512000, 960000);
+        }
         // 用户未设置偏好一律标准 128K，不跟随模型配置值
         Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
         boolean hasPref = pref != null && pref > 0 && allowed.contains(pref);
@@ -840,10 +878,14 @@ public class RagChatService {
             while (from > 0 && turns < maxTurns) {
                 TreeNode n = nodes.get(from - 1);
                 int cost = n.content() == null ? 0 : n.content().length();
-                if (used + cost > budgetChars && turns > 0) break;
+                if (used + cost > budgetChars && turns > 0) {
+                    break;
+                }
                 used += cost;
                 from--;
-                if ("user".equals(n.role())) turns++;
+                if ("user".equals(n.role())) {
+                    turns++;
+                }
             }
             if (from >= nodes.size()) {
                 return "（无）";
@@ -887,7 +929,9 @@ public class RagChatService {
                 ? historyStore.head(sessionId, tenant, user) : parentId;
         // 会话第一问时 head 还不存在：显式落成 root，别把空串回给前端——
         // 前端要拿它判断「这一轮是不是第一问」，空串会被当成"没有定位信息"。
-        if (parent == null || parent.isBlank()) parent = ConversationTreeStore.ROOT;
+        if (parent == null || parent.isBlank()) {
+            parent = ConversationTreeStore.ROOT;
+        }
         String userNode = historyStore.append(sessionId, tenant, user, parent, "user", question, null, null);
         String answerNode = historyStore.append(sessionId, tenant, user, userNode, "assistant", answer,
                 toSourceMaps(hits), null, usage);
@@ -948,7 +992,9 @@ public class RagChatService {
             if (docs != null) {
                 for (Map<String, Object> d : docs) {
                     String name = String.valueOf(d.getOrDefault("fileName", ""));
-                    if (!name.isEmpty() && !"null".equals(name)) names.add(name);
+                    if (!name.isEmpty() && !"null".equals(name)) {
+                        names.add(name);
+                    }
                 }
             }
             if (names.isEmpty()) {
@@ -1029,14 +1075,20 @@ public class RagChatService {
                 Object name = d.getMetadata() == null ? null : d.getMetadata().get("fileName");
                 if (name != null && !String.valueOf(name).isBlank()) {
                     String n = String.valueOf(name).replaceAll("\\.[^.]+$", "");
-                    if (n.length() <= 30) docs.add(n);
+                    if (n.length() <= 30) {
+                        docs.add(n);
+                    }
                 }
-                if (docs.size() >= 2) break;
+                if (docs.size() >= 2) {
+                    break;
+                }
             }
             int i = 0;
             for (String doc : docs) {
                 out.add("「" + doc + "」中有哪些关键要求？");
-                if (++i >= 2) break;
+                if (++i >= 2) {
+                    break;
+                }
             }
         }
         if (out.isEmpty() && question != null && !question.isBlank()) {
@@ -1061,9 +1113,13 @@ public class RagChatService {
         int limit = Math.min(images.size(), 4);
         for (int i = 0; i < limit; i++) {
             String dataUrl = images.get(i);
-            if (dataUrl == null || !dataUrl.startsWith("data:image/")) continue;
+            if (dataUrl == null || !dataUrl.startsWith("data:image/")) {
+                continue;
+            }
             int comma = dataUrl.indexOf(',');
-            if (comma < 0) continue;
+            if (comma < 0) {
+                continue;
+            }
             String mime = dataUrl.substring(5, dataUrl.indexOf(';'));
             try {
                 byte[] bytes = java.util.Base64.getDecoder().decode(dataUrl.substring(comma + 1));
@@ -1095,10 +1151,18 @@ public class RagChatService {
         List<String> questions = new ArrayList<>();
         for (String line : block.split("\\R")) {
             String q = stripBullet(line.trim());
-            if (q.isEmpty()) continue;
-            if (!q.endsWith("？") && !q.endsWith("?")) q = q + "？";
-            if (q.length() <= 60) questions.add(q);
-            if (questions.size() >= 3) break;
+            if (q.isEmpty()) {
+                continue;
+            }
+            if (!q.endsWith("？") && !q.endsWith("?")) {
+                q = q + "？";
+            }
+            if (q.length() <= 60) {
+                questions.add(q);
+            }
+            if (questions.size() >= 3) {
+                break;
+            }
         }
         return new FollowUps(body, questions);
     }

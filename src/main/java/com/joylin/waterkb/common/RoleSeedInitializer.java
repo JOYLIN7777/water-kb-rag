@@ -41,7 +41,9 @@ public class RoleSeedInitializer {
     @PostConstruct
     public void init() {
         try {
-            if (seedMapper.hasMigration(VERSION) > 0) return;   // 已初始化过：一次性跳过
+            if (seedMapper.hasMigration(VERSION) > 0) {
+                return;  // 已初始化过：一次性跳过
+            }
 
             boolean hasRoles = !roleMapper.listAllNames().isEmpty()
                     || !roleMapper.listAllPermissions().isEmpty();
@@ -59,7 +61,9 @@ public class RoleSeedInitializer {
                 String name = seed.name();
                 seedMapper.seedRoleName(code, name);
                 Set<String> perms = seed.permissions();
-                if ("admin".equals(code) || perms.contains("*")) continue;
+                if ("admin".equals(code) || perms.contains("*")) {
+                    continue;
+                }
                 for (String p : perms) {
                     seedMapper.seedRolePermission(code, p);
                 }

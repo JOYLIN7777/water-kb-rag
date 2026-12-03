@@ -29,7 +29,9 @@ public class RequestIdFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String id = request.getHeader(HEADER);
-        if (id == null || id.isBlank() || id.length() > 64) id = UUID.randomUUID().toString();
+        if (id == null || id.isBlank() || id.length() > 64) {
+            id = UUID.randomUUID().toString();
+        }
         MDC.put(MDC_KEY, id);
         response.setHeader(HEADER, id);
         try {

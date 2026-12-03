@@ -101,7 +101,9 @@ public class EsIndexService {
                 log.info("ES 索引 {} 已补 visibleSubtree 字段", props.getIndex());
                 needPatch = true;
             }
-            if (!needPatch) return;
+            if (!needPatch) {
+                return;
+            }
             com.fasterxml.jackson.databind.node.ObjectNode patchNode = mapper.createObjectNode();
             patchNode.set("properties", propsNode);
             String patch = mapper.writeValueAsString(patchNode);

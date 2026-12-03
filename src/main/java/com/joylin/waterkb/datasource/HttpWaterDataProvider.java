@@ -69,7 +69,9 @@ public class HttpWaterDataProvider implements WaterDataProvider {
     @Override
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> query(String sql) {
-        if (!available()) throw new IllegalStateException("未配置水情查询接口地址 water.data.http.url");
+        if (!available()) {
+            throw new IllegalStateException("未配置水情查询接口地址 water.data.http.url");
+        }
         try {
             Map<String, Object> body = Map.of("sql", sql);
             Object result = client.post()
