@@ -31,8 +31,13 @@ import com.joylin.waterkb.vo.admin.AdminVO.PermSyncVO;
 import com.joylin.waterkb.vo.admin.AdminVO.RoleVO;
 import com.joylin.waterkb.vo.admin.AdminVO.UserVO;
 import com.joylin.waterkb.vo.admin.UnusedPermVO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -46,6 +51,8 @@ import java.util.Set;
 @Service
 public class AdminService {
 
+    private static final Logger log = LoggerFactory.getLogger(AdminService.class);
+
     private final UserStore users;
     private final RolePermissions rolePermissions;
     private final PermissionCatalog permCatalog;
@@ -56,6 +63,12 @@ public class AdminService {
     private final ChatSessionStore chatSessions;
     private final LoginCryptoService crypto;
     private final UnregisteredPermScanner unregisteredPermScanner;
+
+    /**
+     * 组织删除的数据库事务模板。
+     */
+    @Autowired
+    private PlatformTransactionManager txManager;
 
     public AdminService(UserStore users, RolePermissions rolePermissions,
                         PermissionCatalog permCatalog, AuditService audit,
@@ -127,7 +140,6 @@ public class AdminService {
     /**
      * 删除组织并迁移数据。
      */
-    @Transactional
     public OrgActionVO deleteOrg(String key, String moveTo) {
         List<UserStore.UserAccount> members = users.list().stream()
                 .filter(u -> key.equals(u.tenant())).toList();
@@ -140,10 +152,6 @@ public class AdminService {
             throw BizException.conflict("该组织下还有 " + members.size() + " 个账号、"
                     + docs + " 个知识库分片、" + sessions + " 个会话。请选择迁移目标，连数据一起搬走后再删");
         }
-
-        int movedUsers = 0;
-        long movedDocs = 0;
-        int movedSessions = 0;
         if (moving) {
             if (target.equals(key)) {
                 throw BizException.badRequest("不能把数据迁到正在删除的组织");
@@ -151,18 +159,38 @@ public class AdminService {
             if (!orgs.exists(target)) {
                 throw BizException.notFound("目标组织不存在：" + target);
             }
-            for (UserStore.UserAccount u : members) {
-                if (users.update(u.username(), u.displayName(), u.groups(), target, u.enabled())) {
-                    movedUsers++;
-                }
-            }
-            // ES迁移不受数据库事务控制，失败时随事务一起回滚数据库改动，重试时迁移幂等
-            movedDocs = es.migrateTenant(key, target);
-            movedSessions = chatSessions.migrateTenant(key, target);
         }
 
-        long left = users.list().stream().filter(u -> key.equals(u.tenant())).count();
-        orgs.delete(key, (int) left);
+        // 数据库部分：账号/会话迁移 + 删组织，同一事务
+        int[] counts = new TransactionTemplate(txManager).execute(status -> {
+            int movedUserCount = 0;
+            int movedSessionCount = 0;
+            if (moving) {
+                for (UserStore.UserAccount u : members) {
+                    if (users.update(u.username(), u.displayName(), u.groups(), target, u.enabled())) {
+                        movedUserCount++;
+                    }
+                }
+                movedSessionCount = chatSessions.migrateTenant(key, target);
+            }
+            long left = users.list().stream().filter(u -> key.equals(u.tenant())).count();
+            orgs.delete(key, (int) left);
+            return new int[]{movedUserCount, movedSessionCount};
+        });
+        int movedUsers = counts == null ? 0 : counts[0];
+        int movedSessions = counts == null ? 0 : counts[1];
+
+        // ES 不受数据库事务控制：放到事务提交后执行，失败不回滚已提交的数据库改动
+        long movedDocs = 0;
+        boolean docMigrationFailed = false;
+        if (moving) {
+            try {
+                movedDocs = es.migrateTenant(key, target);
+            } catch (Exception e) {
+                docMigrationFailed = true;
+                log.error("组织 {} 的文档迁移失败，需重放迁移：{}", key, e.getMessage());
+            }
+        }
 
         StringBuilder msg = new StringBuilder("组织已删除");
         if (movedUsers + movedDocs + movedSessions > 0) {
@@ -170,6 +198,9 @@ public class AdminService {
                     .append(movedUsers).append(" 个账号、")
                     .append(movedDocs).append(" 个分片、")
                     .append(movedSessions).append(" 个会话");
+        }
+        if (docMigrationFailed) {
+            msg.append("；知识库文档迁移失败，请稍后重试迁移");
         }
         return new OrgActionVO(msg.toString(), key, movedUsers, movedDocs, movedSessions);
     }
