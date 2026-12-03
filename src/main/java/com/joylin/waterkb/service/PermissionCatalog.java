@@ -36,9 +36,9 @@ public class PermissionCatalog {
      * 读取内置节点种子。
      */
     private List<Map<String, Object>> builtInNodes() {
-        try (InputStream in = getClass().getClassLoader().getResourceAsStream("perm-nodes.json")) {
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("db/seed/perm-nodes.json")) {
             if (in == null) {
-                throw new IllegalStateException("perm-nodes.json 不存在");
+                throw new IllegalStateException("db/seed/perm-nodes.json 不存在");
             }
             JsonNode root = new ObjectMapper().readTree(in);
             List<Map<String, Object>> out = new ArrayList<>();
