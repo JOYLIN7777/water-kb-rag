@@ -34,7 +34,6 @@ security:
     require-login: ${REQUIRE_LOGIN:true}
     access-ttl-seconds: ${ACCESS_TTL:1800}
     refresh-ttl-seconds: ${REFRESH_TTL:604800}
-    issue-endpoint: ${ISSUE_ENDPOINT:false}
     users: "${AUTH_USERS:admin|Admin@123456|admin,water-dept|default|系统管理员;analyst|Analyst@123456|water-dept,analyst|default|水利分析员}"
 
 usage:

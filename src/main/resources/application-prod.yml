@@ -34,7 +34,6 @@ security:
     require-login: true
     access-ttl-seconds: ${ACCESS_TTL:1800}
     refresh-ttl-seconds: ${REFRESH_TTL:604800}
-    issue-endpoint: false
     users: ${AUTH_USERS}
 
 usage:

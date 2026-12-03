@@ -1,7 +1,6 @@
 /** 检索对比页：DOM/class 与旧版 search.html 1:1，三路检索 + 用户头 + 权限锁定页 */
 import { useRef, useState } from 'react'
 import { http } from '@/api/http'
-import { getUser } from '@/api/auth'
 import { useAuthStore } from '@/store/auth'
 import { AppError } from '@/types'
 import '@/styles/search.css'
@@ -11,11 +10,6 @@ import { errMsg } from '@/lib/error'
 
 interface Hit { file: string; chunk: number; score: number; text: string }
 type CompareResult = { bm25?: Hit[]; knn?: Hit[]; hybrid?: Hit[] }
-
-function headers(): Record<string, string> {
-  const u = getUser()
-  return u ? { 'X-User': u.user || '', 'X-Groups': (u.groups || []).join(',') } : {}
-}
 
 function renderHits(hits: Hit[] | undefined, label: string): React.ReactNode {
   if (!hits?.length) return <div className="empty">暂无匹配结果</div>
@@ -73,7 +67,7 @@ export default function SearchPage() {
     setBm25(searching); setKnn(searching); setHybrid(searching)
     try {
       const j = await http.get<CompareResult>('/api/search/compare?q=' + encodeURIComponent(query), {
-        headers: headers(), signal: ac.signal
+        signal: ac.signal
       })
       if (seq !== reqSeq.current) return  // 过期响应，丢弃
       setBm25(renderHits(j.bm25, '关键词'))

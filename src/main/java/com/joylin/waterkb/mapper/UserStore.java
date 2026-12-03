@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import com.joylin.waterkb.security.PasswordHasher;
 
 /**
@@ -34,7 +34,7 @@ public class UserStore {
      * 可为 null：单测与无数据库环境只走内存用户库
      */
     private final UserMapper mapper;
-    private final Map<String, UserAccount> users = new LinkedHashMap<>();
+    private final Map<String, UserAccount> users = new ConcurrentHashMap<>();
 
     /**
      * 兼容单测：不接数据库，纯内存
@@ -124,7 +124,7 @@ public class UserStore {
     /**
      * 后台新增账号；用户名小写唯一，初始密码至少 8 位
      */
-    public boolean create(String username, String rawPassword, List<String> groups,
+    public synchronized boolean create(String username, String rawPassword, List<String> groups,
                           String tenant, String displayName) {
         String name = username == null ? "" : username.trim().toLowerCase();
         if (name.isBlank() || users.containsKey(name)) {
@@ -146,7 +146,7 @@ public class UserStore {
     /**
      * 后台编辑：显示名、角色组、租户、启用状态（不改密码）
      */
-    public boolean update(String username, String displayName, List<String> groups,
+    public synchronized boolean update(String username, String displayName, List<String> groups,
                           String tenant, boolean enabled) {
         String name = username == null ? "" : username.trim().toLowerCase();
         UserAccount u = users.get(name);
@@ -167,7 +167,7 @@ public class UserStore {
     /**
      * 启用/停用账号（新增时可创建即停用）
      */
-    public boolean setEnabled(String username, boolean enabled) {
+    public synchronized boolean setEnabled(String username, boolean enabled) {
         String name = username == null ? "" : username.trim().toLowerCase();
         UserAccount u = users.get(name);
         if (u == null) {
@@ -182,7 +182,7 @@ public class UserStore {
     /**
      * 后台删除账号；禁止删除自己由接口层校验
      */
-    public boolean delete(String username) {
+    public synchronized boolean delete(String username) {
         String name = username == null ? "" : username.trim().toLowerCase();
         if (!users.containsKey(name)) {
             return false;
@@ -199,7 +199,7 @@ public class UserStore {
     /**
      * 后台重置密码（不校验原密码）
      */
-    public boolean resetPassword(String username, String newPassword) {
+    public synchronized boolean resetPassword(String username, String newPassword) {
         String name = username == null ? "" : username.trim().toLowerCase();
         UserAccount u = users.get(name);
         if (u == null || newPassword == null || newPassword.length() < 8) {
@@ -234,7 +234,7 @@ public class UserStore {
     /**
      * 个人资料：性别、手机号、头像；手机号全局唯一，避免一人多号混用
      */
-    public boolean updateProfile(String username, String gender, String phone, String avatar) {
+    public synchronized boolean updateProfile(String username, String gender, String phone, String avatar) {
         String name = username == null ? "" : username.trim().toLowerCase();
         UserAccount u = users.get(name);
         if (u == null) {
@@ -274,7 +274,7 @@ public class UserStore {
      * 修改密码：校验原密码后替换为新密码哈希。返回是否成功。
      * 账号值对象不可变，这里按 key 重建一个新 UserAccount 覆盖。
      */
-    public boolean changePassword(String username, String oldPassword, String newPassword) {
+    public synchronized boolean changePassword(String username, String oldPassword, String newPassword) {
         UserAccount u = authenticate(username, oldPassword);
         if (u == null || newPassword == null || newPassword.length() < 8) {
             return false;

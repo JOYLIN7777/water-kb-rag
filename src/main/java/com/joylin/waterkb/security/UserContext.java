@@ -4,18 +4,12 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Arrays;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -29,16 +23,6 @@ public class UserContext extends OncePerRequestFilter {
      * JWT Filter 写入 request attribute 的身份对象键
      */
     public static final String JWT_PRINCIPAL = "water.rag.jwt.principal";
-
-    /** 是否允许 X-User/X-Groups/X-Tenant 降级头：仅显式 dev/test profile 或 ALLOW_DEMO_CREDENTIALS=true */
-    private final Environment env;
-    private final boolean allowDemoCredentials;
-
-    public UserContext(Environment env,
-                       @Value("${security.auth.allow-demo-credentials:false}") boolean allowDemoCredentials) {
-        this.env = env;
-        this.allowDemoCredentials = allowDemoCredentials;
-    }
 
     private static final ThreadLocal<CurrentUser> CURRENT = new ThreadLocal<>();
 
@@ -70,31 +54,7 @@ public class UserContext extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Object jwtPrincipal = request.getAttribute(JWT_PRINCIPAL);
-        if (jwtPrincipal instanceof CurrentUser cu) {
-            CURRENT.set(cu);
-        } else {
-            // 演示头仅在显式 dev/test 环境放行；生产环境禁止信任客户端可控的 header
-            // （X-Groups: admin 可伪造管理员），一律按匿名处理。
-            boolean demoAllowed = env.acceptsProfiles(Profiles.of("dev", "test")) || allowDemoCredentials;
-            if (!demoAllowed) {
-                CURRENT.set(CurrentUser.ANONYMOUS);
-                try { chain.doFilter(request, response); } finally { CURRENT.remove(); }
-                return;
-            }
-            String user = request.getHeader("X-User");
-            String groups = request.getHeader("X-Groups");
-            String tenant = request.getHeader("X-Tenant");
-            Set<String> groupSet = new LinkedHashSet<>();
-            if (groups != null && !groups.isBlank()) {
-                Arrays.stream(groups.split(","))
-                        .map(String::trim).filter(s -> !s.isEmpty()).forEach(groupSet::add);
-            }
-            CURRENT.set(new CurrentUser(
-                    user == null || user.isBlank() ? "anonymous" : user.trim(),
-                    List.copyOf(groupSet),
-                    tenant == null || tenant.isBlank() ? "default" : tenant.trim(),
-                    "header"));
-        }
+        CURRENT.set(jwtPrincipal instanceof CurrentUser cu ? cu : CurrentUser.ANONYMOUS);
         try {
             chain.doFilter(request, response);
         } finally {

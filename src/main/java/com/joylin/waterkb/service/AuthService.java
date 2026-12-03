@@ -11,13 +11,11 @@ import com.joylin.waterkb.vo.PasswordResetActionVO;
 import com.joylin.waterkb.vo.auth.AuthVO.LoginVO;
 import com.joylin.waterkb.vo.auth.AuthVO.MeVO;
 import com.joylin.waterkb.vo.auth.AuthVO.PublicKeyVO;
-import com.joylin.waterkb.vo.auth.AuthVO.TokenIssueVO;
 import com.joylin.waterkb.vo.auth.AuthVO.TokenVO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -36,14 +34,12 @@ public class AuthService {
     private final LoginCryptoService crypto;
     private final long accessTtl;
     private final long refreshTtl;
-    private final boolean issueEndpoint;
 
     public AuthService(JwtService jwt, UserStore users, RefreshTokenStore store, AuditService audit,
                        PermissionService permissions, PasswordResetService passwordReset,
                        LoginCryptoService crypto,
                        @Value("${security.auth.access-ttl-seconds:1800}") long accessTtl,
-                       @Value("${security.auth.refresh-ttl-seconds:604800}") long refreshTtl,
-                       @Value("${security.auth.issue-endpoint:false}") boolean issueEndpoint) {
+                       @Value("${security.auth.refresh-ttl-seconds:604800}") long refreshTtl) {
         this.jwt = jwt;
         this.users = users;
         this.store = store;
@@ -53,7 +49,6 @@ public class AuthService {
         this.crypto = crypto;
         this.accessTtl = accessTtl;
         this.refreshTtl = refreshTtl;
-        this.issueEndpoint = issueEndpoint;
     }
 
     /**
@@ -123,11 +118,14 @@ public class AuthService {
     public OperationResultVO logout(String authHeader, String remoteAddr) {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();
-            JsonNode claims = jwt.parseClaimsUnverified(token);
-            if (claims != null) {
-                String jti = claims.path("jti").asText(null);
-                long remaining = claims.path("exp").asLong(0) - System.currentTimeMillis() / 1000;
-                store.blacklist(jti, Math.max(0, remaining));
+            // 先验签再取 jti，避免伪造 token 拉黑任意会话
+            if (jwt.verify(token) != null) {
+                JsonNode claims = jwt.parseClaimsUnverified(token);
+                if (claims != null) {
+                    String jti = claims.path("jti").asText(null);
+                    long remaining = claims.path("exp").asLong(0) - System.currentTimeMillis() / 1000;
+                    store.blacklist(jti, Math.max(0, remaining));
+                }
             }
         }
         UserContext.CurrentUser u = UserContext.get();
@@ -226,17 +224,6 @@ public class AuthService {
             throw BizException.badRequest(err);
         }
         return new OperationResultVO("密码已重置，请用新密码登录");
-    }
-
-    /**
-     * 签发演示令牌。
-     */
-    public TokenIssueVO issueDemoToken(String user, List<String> groups, String tenant, long ttlSeconds) {
-        if (!issueEndpoint) {
-            throw BizException.notFound("演示签发端点已关闭");
-        }
-        return new TokenIssueVO(jwt.issue(user, groups, tenant, ttlSeconds), "Bearer", ttlSeconds,
-                user, groups, tenant);
     }
 
     private String passwordOf(Map<String, String> body, String field) {

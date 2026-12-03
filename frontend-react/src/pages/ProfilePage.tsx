@@ -126,7 +126,7 @@ export default function ProfilePage() {
 
   const tl = (t?: string) => (t ? (orgLabels[t] || t) : '顶层组织')
   const gl = (g: string) => auth.groupLabel(g) || orgLabels[g] || g  // 优先用角色名称，非角色码回退组织名
-  const name = me?.displayName || me?.user || '演示用户'
+  const name = me?.displayName || me?.user || '未登录'
   const groups = me?.groups || []
   const msgCount = Object.values(chat.bySession).reduce((n, arr) => n + (Array.isArray(arr) ? arr.length : 0), 0)
 

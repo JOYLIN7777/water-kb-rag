@@ -30,8 +30,6 @@ public class UsageRecorder {
 
     private final UsageMapper mapper;
 
-    public UsageRecorder() { this(null); }
-
     @Autowired
     public UsageRecorder(UsageMapper mapper) { this.mapper = mapper; }
 

@@ -6,7 +6,6 @@ import com.joylin.waterkb.vo.PasswordResetActionVO;
 import com.joylin.waterkb.vo.auth.AuthVO.LoginVO;
 import com.joylin.waterkb.vo.auth.AuthVO.MeVO;
 import com.joylin.waterkb.vo.auth.AuthVO.PublicKeyVO;
-import com.joylin.waterkb.vo.auth.AuthVO.TokenIssueVO;
 import com.joylin.waterkb.vo.auth.AuthVO.TokenVO;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,11 +13,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -114,18 +110,5 @@ public class AuthController {
     public OperationResultVO confirmPasswordReset(@RequestBody Map<String, String> body,
                                                   HttpServletRequest req) {
         return auth.confirmPasswordReset(body, req.getRemoteAddr());
-    }
-
-    /**
-     * 签发演示令牌。
-     */
-    @PostMapping("/token")
-    public TokenIssueVO token(@RequestParam String user,
-                              @RequestParam(required = false, defaultValue = "") String groups,
-                              @RequestParam(required = false, defaultValue = "default") String tenant,
-                              @RequestParam(required = false, defaultValue = "3600") long ttlSeconds) {
-        List<String> list = Arrays.stream(groups.split(","))
-                .map(String::trim).filter(s -> !s.isEmpty()).toList();
-        return auth.issueDemoToken(user, list, tenant, ttlSeconds);
     }
 }

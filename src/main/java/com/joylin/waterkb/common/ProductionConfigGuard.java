@@ -52,9 +52,11 @@ public class ProductionConfigGuard {
      */
     @PostConstruct
     public void check() {
-        // 白名单思维：只有显式声明 dev/test profile 或 ALLOW_DEMO_CREDENTIALS=true 才允许演示凭据。
-        // 旧实现只看 prod profile，但项目根本没有 prod 配置文件——忘切 profile 就能带默认密钥上线。
-        boolean demoAllowed = env.acceptsProfiles(Profiles.of("dev", "test")) || allowDemoCredentials;
+        // 必须显式声明 dev/test profile 或 ALLOW_DEMO_CREDENTIALS=true 才允许演示凭据；
+        // spring.profiles.default 不算显式声明，避免忘设 profile 时带着默认密钥上线。
+        boolean explicitProfile = env.getActiveProfiles().length > 0;
+        boolean demoAllowed = (explicitProfile && env.acceptsProfiles(Profiles.of("dev", "test")))
+                || allowDemoCredentials;
         if (demoAllowed) {
             log.warn("开发/测试环境：允许使用演示凭据（切勿在生产环境设置 ALLOW_DEMO_CREDENTIALS）");
             return;

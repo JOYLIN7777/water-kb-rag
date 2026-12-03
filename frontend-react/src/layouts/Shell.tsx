@@ -65,7 +65,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       .then(j => setSvcOk(j?.healthy !== false)).catch(() => setSvcOk(false))
   }
   useEffect(() => { checkService()   }, [])
-  const name = displayOverride || (user ? (user.displayName || user.user) : '演示用户')
+  const name = displayOverride || (user ? (user.displayName || user.user) : '未登录')
   useEffect(() => {
     if (!isLoggedIn()) return
     void import('@/api/http').then(async ({ http }) => {

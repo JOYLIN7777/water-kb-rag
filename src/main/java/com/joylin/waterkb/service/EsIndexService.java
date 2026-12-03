@@ -30,6 +30,7 @@ import java.util.ArrayList;
 public class EsIndexService {
 
     private static final Logger log = LoggerFactory.getLogger(EsIndexService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final MediaType JSON_UTF8 = MediaType.valueOf("application/json;charset=UTF-8");
     private static final MediaType NDJSON_UTF8 = MediaType.valueOf("application/x-ndjson;charset=UTF-8");
 
@@ -221,7 +222,7 @@ public class EsIndexService {
         try {
             for (Map<String, Object> d : docs) {
                 ndjson.append("{\"index\":{\"_index\":\"").append(props.getIndex())
-                        .append("\",\"_id\":\"").append(escape(d.get("id").toString())).append("\"}}\n");
+                        .append("\",\"_id\":").append(quote(d.get("id").toString())).append("}}\n");
                 Map<String, Object> source = new LinkedHashMap<>(d);
                 source.remove("id");
                 ndjson.append(mapper.writeValueAsString(source)).append("\n");
@@ -398,10 +399,10 @@ public class EsIndexService {
     }
 
     private static String quote(String s) {
-        return "\"" + escape(s) + "\"";
-    }
-
-    private static String escape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        try {
+            return JSON.writeValueAsString(s);
+        } catch (Exception e) {
+            throw new IllegalStateException("JSON转义失败", e);
+        }
     }
 }
