@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,6 +24,7 @@ public class ProductionConfigGuard {
     private final String dbPassword;
     private final String authUsers;
     private final boolean requireLogin;
+    private final boolean allowDemoCredentials;
     /** 水情数据源：生产禁止 mock（随机假水位流入防汛业务） */
     private final String waterSource;
 
@@ -34,12 +36,14 @@ public class ProductionConfigGuard {
                                  @Value("${spring.datasource.password:}") String dbPassword,
                                  @Value("${security.auth.users:}") String authUsers,
                                  @Value("${security.auth.require-login:true}") boolean requireLogin,
+                                 @Value("${security.auth.allow-demo-credentials:false}") boolean allowDemoCredentials,
                                  @Value("${water.data.source:jdbc}") String waterSource) {
         this.env = env;
         this.jwtSecret = jwtSecret;
         this.dbPassword = dbPassword;
         this.authUsers = authUsers;
         this.requireLogin = requireLogin;
+        this.allowDemoCredentials = allowDemoCredentials;
         this.waterSource = waterSource;
     }
 
@@ -50,8 +54,7 @@ public class ProductionConfigGuard {
     public void check() {
         // 白名单思维：只有显式声明 dev/test profile 或 ALLOW_DEMO_CREDENTIALS=true 才允许演示凭据。
         // 旧实现只看 prod profile，但项目根本没有 prod 配置文件——忘切 profile 就能带默认密钥上线。
-        boolean demoAllowed = env.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "test"))
-                || Boolean.parseBoolean(System.getenv("ALLOW_DEMO_CREDENTIALS"));
+        boolean demoAllowed = env.acceptsProfiles(Profiles.of("dev", "test")) || allowDemoCredentials;
         if (demoAllowed) {
             log.warn("开发/测试环境：允许使用演示凭据（切勿在生产环境设置 ALLOW_DEMO_CREDENTIALS）");
             return;

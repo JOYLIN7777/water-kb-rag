@@ -4,7 +4,10 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -28,9 +31,14 @@ public class UserContext extends OncePerRequestFilter {
     public static final String JWT_PRINCIPAL = "water.rag.jwt.principal";
 
     /** 是否允许 X-User/X-Groups/X-Tenant 降级头：仅显式 dev/test profile 或 ALLOW_DEMO_CREDENTIALS=true */
-    private final org.springframework.core.env.Environment env;
+    private final Environment env;
+    private final boolean allowDemoCredentials;
 
-    public UserContext(org.springframework.core.env.Environment env) { this.env = env; }
+    public UserContext(Environment env,
+                       @Value("${security.auth.allow-demo-credentials:false}") boolean allowDemoCredentials) {
+        this.env = env;
+        this.allowDemoCredentials = allowDemoCredentials;
+    }
 
     private static final ThreadLocal<CurrentUser> CURRENT = new ThreadLocal<>();
 
@@ -67,8 +75,7 @@ public class UserContext extends OncePerRequestFilter {
         } else {
             // 演示头仅在显式 dev/test 环境放行；生产环境禁止信任客户端可控的 header
             // （X-Groups: admin 可伪造管理员），一律按匿名处理。
-            boolean demoAllowed = env.acceptsProfiles(org.springframework.core.env.Profiles.of("dev", "test"))
-                    || Boolean.parseBoolean(System.getenv("ALLOW_DEMO_CREDENTIALS"));
+            boolean demoAllowed = env.acceptsProfiles(Profiles.of("dev", "test")) || allowDemoCredentials;
             if (!demoAllowed) {
                 CURRENT.set(CurrentUser.ANONYMOUS);
                 try { chain.doFilter(request, response); } finally { CURRENT.remove(); }

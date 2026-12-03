@@ -24,6 +24,10 @@ spring:
       schema-locations: classpath:schema.sql
       continue-on-error: true
 
+security:
+  auth:
+    allow-demo-credentials: ${ALLOW_DEMO_CREDENTIALS:false}
+
 rag:
   top-k: ${RAG_TOP_K:20}
   similarity-threshold: 0.4

@@ -2,6 +2,7 @@ package com.joylin.waterkb.security;
 
 import org.junit.jupiter.api.Test;
 import com.joylin.waterkb.mapper.PermissionNodeMapper;
+import com.joylin.waterkb.vo.admin.UnusedPermVO;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.List;
@@ -32,10 +33,10 @@ class UnregisteredPermScannerTest {
         when(mapper.listAllCodes()).thenReturn(List.of());
         RequestMappingHandlerMapping mapping = mock(RequestMappingHandlerMapping.class);
         when(mapping.getHandlerMethods()).thenReturn(Map.of());
-        List<Map<String, Object>> list = new UnregisteredPermScanner(mapper, mapping).scan();
+        List<UnusedPermVO> list = new UnregisteredPermScanner(mapper, mapping).scan();
         assertFalse(list.isEmpty(), "无任何已注册码时应扫出 React 组件里的权限声明");
-        assertTrue(list.stream().anyMatch(x -> String.valueOf(x.get("code")).startsWith("doc:write")),
+        assertTrue(list.stream().anyMatch(x -> x.code().startsWith("doc:write")),
                 "应包含问答页上传按钮的 doc:write 系列权限码");
-        assertTrue(list.stream().allMatch(x -> x.get("sources") instanceof List), "每条都要带来源");
+        assertTrue(list.stream().allMatch(x -> !x.sources().isEmpty()), "每条都要带来源");
     }
 }

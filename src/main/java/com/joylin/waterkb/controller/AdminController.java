@@ -25,6 +25,7 @@ import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import com.joylin.waterkb.vo.admin.AdminVO.PermSyncVO;
 import com.joylin.waterkb.vo.admin.AdminVO.RoleVO;
 import com.joylin.waterkb.vo.admin.AdminVO.UserVO;
+import com.joylin.waterkb.vo.admin.UnusedPermVO;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -159,7 +160,7 @@ public class AdminController {
     }
 
     @GetMapping("/perms/unused-codes")
-    public List<Map<String, Object>> unusedPermCodes() {
+    public List<UnusedPermVO> unusedPermCodes() {
         return admin.unusedPermCodes();
     }
 

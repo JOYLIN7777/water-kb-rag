@@ -64,8 +64,7 @@ public class PromptService {
     /**
      * 保存模板。
      */
-    public Map<String, Object> save(Map<String, String> body) {
-        Map<String, Object> out = new LinkedHashMap<>();
+    public void save(Map<String, String> body) {
         body.forEach((key, content) -> {
             String location = EDITABLE.get(key);
             if (location == null) {
@@ -73,9 +72,7 @@ public class PromptService {
             }
             mapper.upsert(location, content == null ? "" : content, UserContext.get().userId());
             loader.invalidate(location);
-            out.put(key, "saved");
         });
-        return out;
     }
 
     /**
