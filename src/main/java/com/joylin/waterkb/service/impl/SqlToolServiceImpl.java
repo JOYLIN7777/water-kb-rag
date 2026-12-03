@@ -56,7 +56,9 @@ public class SqlToolServiceImpl implements SqlToolService {
     @Override
     public SqlToolVO findTool(long id) {
         SqlTool tool = mapper.findById(id);
-        if (tool == null) throw BizException.notFound("SQL 工具不存在：" + id);
+        if (tool == null) {
+            throw BizException.notFound("SQL 工具不存在：" + id);
+        }
         return toVO(tool);
     }
 
@@ -82,7 +84,9 @@ public class SqlToolServiceImpl implements SqlToolService {
 
     @Override
     public SqlToolVO edit(long id, SqlToolSaveDTO dto) {
-        if (mapper.findById(id) == null) throw BizException.notFound("SQL 工具不存在：" + id);
+        if (mapper.findById(id) == null) {
+            throw BizException.notFound("SQL 工具不存在：" + id);
+        }
         checkTool(dto);
         SqlTool tool = new SqlTool();
         apply(dto, tool);
@@ -94,7 +98,9 @@ public class SqlToolServiceImpl implements SqlToolService {
 
     @Override
     public void delete(long id) {
-        if (mapper.delete(id) == 0) throw BizException.notFound("SQL 工具不存在：" + id);
+        if (mapper.delete(id) == 0) {
+            throw BizException.notFound("SQL 工具不存在：" + id);
+        }
     }
 
     @Override
@@ -142,7 +148,11 @@ public class SqlToolServiceImpl implements SqlToolService {
         row.setSchemaText(dto.getSchemaText() == null ? "" : dto.getSchemaText());
         row.setAllowedTables(dto.getAllowedTables() == null ? "" : dto.getAllowedTables());
         row.setMaxRows(maxRows);
-        if (old == null) mapper.insertDatasource(row); else mapper.updateDatasource(row);
+        if (old == null) {
+            mapper.insertDatasource(row);
+        } else {
+            mapper.updateDatasource(row);
+        }
         runtimeConfig.invalidate();
         return getDatasource();
     }
@@ -155,7 +165,9 @@ public class SqlToolServiceImpl implements SqlToolService {
             throw BizException.badRequest("SQL 模板不能为空");
         }
         SqlGuard.Result result = sqlGuard.check(fillParams(dto.getSqlTemplate(), dto.getParamsJson()));
-        if (!result.ok()) throw BizException.badRequest("SQL 模板不合法：" + result.reason());
+        if (!result.ok()) {
+            throw BizException.badRequest("SQL 模板不合法：" + result.reason());
+        }
     }
 
     /**
@@ -180,7 +192,9 @@ public class SqlToolServiceImpl implements SqlToolService {
             Map<String, Object> masked = new LinkedHashMap<>(cfg);
             for (String key : SqlToolConstant.SECRET_KEYS) {
                 Object value = masked.get(key);
-                if (value != null && !String.valueOf(value).isEmpty()) masked.put(key, SqlToolConstant.MASK_PLACEHOLDER);
+                if (value != null && !String.valueOf(value).isEmpty()) {
+                    masked.put(key, SqlToolConstant.MASK_PLACEHOLDER);
+                }
             }
             return objectMapper.writeValueAsString(masked);
         } catch (Exception e) {

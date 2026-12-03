@@ -267,7 +267,9 @@ public class PermissionCatalog {
     public void create(String code, String name, String type, String module, String desc,
                        String parentCode, String routePath, int orderNum) {
         validateCode(code);
-        if (name == null || name.isBlank()) throw BizException.badRequest("权限名称不能为空");
+        if (name == null || name.isBlank()) {
+            throw BizException.badRequest("权限名称不能为空");
+        }
         String t = normalizeType(type);
         try {
             mapper.create(code.trim(), name.trim(), t,
@@ -292,8 +294,12 @@ public class PermissionCatalog {
      */
     public void update(String code, String name, String type, String module, String desc,
                        String parentCode, String routePath, int orderNum) {
-        if (!exists(code)) throw BizException.notFound("权限节点不存在：" + code);
-        if (name == null || name.isBlank()) throw BizException.badRequest("权限名称不能为空");
+        if (!exists(code)) {
+            throw BizException.notFound("权限节点不存在：" + code);
+        }
+        if (name == null || name.isBlank()) {
+            throw BizException.badRequest("权限名称不能为空");
+        }
         String t = normalizeType(type);
         mapper.update(code, name.trim(), t,
                 module == null || module.isBlank() ? "自定义" : module.trim(),
@@ -311,7 +317,9 @@ public class PermissionCatalog {
      */
     @Transactional
     public void delete(String code) {
-        if (!exists(code)) throw BizException.notFound("权限节点不存在：" + code);
+        if (!exists(code)) {
+            throw BizException.notFound("权限节点不存在：" + code);
+        }
         Boolean builtin = mapper.isBuiltin(code);
         if (Boolean.TRUE.equals(builtin)) {
             throw BizException.forbidden("内置权限节点不可删除（它是接口校验的绑定契约）");

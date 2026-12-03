@@ -47,14 +47,18 @@ public class RefreshTokenStore {
 
     /** 删除 refresh token（刷新轮换 / 登出） */
     public void removeRefresh(String jti) {
-        if (jti == null || jti.isBlank()) return;
+        if (jti == null || jti.isBlank()) {
+            return;
+        }
         try { redis.delete(REFRESH_PREFIX + jti); }
         catch (Exception e) { log.warn("Redis 不可用，refresh 删除失败：{}", e.getMessage()); }
     }
 
     /** 拉黑 access token，直到其自然过期（ttl<=0 不拉黑） */
     public void blacklist(String jti, long ttlSeconds) {
-        if (jti == null || jti.isBlank() || ttlSeconds <= 0) return;
+        if (jti == null || jti.isBlank() || ttlSeconds <= 0) {
+            return;
+        }
         try { redis.opsForValue().set(BLACKLIST_PREFIX + jti, "1", Duration.ofSeconds(ttlSeconds)); }
         catch (Exception e) { log.warn("Redis 不可用，登出拉黑失败：{}", e.getMessage()); }
     }

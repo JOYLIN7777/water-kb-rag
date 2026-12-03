@@ -39,7 +39,9 @@ public class LlmCircuitBreaker {
             if (System.currentTimeMillis() < openUntilEpochMs) {
                 return false;
             }
-            if (consecutiveFailures.get() == 0 && openUntilEpochMs > 0) halfOpen = true;
+            if (consecutiveFailures.get() == 0 && openUntilEpochMs > 0) {
+                halfOpen = true;
+            }
             return true;
         }
     }

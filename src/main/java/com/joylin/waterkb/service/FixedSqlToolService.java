@@ -99,12 +99,16 @@ public class FixedSqlToolService {
                 prop.put("type", "string");
                 prop.put("description", String.valueOf(p.getOrDefault("desc", pn)));
                 props.put(pn, prop);
-                if (Boolean.TRUE.equals(p.get("required"))) required.add(pn);
+                if (Boolean.TRUE.equals(p.get("required"))) {
+                    required.add(pn);
+                }
             }
             Map<String, Object> schema = new LinkedHashMap<>();
             schema.put("type", "object");
             schema.put("properties", props);
-            if (!required.isEmpty()) schema.put("required", required);
+            if (!required.isEmpty()) {
+                schema.put("required", required);
+            }
             return objectMapper.writeValueAsString(schema);
         } catch (Exception e) {
             log.warn("固定SQL工具参数定义解析失败，用空schema：{}", e.getMessage());
@@ -129,7 +133,9 @@ public class FixedSqlToolService {
         for (Map<String, Object> row : rows) {
             Map<String, Object> one = new java.util.LinkedHashMap<>();
             row.forEach((k, v) -> {
-                if (v instanceof java.sql.Timestamp ts) one.put(k, ts.toLocalDateTime().format(fmt));
+                if (v instanceof java.sql.Timestamp ts) {
+                    one.put(k, ts.toLocalDateTime().format(fmt));
+                }
                 else if (v instanceof java.util.Date date) one.put(k, new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(date));
                 else if (v instanceof java.time.LocalDateTime ldt) one.put(k, ldt.format(fmt));
                 else one.put(k, v);

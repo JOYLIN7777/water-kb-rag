@@ -45,7 +45,9 @@ public class JdbcWaterDataProvider implements WaterDataProvider {
         if (cur != null && signature.get().equals(sig)) {
             return cur;
         }
-        if (url == null || url.isBlank()) throw new IllegalStateException("未配置 JDBC URL（后台数据源配置或 WATER_DB_URL）");
+        if (url == null || url.isBlank()) {
+            throw new IllegalStateException("未配置 JDBC URL（后台数据源配置或 WATER_DB_URL）");
+        }
         synchronized (this) {
             if (template.get() != null && signature.get().equals(sig)) {
                 return template.get();

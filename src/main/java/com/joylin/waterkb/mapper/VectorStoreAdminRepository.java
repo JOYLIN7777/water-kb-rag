@@ -39,7 +39,9 @@ public class VectorStoreAdminRepository {
                 String tenantId = key.has("t") ? key.path("t").asText("") : "default";
                 boolean subtree = false;
                 for (JsonNode s : b.path("sub").path("buckets")) {
-                    if (s.path("key").asBoolean()) subtree = true;
+                    if (s.path("key").asBoolean()) {
+                        subtree = true;
+                    }
                 }
                 Map<String, Object> row = new java.util.LinkedHashMap<>();
                 String fullName = key.path("f").asText();

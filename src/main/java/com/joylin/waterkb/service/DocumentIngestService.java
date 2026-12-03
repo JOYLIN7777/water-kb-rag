@@ -164,7 +164,9 @@ public class DocumentIngestService {
             meta.put("tenantId", user.tenantId());
             meta.put("visibleSubtree", includeSubtree);
             java.util.List<String> groups = new java.util.ArrayList<>(user.groups());
-            if (groups.isEmpty()) groups.add("public");
+            if (groups.isEmpty()) {
+                groups.add("public");
+            }
             meta.put("allowedGroups", groups);
             docs.add(new Document(chunks.get(i), meta));
         }
@@ -373,9 +375,13 @@ public class DocumentIngestService {
             for (Path img : images) {
                 // --psm 11：稀疏文本模式，比 psm 6（统一文本块）更适合工程图 / 示意图上的零散标注
                 String txt = run(dir, "tesseract", img.toString(), "stdout", "-l", "chi_sim+eng", "--psm", "11");
-                if (txt != null && !txt.isBlank()) sb.append(txt).append('\n');
+                if (txt != null && !txt.isBlank()) {
+                    sb.append(txt).append('\n');
+                }
                 // 扫描件页数多时限制总量，避免一次上传卡死
-                if (sb.length() > 2_000_000) break;
+                if (sb.length() > 2_000_000) {
+                    break;
+                }
             }
             log.info("OCR 完成：{}，识别 {} 页 / {} 字", fileName, images.size(), sb.length());
             // 工程图 / 示意图 OCR 出来常是 "=" "ee" 这类噪声，入库会污染检索；判为垃圾就当无文本
@@ -445,7 +451,9 @@ public class DocumentIngestService {
             }
             return out;
         } finally {
-            if (proc.isAlive()) proc.destroyForcibly();
+            if (proc.isAlive()) {
+                proc.destroyForcibly();
+            }
         }
     }
 

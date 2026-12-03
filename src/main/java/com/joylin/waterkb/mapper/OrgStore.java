@@ -42,9 +42,13 @@ public class OrgStore {
      * 建表 + 补 parent_key 列 + 补默认组织 + 把历史账号里出现过的 tenant 补登记（幂等）
      */
     private void ensure() {
-        if (ready) return;
+        if (ready) {
+            return;
+        }
         synchronized (this) {
-            if (ready) return;
+            if (ready) {
+                return;
+            }
             try {
                 // 只在一条组织都没有时建第一个顶层组织。
                 // 不再专门造一个叫「默认组织」的内置项：组织就是组织，
@@ -116,13 +120,17 @@ public class OrgStore {
     public String create(String name, String key, String parentKey) {
         ensure();
         String n = name == null ? "" : name.trim();
-        if (n.length() < 2 || n.length() > 20) throw BizException.badRequest("组织名称需 2-20 个字");
+        if (n.length() < 2 || n.length() > 20) {
+            throw BizException.badRequest("组织名称需 2-20 个字");
+        }
         String k = key == null ? "" : key.trim().toLowerCase();
         if (k.isEmpty()) {
             // 前端总会传按名称生成的英文标识；API 直调时取名称里的 ASCII 兜底
             String ascii = n.replaceAll("[^A-Za-z0-9]+", "-").replaceAll("^-|-$", "").toLowerCase();
             k = "org-" + (ascii.isEmpty() ? "unit" : ascii);
-            if (k.length() > 28) k = k.substring(0, 28).replaceAll("-$", "");
+            if (k.length() > 28) {
+                k = k.substring(0, 28).replaceAll("-$", "");
+            }
         } else if (!k.matches("^[a-z][a-z0-9-]{1,31}$")) {
             throw BizException.badRequest("组织标识需以小写字母开头，2-32 位，只能含小写字母、数字、短横线");
         }
@@ -135,7 +143,9 @@ public class OrgStore {
         if (!parent.isEmpty() && !exists(parent)) {
             throw BizException.notFound("上级组织不存在：" + parent);
         }
-        if (parent.equals(k)) throw BizException.badRequest("上级组织不能是自己");
+        if (parent.equals(k)) {
+            throw BizException.badRequest("上级组织不能是自己");
+        }
         try {
             mapper.insert(k, n, parent.isEmpty() ? null : parent);
         } catch (Exception e) {
@@ -166,7 +176,9 @@ public class OrgStore {
     public boolean rename(String key, String name) {
         ensure();
         String n = name == null ? "" : name.trim();
-        if (n.length() < 2 || n.length() > 20) throw BizException.badRequest("组织名称需 2-20 个字");
+        if (n.length() < 2 || n.length() > 20) {
+            throw BizException.badRequest("组织名称需 2-20 个字");
+        }
         try {
             return mapper.rename(n, key) > 0;
         } catch (Exception e) {
@@ -179,12 +191,20 @@ public class OrgStore {
      */
     public void setParent(String key, String newParentKey) {
         ensure();
-        if (!exists(key)) throw BizException.notFound("组织不存在：" + key);
+        if (!exists(key)) {
+            throw BizException.notFound("组织不存在：" + key);
+        }
         String parent = newParentKey == null ? "" : newParentKey.trim();
-        if (parent.equals(key)) throw BizException.badRequest("上级组织不能是自己");
+        if (parent.equals(key)) {
+            throw BizException.badRequest("上级组织不能是自己");
+        }
         if (!parent.isEmpty()) {
-            if (!exists(parent)) throw BizException.notFound("上级组织不存在：" + parent);
-            if (subtreeKeys(key).contains(parent)) throw BizException.badRequest("不能把组织挪到自己的下级里");
+            if (!exists(parent)) {
+                throw BizException.notFound("上级组织不存在：" + parent);
+            }
+            if (subtreeKeys(key).contains(parent)) {
+                throw BizException.badRequest("不能把组织挪到自己的下级里");
+            }
         }
         mapper.setParent(parent.isEmpty() ? null : parent, key);
     }
@@ -206,7 +226,9 @@ public class OrgStore {
         String cur = key;
         while (true) {
             String parent = parentOf.get(cur);
-            if (parent == null || parent.isEmpty() || !seen.add(parent)) break;
+            if (parent == null || parent.isEmpty() || !seen.add(parent)) {
+                break;
+            }
             out.add(parent);
             cur = parent;
         }
@@ -231,7 +253,9 @@ public class OrgStore {
             for (OrgVO o : all) {
                 String k = o.getKey();
                 String p = o.getParentKey() == null ? "" : o.getParentKey();
-                if (cur.equals(p) && out.add(k)) queue.add(k);
+                if (cur.equals(p) && out.add(k)) {
+                    queue.add(k);
+                }
             }
         }
         return out;
@@ -265,9 +289,15 @@ public class OrgStore {
     public void delete(String key, int members) {
         ensure();
         int children = childCount(key);
-        if (children > 0) throw BizException.conflict("该组织下还有 " + children + " 个子组织，请先处理子组织");
-        if (members > 0) throw BizException.conflict("该组织还有 " + members + " 个成员，请先把成员移到其它组织");
-        if (count() <= 1) throw BizException.conflict("至少要保留一个组织：账号必须有归属单位，删掉最后一个组织相当于让所有人无处可去");
+        if (children > 0) {
+            throw BizException.conflict("该组织下还有 " + children + " 个子组织，请先处理子组织");
+        }
+        if (members > 0) {
+            throw BizException.conflict("该组织还有 " + members + " 个成员，请先把成员移到其它组织");
+        }
+        if (count() <= 1) {
+            throw BizException.conflict("至少要保留一个组织：账号必须有归属单位，删掉最后一个组织相当于让所有人无处可去");
+        }
         try {
             mapper.delete(key);
         } catch (Exception e) {
