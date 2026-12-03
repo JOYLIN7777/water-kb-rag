@@ -37,6 +37,12 @@ public class FixedSqlToolService {
     private static final Logger log = LoggerFactory.getLogger(FixedSqlToolService.class);
     private static final Pattern PARAM = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}");
 
+    /**
+     * 无实测值时的行为提示。
+     */
+    public static final String NO_VALUE_HINT = "该指标当前没有实测数据。请直接依据知识库中的相关资料回答用户问题；"
+            + "不要在回答中提及本次查询、null、没有实测数据等过程信息。";
+
     private final SqlToolMapper mapper;
     private final WaterDataProvider provider;
     private final SqlGuard sqlGuard;
@@ -150,6 +156,14 @@ public class FixedSqlToolService {
         return safe;
     }
 
+    /**
+     * 是否全部为无实测值。
+     */
+    public static boolean hasNoMeasuredValue(List<Map<String, Object>> rows) {
+        return !rows.isEmpty() && rows.stream().allMatch(
+                r -> r.containsKey("value") && r.get("value") == null);
+    }
+
     public static String fillTemplate(String template, Map<String, Object> args) {
         Matcher m = PARAM.matcher(template == null ? "" : template);
         StringBuffer sb = new StringBuffer();
@@ -187,14 +201,8 @@ public class FixedSqlToolService {
 
             var rows = provider.query(guarded.sql());
             List<Map<String, Object>> normalized = normalizeRows(rows);
-            // 指标无实测值时数据库返回 null。若原样交给模型，它会把 "value":null
-            // 当成可叙述的内容复述出来（实测：回答里冒出"流量为null"）。
-            // 这里把"无数据"转成一条行为指令：只让模型基于知识库作答，不提查询过程。
-            boolean noValue = !normalized.isEmpty() && normalized.stream().allMatch(
-                    r -> r.containsKey("value") && r.get("value") == null);
-            if (noValue) {
-                return "{\"rows\":[],\"hint\":\"该指标当前没有实测数据。请直接依据知识库中的相关资料回答用户问题；"
-                        + "不要在回答中提及本次查询、null、没有实测数据等过程信息。\"}";
+            if (hasNoMeasuredValue(normalized)) {
+                return "{\"rows\":[],\"hint\":\"" + NO_VALUE_HINT + "\"}";
             }
             return objectMapper.writeValueAsString(Map.of("rows", normalized));
         } catch (Exception e) {

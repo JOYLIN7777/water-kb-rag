@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import io.swagger.v3.oas.annotations.Operation;
 
 /**
@@ -57,10 +58,14 @@ public class SearchController {
     }
 
     private List<HitVO> toHits(List<Document> docs) {
-        return docs.stream().limit(5).map(d -> new HitVO(
-                String.valueOf(d.getMetadata().getOrDefault("fileName", "")),
-                d.getMetadata().getOrDefault("chunkIndex", 0),
-                d.getMetadata().getOrDefault("score", 0),
-                d.getText().length() > 120 ? d.getText().substring(0, 120) + "…" : d.getText())).toList();
+        return docs.stream().limit(5).map(d -> {
+            Map<String, Object> meta = d.getMetadata() == null ? Map.of() : d.getMetadata();
+            String text = d.getText() == null ? "" : d.getText();
+            return new HitVO(
+                    String.valueOf(meta.getOrDefault("fileName", "")),
+                    meta.getOrDefault("chunkIndex", 0),
+                    meta.getOrDefault("score", 0),
+                    text.length() > 120 ? text.substring(0, 120) + "…" : text);
+        }).toList();
     }
 }
