@@ -1,7 +1,7 @@
 package com.joylin.waterkb.controller;
 
 import com.joylin.waterkb.dto.ContextWindowUpdateDTO;
-import com.joylin.waterkb.model.ModelConfig;
+import com.joylin.waterkb.dto.ModelConfigSaveDTO;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.service.ModelConfigService;
@@ -45,13 +45,13 @@ public class ModelController {
 
     @PostMapping
     @RequirePermission(Permission.MODEL_WRITE)
-    public ModelActionVO create(@RequestBody ModelConfig body) {
+    public ModelActionVO create(@RequestBody ModelConfigSaveDTO body) {
         return models.create(body);
     }
 
     @PutMapping("/{id}")
     @RequirePermission(Permission.MODEL_WRITE)
-    public ModelActionVO update(@PathVariable long id, @RequestBody ModelConfig body) {
+    public ModelActionVO update(@PathVariable long id, @RequestBody ModelConfigSaveDTO body) {
         return models.update(id, body);
     }
 
@@ -88,7 +88,7 @@ public class ModelController {
 
     @PostMapping("/test")
     @RequirePermission(Permission.MODEL_WRITE)
-    public ModelActionVO testDraft(@RequestBody ModelConfig body) {
+    public ModelActionVO testDraft(@RequestBody ModelConfigSaveDTO body) {
         return models.testDraft(body);
     }
 

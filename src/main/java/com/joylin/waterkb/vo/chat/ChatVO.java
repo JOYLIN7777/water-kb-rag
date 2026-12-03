@@ -1,10 +1,11 @@
 package com.joylin.waterkb.vo.chat;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
-import java.sql.Timestamp;
 
 /**
  * 问答出参。
@@ -25,13 +26,14 @@ public final class ChatVO {
         private String mimeType;
         private String content;
         private String question;
-        private Timestamp createdAt;
+        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+        private LocalDateTime createdAt;
 
         public AttachmentVO() {
         }
 
         public AttachmentVO(Long id, String fileName, String mimeType, String content,
-                            String question, Timestamp createdAt) {
+                            String question, LocalDateTime createdAt) {
             this.id = id;
             this.fileName = fileName;
             this.mimeType = mimeType;
@@ -60,9 +62,9 @@ public final class ChatVO {
 
         public void setQuestion(String question) { this.question = question; }
 
-        public Timestamp getCreatedAt() { return createdAt; }
+        public LocalDateTime getCreatedAt() { return createdAt; }
 
-        public void setCreatedAt(Timestamp createdAt) { this.createdAt = createdAt; }
+        public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     }
 
     /**
@@ -82,7 +84,9 @@ public final class ChatVO {
     /**
      * 会话清单条目。
      */
-    public record SessionItemVO(String id, String title, Long createdAt, Long updatedAt) {
+    public record SessionItemVO(String id, String title,
+                                Long createdAt,   // 毫秒时间戳
+                                Long updatedAt) { // 毫秒时间戳
     }
 
     /**

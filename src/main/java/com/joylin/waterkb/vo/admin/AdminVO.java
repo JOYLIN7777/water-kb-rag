@@ -90,11 +90,11 @@ public final class AdminVO {
         private String status;
         private Integer attempts;
         private String requestIp;
-        private Long requestedAt;
+        private Long requestedAt;   // 毫秒时间戳
         private String approvedBy;
-        private Long approvedAt;
-        private Long expiresAt;
-        private Long usedAt;
+        private Long approvedAt;    // 毫秒时间戳
+        private Long expiresAt;     // 毫秒时间戳
+        private Long usedAt;        // 毫秒时间戳
 
         public PasswordResetVO() {
         }

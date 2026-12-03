@@ -22,6 +22,6 @@ public record ModelConfigVO(
         @Schema(description = "是否启用") boolean enabled,
         @Schema(description = "是否激活") boolean active,
         @Schema(description = "是否默认") boolean isDefault,
-        @Schema(description = "创建时间") @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime createdAt,
-        @Schema(description = "更新时间") @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime updatedAt) {
+        @Schema(description = "创建时间") @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime createdAt,
+        @Schema(description = "更新时间") @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime updatedAt) {
 }
