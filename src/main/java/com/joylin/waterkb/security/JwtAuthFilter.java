@@ -106,7 +106,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private boolean isWhite(String path) {
-        if (WHITE_LIST.contains(path)) return true;
+        if (WHITE_LIST.contains(path)) {
+            return true;
+        }
         // 静态资源一律放行，否则登录页的 css/js 会被拦截无法渲染
         return path.startsWith("/assets/") || path.endsWith(".css") || path.endsWith(".js")
                 || path.endsWith(".png") || path.endsWith(".ico") || path.endsWith(".svg");

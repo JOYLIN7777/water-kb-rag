@@ -26,8 +26,13 @@ public class UserPreferenceStore {
     public static final int DEFAULT_CONTEXT_WINDOW = 128000;
 
     private final StringRedisTemplate redis;
+    private static final int MAX_FALLBACK_ENTRIES = 1000;
+
     private volatile boolean redisDown = false;
-    /** Redis 不可用时的内存降级缓存 */
+
+    /**
+     * Redis不可用时的内存降级缓存。
+     */
     private final ConcurrentHashMap<String, String> memoryFallback = new ConcurrentHashMap<>();
 
     public UserPreferenceStore(StringRedisTemplate redis) {
@@ -47,7 +52,9 @@ public class UserPreferenceStore {
             if (!redisDown) {
                 String raw = redis.opsForValue().get(key);
                 redisDown = false;   // 成功即自愈：Redis 抖动后不能永久不再读
-                if (raw == null) return null;
+                if (raw == null) {
+                    return null;
+                }
                 return parse(raw);
             }
         } catch (Exception e) {
@@ -67,12 +74,18 @@ public class UserPreferenceStore {
     public void saveContextWindow(String tenant, String user, int window) {
         String key = key(CONTEXT_WINDOW, tenant, user);
         String value = String.valueOf(window);
-        memoryFallback.put(key, value);
         try {
-            if (!redisDown) redis.opsForValue().set(key, value);
-            redisDown = false;   // 成功即自愈
+            if (!redisDown) {
+                redis.opsForValue().set(key, value);
+            }
+            redisDown = false;
+            memoryFallback.remove(key);
         } catch (Exception e) {
             redisDown = true;
+            if (memoryFallback.size() >= MAX_FALLBACK_ENTRIES) {
+                memoryFallback.clear();
+            }
+            memoryFallback.put(key, value);
             log.debug("Redis 不可用，上下文窗口偏好降级内存保存：{}", e.getMessage());
         }
     }
@@ -87,8 +100,10 @@ public class UserPreferenceStore {
         String key = key(CONTEXT_WINDOW, tenant, user);
         memoryFallback.remove(key);
         try {
-            if (!redisDown) redis.delete(key);
-            redisDown = false;   // 成功即自愈
+            if (!redisDown) {
+                redis.delete(key);
+            }
+            redisDown = false;
         } catch (Exception e) {
             log.debug("清除上下文窗口偏好失败：{}", e.getMessage());
         }
@@ -113,7 +128,9 @@ public class UserPreferenceStore {
     }
 
     private Integer parse(String raw) {
-        if (raw == null || raw.isBlank()) return null;
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
         try {
             int v = Integer.parseInt(raw.trim());
             return v > 0 ? v : null;

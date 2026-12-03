@@ -1,7 +1,6 @@
 package com.joylin.waterkb.controller;
 
 import com.joylin.waterkb.service.AuditService;
-import com.joylin.waterkb.mapper.OrgStore;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.service.RolePermissions;
 import com.joylin.waterkb.security.RequirePermission;
@@ -29,19 +28,15 @@ import java.util.Map;
 public class AuditController {
 
     private final AuditService audit;
-    private final OrgStore orgStore;
     private final RolePermissions rolePermissions;
 
-    public AuditController(AuditService audit, OrgStore orgStore, RolePermissions rolePermissions) {
+    public AuditController(AuditService audit, RolePermissions rolePermissions) {
         this.audit = audit;
-        this.orgStore = orgStore;
         this.rolePermissions = rolePermissions;
     }
 
     /**
-
-     * 能否看全库审计日志：只看 audit:read 权限码，不再靠组名或组织名子串猜
-
+     * 审计日志可见范围判断。
      */
     private boolean isAuditDepartment(UserContext.CurrentUser user) {
         return rolePermissions.permissionsOf(user).contains(Permission.AUDIT_READ);
@@ -75,9 +70,7 @@ public class AuditController {
     }
 
     /**
-
-     * CSV 转义：双引号翻倍，字段统一加引号，避免逗号/换行破坏列结构
-
+     * CSV转义。
      */
     private String toCsv(List<Map<String, Object>> rows) {
         String[] keys = {"时间", "部门", "账号", "角色组", "动作", "资源", "状态", "耗时(ms)", "结果", "来源IP", "详情"};

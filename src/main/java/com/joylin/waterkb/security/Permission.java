@@ -1,5 +1,4 @@
 package com.joylin.waterkb.security;
-import com.joylin.waterkb.service.RolePermissions;
 
 /**
  * 企业级 RBAC 权限码。
@@ -23,6 +22,7 @@ public final class Permission {
     public static final String USAGE_READ = "usage:read";       // 查看模型用量
     public static final String TOOL_WATER_QUERY = "tool:water_query"; // 调用实时水情工具
     public static final String USER_READ = "user:read";         // 查看用户
+    public static final String PROFILE_READ = "profile:read";   // 个人中心
     public static final String USER_WRITE = "user:write";       // 管理用户
     public static final String ORG_READ = "org:read";           // 组织架构（后台独立面板）
     public static final String ROLE_READ = "role:read";         // 角色定义（后台独立面板）

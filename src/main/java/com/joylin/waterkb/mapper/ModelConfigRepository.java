@@ -81,7 +81,9 @@ public class ModelConfigRepository {
      */
     public int setDefault(long id) {
         ModelConfig c = findById(id);
-        if (c == null) return 0;
+        if (c == null) {
+            return 0;
+        }
         mapper.clearDefault(c.getType());
         mapper.setDefault(id);
         return 1;
@@ -92,7 +94,9 @@ public class ModelConfigRepository {
      */
     public int activate(long id) {
         ModelConfig c = findById(id);
-        if (c == null) return 0;
+        if (c == null) {
+            return 0;
+        }
         if ("EMBEDDING".equalsIgnoreCase(c.getType())) {
             mapper.clearActiveByType(c.getType());
         }
@@ -126,7 +130,9 @@ public class ModelConfigRepository {
     public int update(long id, String name, String type, String baseUrl, String apiKey, String model, Integer dimensions,
                       boolean enabled, Integer contextWindow, String contextWindows) {
         ModelConfig old = findById(id);
-        if (old == null) return 0;
+        if (old == null) {
+            return 0;
+        }
         // 空值或脱敏串（含 ****）都表示保持原 Key，避免把掩码写回数据库
         String key = (apiKey == null || apiKey.isEmpty() || apiKey.contains("****")) ? old.getApiKey() : apiKey;
         Integer cw = contextWindow == null || contextWindow <= 0 ? old.getContextWindow() : contextWindow;

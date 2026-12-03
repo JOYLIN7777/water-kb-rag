@@ -23,7 +23,9 @@ public class ConsolePageController {
     })
     public ResponseEntity<byte[]> spaFallback() throws IOException {
         ClassPathResource resource = new ClassPathResource("static/index.html");
-        if (!resource.exists()) return ResponseEntity.notFound().build();
+        if (!resource.exists()) {
+            return ResponseEntity.notFound().build();
+        }
         return ResponseEntity.ok()
                 .header("Cache-Control", "no-store")
                 .contentType(MediaType.valueOf("text/html;charset=UTF-8"))

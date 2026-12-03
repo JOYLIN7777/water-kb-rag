@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.datasource.WaterDataProvider;
 import com.joylin.waterkb.mapper.SqlToolMapper;
 import com.joylin.waterkb.model.SqlTool;
+import com.joylin.waterkb.security.UserContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.ToolCallback;
@@ -15,6 +16,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -63,21 +66,16 @@ public class FixedSqlToolService {
         return callbacks.toArray(new ToolCallback[0]);
     }
 
-    private ToolCallback build(SqlTool tool, com.joylin.waterkb.security.UserContext.CurrentUser principal,
-                               java.util.concurrent.atomic.AtomicReference<Boolean> usedToolRef) {
+    private ToolCallback build(SqlTool tool, UserContext.CurrentUser principal,
+                               AtomicReference<Boolean> usedToolRef) {
         String name = "fixed_" + tool.getName().replaceAll("[^A-Za-z0-9_]", "_");
         String desc = "【优先使用】" + tool.getDescription();
         String schema = inputSchema(tool.getParamsJson());
-        return FunctionToolCallback.builder(name, (java.util.function.Function<Map<String, Object>, String>) args -> {
-                    com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
-                    try {
-                        usedToolRef.set(Boolean.TRUE);
-                        return execute(tool, args);
-                    } finally {
-                        // 工具线程是池化复用的：不清就是跨用户身份串台（越权）
-                        com.joylin.waterkb.security.UserContext.clear();
-                    }
-                })
+        return FunctionToolCallback.builder(name, (Function<Map<String, Object>, String>) args ->
+                        UserContext.callWith(principal, () -> {
+                            usedToolRef.set(Boolean.TRUE);
+                            return execute(tool, args);
+                        }))
                 .description(desc)
                 // 必须显式指定入参类型：lambda 的泛型在运行时被擦除，框架推断会得到 null
                 .inputType(Map.class)
@@ -122,7 +120,9 @@ public class FixedSqlToolService {
      * 经常把年份算错（实测 2026 被写成 2023）。统一转成可读时间字符串让模型照抄。
      */
     public static java.util.List<Map<String, Object>> normalizeRows(java.util.List<Map<String, Object>> rows) {
-        if (rows == null) return java.util.List.of();
+        if (rows == null) {
+            return java.util.List.of();
+        }
         java.time.format.DateTimeFormatter fmt =
                 java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
         java.util.List<Map<String, Object>> safe = new java.util.ArrayList<>();
@@ -145,7 +145,9 @@ public class FixedSqlToolService {
         while (m.find()) {
             String key = m.group(1);
             Object v = args == null ? null : args.get(key);
-            if (v == null) return null;
+            if (v == null) {
+                return null;
+            }
             String safe = String.valueOf(v).replace("'", "''");
             m.appendReplacement(sb, Matcher.quoteReplacement(safe));
         }
@@ -158,13 +160,19 @@ public class FixedSqlToolService {
      */
     private String execute(SqlTool tool, Map<String, Object> args) {
         String denied = permissions.denyReason(ToolPermissionRegistry.TOOL_WATER_QUERY);
-        if (denied != null) return "{\"error\":\"PERMISSION_DENIED\",\"message\":\"当前账号未开通水文数据查询权限\"}";
+        if (denied != null) {
+            return "{\"error\":\"PERMISSION_DENIED\",\"message\":\"当前账号未开通水文数据查询权限\"}";
+        }
         try {
             String sql = fillTemplate(tool.getSqlTemplate(), args);
-            if (sql == null) return "{\"error\":\"MISSING_PARAM\",\"message\":\"缺少必需参数\"}";
+            if (sql == null) {
+                return "{\"error\":\"MISSING_PARAM\",\"message\":\"缺少必需参数\"}";
+            }
 
             SqlGuard.Result guarded = sqlGuard.check(sql);
-            if (!guarded.ok()) return "{\"error\":\"SQL_REJECTED\",\"message\":\"" + guarded.reason() + "\"}";
+            if (!guarded.ok()) {
+                return "{\"error\":\"SQL_REJECTED\",\"message\":\"" + guarded.reason() + "\"}";
+            }
 
             var rows = provider.query(guarded.sql());
             java.util.List<Map<String, Object>> normalized = normalizeRows(rows);

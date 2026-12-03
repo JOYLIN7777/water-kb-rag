@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * 统一身份上下文：把"当前请求是谁 / 属于哪个租户 / 用什么方式认证"放进 ThreadLocal。
@@ -41,11 +42,21 @@ public class UserContext extends OncePerRequestFilter {
     public static void clear() { CURRENT.remove(); }
 
     /**
-     * 供单测与工具线程注入上下文。
-     * 注意：工具线程是池化复用的，调用方必须在 finally 中调用 {@link #clear()} 清理，
-     * 否则下一个任务会读到上一个用户的身份（跨用户越权）。
+     * 恢复调用方身份，调用方负责在结束时清理。
      */
-    public static void CURRENT_TEST(CurrentUser user) { CURRENT.set(user); }
+    public static void resumeForAsync(CurrentUser user) { CURRENT.set(user); }
+
+    /**
+     * 以指定身份执行任务并自动清理上下文。
+     */
+    public static <T> T callWith(CurrentUser user, Supplier<T> task) {
+        CURRENT.set(user);
+        try {
+            return task.get();
+        } finally {
+            CURRENT.remove();
+        }
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

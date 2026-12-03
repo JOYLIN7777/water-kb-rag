@@ -24,11 +24,15 @@ public class SqlRuntimeConfig {
 
     public SqlDatasource get() {
         long now = System.currentTimeMillis();
-        if (cached != null && now - cachedAt < CACHE_MS) return cached;
+        if (cached != null && now - cachedAt < CACHE_MS) {
+            return cached;
+        }
         synchronized (this) {
             // 锁内重新取时间：等待锁期间时间已流逝，用外面的 now 会误判缓存新鲜度
             long lockedNow = System.currentTimeMillis();
-            if (cached != null && lockedNow - cachedAt < CACHE_MS) return cached;
+            if (cached != null && lockedNow - cachedAt < CACHE_MS) {
+                return cached;
+            }
             try {
                 cached = mapper.findDatasource();
             } catch (Exception e) {

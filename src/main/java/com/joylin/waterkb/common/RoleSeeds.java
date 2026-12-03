@@ -29,7 +29,9 @@ public final class RoleSeeds {
             List<Seed> out = new ArrayList<>();
             for (com.fasterxml.jackson.databind.JsonNode n : root.path("roles")) {
                 Set<String> perms = new LinkedHashSet<>();
-                for (com.fasterxml.jackson.databind.JsonNode p : n.path("permissions")) perms.add(p.asText());
+                for (com.fasterxml.jackson.databind.JsonNode p : n.path("permissions")) {
+                    perms.add(p.asText());
+                }
                 out.add(new Seed(n.path("code").asText(), n.path("name").asText(), perms));
             }
             return out;

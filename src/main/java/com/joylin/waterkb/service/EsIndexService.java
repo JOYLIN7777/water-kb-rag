@@ -209,7 +209,9 @@ public class EsIndexService {
      * bulk 写入：items 是 {indexName, id, sourceMap} 列表
      */
     public int bulkIndex(List<Map<String, Object>> docs) {
-        if (docs.isEmpty()) return 0;
+        if (docs.isEmpty()) {
+            return 0;
+        }
         StringBuilder ndjson = new StringBuilder();
         try {
             for (Map<String, Object> d : docs) {
@@ -237,7 +239,9 @@ public class EsIndexService {
      * 按文档 id 列表删除（VectorStore 接口要求）
      */
     public int deleteByIds(List<String> ids) {
-        if (ids.isEmpty()) return 0;
+        if (ids.isEmpty()) {
+            return 0;
+        }
         String values = String.join(",", ids.stream().map(EsIndexService::quote).toList());
         String dsl = "{\"query\":{\"ids\":{\"values\":[" + values + "]}}}";
         try {
@@ -291,7 +295,9 @@ public class EsIndexService {
      * 某个组织名下的切片数。
      */
     public long countByTenant(String tenant) {
-        if (tenant == null || tenant.isBlank()) return 0;
+        if (tenant == null || tenant.isBlank()) {
+            return 0;
+        }
         try {
             String dsl = "{\"query\":{\"term\":{\"tenantId\":" + quote(tenant) + "}}}";
             return postJson("/" + props.getIndex() + "/_count", dsl).path("count").asLong(0);
@@ -308,7 +314,9 @@ public class EsIndexService {
      * @return 实际改挂的切片数
      */
     public long migrateTenant(String from, String to) {
-        if (from == null || from.isBlank() || to == null || to.isBlank() || from.equals(to)) return 0;
+        if (from == null || from.isBlank() || to == null || to.isBlank() || from.equals(to)) {
+            return 0;
+        }
         try {
             String dsl = """
                 {"query":{"term":{"tenantId":%s}},

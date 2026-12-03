@@ -136,9 +136,15 @@ public class PasswordResetService {
      */
     public String confirm(String username, String code, String newPassword) {
         String name = normalize(username);
-        if (name.isBlank() || code == null || code.isBlank()) return "请填写账号与重置码";
-        if (newPassword == null || newPassword.length() < 8) return "新密码至少 8 位";
-        if (users.find(name) == null) return "账号不存在，或重置码已失效";
+        if (name.isBlank() || code == null || code.isBlank()) {
+            return "请填写账号与重置码";
+        }
+        if (newPassword == null || newPassword.length() < 8) {
+            return "新密码至少 8 位";
+        }
+        if (users.find(name) == null) {
+            return "账号不存在，或重置码已失效";
+        }
         String input = code.trim().toUpperCase();
         List<Map<String, Object>> rows = new ArrayList<>();
         try {
@@ -153,7 +159,9 @@ public class PasswordResetService {
             log.warn("校验重置码失败：{}", e.getMessage());
             return "重置服务暂时不可用，请稍后重试";
         }
-        if (rows.isEmpty()) return "重置码无效或已过期，请重新提交申请，由管理员重新发放";
+        if (rows.isEmpty()) {
+            return "重置码无效或已过期，请重新提交申请，由管理员重新发放";
+        }
         for (Map<String, Object> row : rows) {
             Object hash = row.get("codeHash");
             if (hash != null && hasher.matches(input, String.valueOf(hash))) {
@@ -162,7 +170,9 @@ public class PasswordResetService {
                 if (mapper.markUsed(((Number) row.get("id")).longValue()) == 0) {
                     return "该重置码已被使用或作废，请重新提交申请";
                 }
-                if (!users.resetPassword(name, newPassword)) return "新密码不符合要求或账号不可用";
+                if (!users.resetPassword(name, newPassword)) {
+                    return "新密码不符合要求或账号不可用";
+                }
                 log.info("账号 {} 通过重置码完成了密码重置", name);
                 return null;
             }

@@ -54,8 +54,7 @@ public class LoginCryptoService {
             gen.initialize(2048);
             keyPair = gen.generateKeyPair();
             publicKeyBase64 = Base64.getEncoder().encodeToString(keyPair.getPublic().getEncoded());
-            log.warn("登录加密密钥：未配置 LOGIN_RSA_PRIVATE_KEY，使用启动时随机密钥。" +
-                    "本机开发可用；生产/多实例必须配置固定密钥。");
+            log.warn("登录加密密钥未配置 LOGIN_RSA_PRIVATE_KEY，已使用启动时随机密钥");
         }
     }
 
@@ -79,7 +78,9 @@ public class LoginCryptoService {
      * 前端加密后的 Base64 密文 → 明文；空值返回空串
      */
     public String decrypt(String cipherBase64) {
-        if (cipherBase64 == null || cipherBase64.isBlank()) return "";
+        if (cipherBase64 == null || cipherBase64.isBlank()) {
+            return "";
+        }
         try {
             byte[] raw = Base64.getDecoder().decode(cipherBase64);
             Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");

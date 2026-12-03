@@ -84,7 +84,9 @@ public class EsHybridSearchService {
     String buildDsl(String question, float[] vector, Mode mode) {
         String filter = buildPermissionFilter();
         int window = Math.max(props.getTopK() * 4, 20);
-        if (mode == Mode.KNN) return buildKnnDsl(vector, filter, window);
+        if (mode == Mode.KNN) {
+            return buildKnnDsl(vector, filter, window);
+        }
         return buildBm25Dsl(question, filter, window);
     }
 

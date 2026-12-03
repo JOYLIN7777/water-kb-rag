@@ -48,10 +48,14 @@ public class ToolPermissionRegistry {
      */
     public String denyReason(String tool) {
         UserContext.CurrentUser user = UserContext.get();
-        if (user.isAnonymous()) return "未认证用户不得调用工具";
+        if (user.isAnonymous()) {
+            return "未认证用户不得调用工具";
+        }
 
         Rule rule = rules.get(tool);
-        if (rule == null) return "工具未注册或已禁用：" + tool;
+        if (rule == null) {
+            return "工具未注册或已禁用：" + tool;
+        }
         // 唯一门槛：工具专属权限码。取消旧的 hasGroup("admin") 短路与野组名白名单，
         // 管理员要能调工具，也在角色权限里配 tool:water_query（admin 默认全权限天然包含）。
         Set<String> owned = rolePermissions.permissionsOf(user);

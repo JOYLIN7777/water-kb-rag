@@ -1,0 +1,265 @@
+package com.joylin.waterkb.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.joylin.waterkb.mapper.UsageRecorder;
+import com.joylin.waterkb.security.Permission;
+import com.joylin.waterkb.security.UserContext;
+import com.joylin.waterkb.vo.usage.UsageVO.ModelRowVO;
+import com.joylin.waterkb.vo.usage.UsageVO.RecordVO;
+import com.joylin.waterkb.vo.usage.UsageVO.RecordsVO;
+import com.joylin.waterkb.vo.usage.UsageVO.SummaryVO;
+import com.joylin.waterkb.vo.usage.UsageVO.TotalsVO;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * 用量统计服务。
+ */
+@Service
+public class UsageService {
+
+    private static final DateTimeFormatter RFC3339 =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'+08:00'");
+    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+
+    private final ObjectMapper mapper;
+    private final HttpClient http;
+    private final String apiKey;
+    private final String workspaceId;
+    private final String region;
+    private final UsageRecorder recorder;
+    private final RolePermissions rolePermissions;
+    private final Executor taskExecutor;
+
+    public UsageService(ObjectMapper mapper,
+                        @Value("${spring.ai.openai.api-key:}") String apiKey,
+                        @Value("${usage.bailian.workspace-id:}") String workspaceId,
+                        @Value("${usage.bailian.region:cn-beijing}") String region,
+                        UsageRecorder recorder, RolePermissions rolePermissions,
+                        @Qualifier("appTaskExecutor") Executor taskExecutor) {
+        this.mapper = mapper;
+        this.apiKey = apiKey;
+        this.workspaceId = workspaceId == null ? "" : workspaceId.trim();
+        this.region = region == null || region.isBlank() ? "cn-beijing" : region.trim();
+        this.recorder = recorder;
+        this.rolePermissions = rolePermissions;
+        this.taskExecutor = taskExecutor;
+        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    }
+
+    /**
+     * 今日与本月用量汇总。
+     */
+    public SummaryVO summary() {
+        boolean admin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
+        boolean dept = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.USAGE_READ);
+        SummaryVO local = admin ? recorder.summary(null)
+                : dept ? recorder.summary(UserContext.get().tenantId())
+                : recorder.summaryOfUser(UserContext.get().userId());
+        String scope = admin ? "all" : dept ? "department" : "self";
+        String scopeLabel = admin ? "全部账号" : dept ? "本部门" : "仅本人";
+        if (workspaceId.isBlank() || apiKey == null || apiKey.isBlank()) {
+            return new SummaryVO(local.totals(), local.models(), local.configured(), local.localDrill(),
+                    null, local.hint(), scope, scopeLabel);
+        }
+
+        try {
+            LocalDate today = LocalDate.now(ZONE);
+            CompletableFuture<JsonNode> dayFuture = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return call(range(today.atStartOfDay(ZONE), today.plusDays(1).atStartOfDay(ZONE), "day"));
+                } catch (Exception e) {
+                    throw new CompletionException(e);
+                }
+            }, taskExecutor);
+            CompletableFuture<JsonNode> monthFuture = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return call(range(today.withDayOfMonth(1).atStartOfDay(ZONE),
+                            today.plusMonths(1).withDayOfMonth(1).atStartOfDay(ZONE), "month"));
+                } catch (Exception e) {
+                    throw new CompletionException(e);
+                }
+            }, taskExecutor);
+            JsonNode day = dayFuture.get(20, TimeUnit.SECONDS);
+            JsonNode month = monthFuture.get(20, TimeUnit.SECONDS);
+
+            Map<String, Object> dayTotals = new LinkedHashMap<>();
+            accumulate(dayTotals, day);
+            Map<String, Object> monthTotals = new LinkedHashMap<>();
+            accumulate(monthTotals, month);
+            long officialMonthRequests = asLong(monthTotals.get("requests"));
+
+            if (officialMonthRequests > 0) {
+                TotalsVO totals = new TotalsVO(longOf(dayTotals.get("requests")),
+                        longOf(dayTotals.get("tokens")),
+                        longOf(monthTotals.get("requests")),
+                        longOf(monthTotals.get("tokens")));
+                return new SummaryVO(totals, modelRows(month), true, null, local.totals(),
+                        "数据来自阿里云百炼官方用量（工作空间级，含全部来源，可能有分钟级延迟）；本系统的真实调用记录见上方对照。",
+                        "workspace", "工作空间全部来源（官方口径）");
+            }
+
+            return new SummaryVO(local.totals(), local.models(), true, true, null,
+                    "阿里云百炼官方用量当前为 0（其口径只统计工作空间内的 Agent 调用，不含本系统的兼容模式直连调用），以下为本系统的真实调用记录。",
+                    scope, scopeLabel);
+        } catch (Exception e) {
+            return new SummaryVO(local.totals(), local.models(), true, true, null,
+                    "官方用量暂时不可用（" + safeMessage(e) + "），已切换为本系统调用记录。", scope, scopeLabel);
+        }
+    }
+
+    /**
+     * 个人用量汇总。
+     */
+    public SummaryVO personalSummary() {
+        SummaryVO mine = recorder.summaryOfUser(UserContext.get().userId());
+        return new SummaryVO(mine.totals(), mine.models(), mine.configured(), mine.localDrill(),
+                null, mine.hint(), "self", "仅本人");
+    }
+
+    /**
+     * 逐次调用明细。
+     */
+    public RecordsVO records(String scope, int limit, String month, String date, int pageNum,
+                             Integer pageSize, String filterUser, String filterModel) {
+        boolean admin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
+        boolean dept = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.USAGE_READ);
+        String tenant = dept ? UserContext.get().tenantId() : null;
+        String user = admin || dept ? null : UserContext.get().userId();
+        String scopeKey = admin ? "all" : dept ? "department" : "self";
+        String scopeLabel = admin ? "全部账号" : dept ? "本部门" : "仅本人";
+
+        List<RecordVO> rows;
+        Long total;
+        Integer page;
+        Integer size;
+        if (pageSize != null) {
+            RecordsVO paged = recorder.recordsPage(scope, pageNum, pageSize, tenant, user, month, date,
+                    filterUser, filterModel);
+            rows = paged.records();
+            total = paged.total();
+            page = paged.pageNum();
+            size = paged.pageSize();
+        } else {
+            rows = admin ? recorder.recordsByPeriod(scope, limit, month, date)
+                    : dept ? recorder.recordsByTenant(scope, limit, tenant, month, date)
+                    : recorder.recordsOfUser(scope, limit, user, month, date);
+            total = (long) rows.size();
+            page = 1;
+            size = limit;
+        }
+        return new RecordsVO(rows, total, total, page, size, scopeKey, "local", scopeLabel);
+    }
+
+    private static Long longOf(Object v) {
+        return v instanceof Number n ? n.longValue() : null;
+    }
+
+    private long asLong(Object v) {
+        if (v instanceof Number n) {
+            return n.longValue();
+        }
+        try {
+            return Long.parseLong(String.valueOf(v));
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    /**
+     * 构造时间范围请求体。
+     */
+    private Map<String, Object> range(ZonedDateTime start, ZonedDateTime end, String granularity) {
+        Map<String, Object> tr = new LinkedHashMap<>();
+        tr.put("start_time", start.format(RFC3339));
+        tr.put("end_time", end.format(RFC3339));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("dimension", "workspace");
+        body.put("time_range", tr);
+        body.put("granularity", granularity);
+        return body;
+    }
+
+    /**
+     * 调用官方接口。
+     */
+    private JsonNode call(Map<String, Object> body) throws Exception {
+        String url = "https://" + workspaceId + "." + region + ".maas.aliyuncs.com/api/v1/agentstudio/usage/summary";
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() != 200) {
+            throw new IllegalStateException("HTTP " + resp.statusCode());
+        }
+        JsonNode root = mapper.readTree(resp.body());
+        return root.path("data").path("usage");
+    }
+
+    /**
+     * 提取请求次数与Token总量。
+     */
+    private void accumulate(Map<String, Object> out, JsonNode usage) {
+        JsonNode total = usage.path("total");
+        out.put("requests", value(total, "model_call_count"));
+        out.put("tokens", value(total, "total_tokens"));
+    }
+
+    private long value(JsonNode node, String field) {
+        JsonNode v = node.path(field).path("value");
+        return v.isNumber() ? v.asLong() : 0L;
+    }
+
+    /**
+     * 按模型汇总明细。
+     */
+    private List<ModelRowVO> modelRows(JsonNode usage) {
+        List<ModelRowVO> rows = new ArrayList<>();
+        JsonNode models = usage.path("models");
+        if (!models.isArray()) {
+            return rows;
+        }
+        for (JsonNode m : models) {
+            JsonNode u = m.path("usage");
+            rows.add(new ModelRowVO(m.path("model_name").asText("未知模型"),
+                    value(u, "call_count"), value(u, "input_tokens"), value(u, "output_tokens")));
+        }
+        rows.sort((a, b) -> Long.compare(b.getRequests() == null ? 0 : b.getRequests(),
+                a.getRequests() == null ? 0 : a.getRequests()));
+        return rows;
+    }
+
+    /**
+     * 截取简短错误信息。
+     */
+    private String safeMessage(Exception e) {
+        String msg = e.getMessage();
+        if (msg == null || msg.isBlank()) {
+            return "接口调用失败";
+        }
+        return msg.length() > 120 ? msg.substring(0, 120) : msg;
+    }
+}

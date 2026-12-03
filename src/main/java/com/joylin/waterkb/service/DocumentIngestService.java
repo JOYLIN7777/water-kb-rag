@@ -207,7 +207,9 @@ public class DocumentIngestService {
         if (TIKA_EXTENSIONS.contains(ext)) {
             return extractByTika(fileName, bytes);
         }
-        if (IMAGE_EXTENSIONS.contains(ext)) return "";   // 图片交给 OCR
+        if (IMAGE_EXTENSIONS.contains(ext)) {
+            return "";   // 图片交给 OCR
+        }
         throw BizException.badRequest("暂不支持的文件格式：." + ext);
     }
 
@@ -391,19 +393,33 @@ public class DocumentIngestService {
         } finally {
             if (dir != null) {
                 try (Stream<Path> s = Files.list(dir)) {
-                    s.forEach(p -> { try { Files.deleteIfExists(p); } catch (Exception ignored) {} });
-                } catch (Exception ignored) { }
-                try { Files.deleteIfExists(dir); } catch (Exception ignored) { }
+                    s.forEach(p -> {
+                        try {
+                            Files.deleteIfExists(p);
+                        } catch (Exception e) {
+                            log.warn("删除临时文件失败：{}", p, e);
+                        }
+                    });
+                } catch (Exception e) {
+                    log.warn("遍历临时目录失败：{}", dir, e);
+                }
+                try {
+                    Files.deleteIfExists(dir);
+                } catch (Exception e) {
+                    log.warn("删除临时目录失败：{}", dir, e);
+                }
             }
         }
     }
 
     /**
-     * 执行外部命令并取 stdout；非 0 退出码视为失败
+     * OCR外部进程超时秒数。
      */
-    /** OCR 外部进程超时（秒）：畸形文件不能无限占用请求线程 */
     private static final long OCR_TIMEOUT_SECONDS = 60;
-    /** 外部进程输出上限（字节）：防止 stderr 狂刷撑爆堆 */
+
+    /**
+     * 外部进程输出上限。
+     */
     private static final int OCR_OUTPUT_LIMIT = 10 * 1024 * 1024;
 
     private String run(Path dir, String... cmd) throws Exception {

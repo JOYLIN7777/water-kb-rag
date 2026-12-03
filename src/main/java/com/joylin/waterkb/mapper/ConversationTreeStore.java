@@ -134,7 +134,9 @@ public class ConversationTreeStore {
             refreshTtl(sessionId);
             return true;
         }
-        if (nodeId == null || !get(sessionId, nodeId).isPresent()) return false;
+        if (nodeId == null || !get(sessionId, nodeId).isPresent()) {
+            return false;
+        }
         redis.opsForValue().set(key(HEAD, sessionId), nodeId);
         refreshTtl(sessionId);
         return true;
@@ -151,7 +153,9 @@ public class ConversationTreeStore {
     public java.util.Optional<TreeNode> get(String sessionId, String tenant, String user, String nodeId) {
         try {
             Object raw = redis.opsForHash().get(keyFor(TREE, tenant, user, sessionId), nodeId);
-            if (raw == null) return java.util.Optional.empty();
+            if (raw == null) {
+                return java.util.Optional.empty();
+            }
             return java.util.Optional.of(mapper.readValue(raw.toString(), TreeNode.class));
         } catch (Exception e) {
             log.warn("读取节点失败：{}", nodeId, e);
@@ -214,8 +218,12 @@ public class ConversationTreeStore {
      * 命名分支：把某个节点标记为新分支的起点（真正的分叉在下一次 append 发生）
      */
     public boolean fork(String sessionId, String fromNodeId, String branchName) {
-        if (branchName == null || branchName.isBlank()) return false;
-        if (!get(sessionId, fromNodeId).isPresent()) return false;
+        if (branchName == null || branchName.isBlank()) {
+            return false;
+        }
+        if (!get(sessionId, fromNodeId).isPresent()) {
+            return false;
+        }
         redis.opsForHash().put(key(BRANCH, sessionId), branchName, fromNodeId);
         refreshTtl(sessionId);
         return true;

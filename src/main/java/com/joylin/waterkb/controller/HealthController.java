@@ -33,10 +33,7 @@ public class HealthController {
         HealthComponentsVO components = new HealthComponentsVO(
                 probe(es::healthy),
                 probe(() -> seedMapper.ping() == 1),
-                probe(() -> {
-                    redis.hasKey("__health_probe__");
-                    return true;
-                }));
+                probe(() -> redis.hasKey("__health_probe__") != null));
         boolean allUp = Boolean.TRUE.equals(components.es())
                 && Boolean.TRUE.equals(components.db())
                 && Boolean.TRUE.equals(components.redis());

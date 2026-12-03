@@ -61,7 +61,9 @@ public class ChatSessionStore {
      */
     public List<Map<String, Object>> list() {
         List<Map<String, Object>> out = new ArrayList<>();
-        if (mapper == null) return out;
+        if (mapper == null) {
+            return out;
+        }
         try {
             // 时间戳一定要走 JDBC 的 getTimestamp().getTime()，不要在 SQL 里 EXTRACT(EPOCH FROM ...)。
             // created_at/updated_at 是「无时区 TIMESTAMP」，写入时按 JVM 时区落的是本地墙上时间；
@@ -89,7 +91,9 @@ public class ChatSessionStore {
      * 某个组织名下的会话条数（删除组织前盘家底用）。
      */
     public int countByTenant(String tenant) {
-        if (mapper == null || tenant == null || tenant.isBlank()) return 0;
+        if (mapper == null || tenant == null || tenant.isBlank()) {
+            return 0;
+        }
         try {
             Long n = (long) mapper.countByTenant(tenant);
             return n == null ? 0 : n.intValue();
@@ -100,7 +104,9 @@ public class ChatSessionStore {
      * 组织合并时把会话一并迁到新组织。
      */
     public int migrateTenant(String from, String to) {
-        if (mapper == null || from == null || from.isBlank() || to == null || to.isBlank() || from.equals(to)) return 0;
+        if (mapper == null || from == null || from.isBlank() || to == null || to.isBlank() || from.equals(to)) {
+            return 0;
+        }
         try {
             return mapper.migrateTenant(from, to);
         } catch (Exception e) {
@@ -115,7 +121,9 @@ public class ChatSessionStore {
      * @return 是否写入成功（数据库不可用时 false，前端靠本地缓存继续工作）
      */
     public boolean upsert(String sessionId, String title) {
-        if (mapper == null || sessionId == null || sessionId.isBlank()) return false;
+        if (mapper == null || sessionId == null || sessionId.isBlank()) {
+            return false;
+        }
         String t = title == null ? "" : title.trim();
         if (t.length() > 200) t = t.substring(0, 200);
         try {
@@ -136,7 +144,9 @@ public class ChatSessionStore {
      * 会话是否属于当前账号（显式归属校验用）
      */
     public boolean exists(String sessionId) {
-        if (sessionId == null || sessionId.isBlank() || mapper == null) return false;
+        if (sessionId == null || sessionId.isBlank() || mapper == null) {
+            return false;
+        }
         try {
             Integer n = mapper.exists(user(), sessionId);
             return n != null && n > 0;
@@ -144,7 +154,9 @@ public class ChatSessionStore {
     }
 
     public boolean rename(String sessionId, String title) {
-        if (mapper == null || sessionId == null || sessionId.isBlank()) return false;
+        if (mapper == null || sessionId == null || sessionId.isBlank()) {
+            return false;
+        }
         String t = title == null ? "" : title.trim();
         if (t.length() > 200) t = t.substring(0, 200);
         try {
@@ -159,7 +171,9 @@ public class ChatSessionStore {
      * 删除会话清单行
      */
     public boolean delete(String sessionId) {
-        if (mapper == null || sessionId == null || sessionId.isBlank()) return false;
+        if (mapper == null || sessionId == null || sessionId.isBlank()) {
+            return false;
+        }
         try {
             return mapper.delete(user(), sessionId) > 0;
         } catch (Exception e) {

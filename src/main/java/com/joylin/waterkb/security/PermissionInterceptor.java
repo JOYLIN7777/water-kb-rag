@@ -41,15 +41,23 @@ public class PermissionInterceptor implements HandlerInterceptor {
         // 且响应已用 getOutputStream() 提交——放行这次 dispatch，否则会误判匿名、
         // 走 403 分支调 getWriter()，与 getOutputStream() 冲突导致连接被异常关闭，
         // 浏览器端表现为流式回答后冒出 network error。
-        if (request.getDispatcherType() == DispatcherType.ASYNC) return true;
-        if (!(handler instanceof HandlerMethod hm)) return true;
+        if (request.getDispatcherType() == DispatcherType.ASYNC) {
+            return true;
+        }
+        if (!(handler instanceof HandlerMethod hm)) {
+            return true;
+        }
 
         RequirePermission ann = hm.getMethodAnnotation(RequirePermission.class);
         if (ann == null) ann = hm.getBeanType().getAnnotation(RequirePermission.class);
-        if (ann == null) return true;
+        if (ann == null) {
+            return true;
+        }
 
         UserContext.CurrentUser user = UserContext.get();
-        if (rolePermissions.allows(user, ann.value(), ann.all())) return true;
+        if (rolePermissions.allows(user, ann.value(), ann.all())) {
+            return true;
+        }
 
         String reason = "权限不足：需要 " + String.join(" / ", ann.value());
         audit.record(AuditService.of(user.tenantId(), user.userId(), "",

@@ -45,7 +45,7 @@ class ChatSessionStoreTest {
 
     @Test
     void 有身份上下文时也不因缺库崩溃() {
-        UserContext.CURRENT_TEST(new UserContext.CurrentUser(
+        UserContext.resumeForAsync(new UserContext.CurrentUser(
                 "analyst", List.of("analyst"), "default", "jwt"));
         assertDoesNotThrow(() -> {
             assertTrue(store.list().isEmpty());

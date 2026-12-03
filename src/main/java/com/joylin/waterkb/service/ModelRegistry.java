@@ -88,7 +88,9 @@ public class ModelRegistry {
                         java.util.Comparator.nullsFirst(java.util.Comparator.reverseOrder())));
         if (requestedId != null) {
             for (ModelConfig c : all) {
-                if (c.getId() != null && c.getId().equals(requestedId) && c.isEnabled() && !isSkipped(c.getId())) return c;
+                if (c.getId() != null && c.getId().equals(requestedId) && c.isEnabled() && !isSkipped(c.getId())) {
+                    return c;
+                }
             }
         }
         for (ModelConfig c : all) {

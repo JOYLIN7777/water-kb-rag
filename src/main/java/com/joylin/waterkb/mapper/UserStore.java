@@ -121,8 +121,12 @@ public class UserStore {
     public boolean create(String username, String rawPassword, List<String> groups,
                           String tenant, String displayName) {
         String name = username == null ? "" : username.trim().toLowerCase();
-        if (name.isBlank() || users.containsKey(name)) return false;
-        if (rawPassword == null || rawPassword.length() < 8) return false;
+        if (name.isBlank() || users.containsKey(name)) {
+            return false;
+        }
+        if (rawPassword == null || rawPassword.length() < 8) {
+            return false;
+        }
         UserAccount u = new UserAccount(name, hasher.hash(rawPassword),
                 groups == null || groups.isEmpty() ? List.of("viewer") : groups,
                 tenant == null || tenant.isBlank() ? "default" : tenant.trim(),
@@ -140,7 +144,9 @@ public class UserStore {
                           String tenant, boolean enabled) {
         String name = username == null ? "" : username.trim().toLowerCase();
         UserAccount u = users.get(name);
-        if (u == null) return false;
+        if (u == null) {
+            return false;
+        }
         UserAccount next = new UserAccount(name, u.passwordHash(),
                 groups == null || groups.isEmpty() ? u.groups() : groups,
                 tenant == null || tenant.isBlank() ? u.tenant() : tenant.trim(),
@@ -158,7 +164,9 @@ public class UserStore {
     public boolean setEnabled(String username, boolean enabled) {
         String name = username == null ? "" : username.trim().toLowerCase();
         UserAccount u = users.get(name);
-        if (u == null) return false;
+        if (u == null) {
+            return false;
+        }
         users.put(name, new UserAccount(u.username(), u.passwordHash(), u.groups(), u.tenant(),
                 u.displayName(), enabled, u.gender(), u.phone(), u.avatar()));
         persist(users.get(name));
@@ -170,7 +178,9 @@ public class UserStore {
      */
     public boolean delete(String username) {
         String name = username == null ? "" : username.trim().toLowerCase();
-        if (!users.containsKey(name)) return false;
+        if (!users.containsKey(name)) {
+            return false;
+        }
         users.remove(name);
         if (mapper != null) {
             try { mapper.delete(name); }
@@ -186,7 +196,9 @@ public class UserStore {
     public boolean resetPassword(String username, String newPassword) {
         String name = username == null ? "" : username.trim().toLowerCase();
         UserAccount u = users.get(name);
-        if (u == null || newPassword == null || newPassword.length() < 8) return false;
+        if (u == null || newPassword == null || newPassword.length() < 8) {
+            return false;
+        }
         UserAccount next = new UserAccount(name, hasher.hash(newPassword), u.groups(),
                 u.tenant(), u.displayName(), u.enabled());
         users.put(name, next);
@@ -199,13 +211,17 @@ public class UserStore {
      * 校验用户名/手机号 + 密码，成功返回账号。手机号只按精确匹配，且必须是完整 11 位。
      */
     public UserAccount authenticate(String username, String password) {
-        if (username == null || password == null) return null;
+        if (username == null || password == null) {
+            return null;
+        }
         String key = username.trim();
         UserAccount u = users.get(key.toLowerCase());
         if (u == null && key.matches("\\d{11}")) {
             u = users.values().stream().filter(a -> key.equals(a.phone())).findFirst().orElse(null);
         }
-        if (u == null || !u.enabled()) return null;
+        if (u == null || !u.enabled()) {
+            return null;
+        }
         return hasher.matches(password, u.passwordHash()) ? u : null;
     }
 
@@ -215,7 +231,9 @@ public class UserStore {
     public boolean updateProfile(String username, String gender, String phone, String avatar) {
         String name = username == null ? "" : username.trim().toLowerCase();
         UserAccount u = users.get(name);
-        if (u == null) return false;
+        if (u == null) {
+            return false;
+        }
         String p = nvl(phone);
         if (!p.isEmpty()) {
             if (!p.matches("\\d{11}")) throw BizException.badRequest("手机号必须是 11 位数字");
@@ -231,7 +249,9 @@ public class UserStore {
     }
 
     public UserAccount findByPhone(String phone) {
-        if (phone == null || phone.isBlank()) return null;
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
         String p = phone.trim();
         return users.values().stream().filter(a -> p.equals(a.phone())).findFirst().orElse(null);
     }
@@ -246,7 +266,9 @@ public class UserStore {
      */
     public boolean changePassword(String username, String oldPassword, String newPassword) {
         UserAccount u = authenticate(username, oldPassword);
-        if (u == null || newPassword == null || newPassword.length() < 8) return false;
+        if (u == null || newPassword == null || newPassword.length() < 8) {
+            return false;
+        }
         UserAccount next = new UserAccount(
                 u.username(), hasher.hash(newPassword), u.groups(), u.tenant(), u.displayName(), u.enabled());
         users.put(u.username(), next);

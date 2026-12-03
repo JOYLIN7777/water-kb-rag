@@ -66,14 +66,18 @@ public class SqlGuard {
      * 校验并规范化 SQL：通过返回可信 SQL，否则返回拒绝原因
      */
     public Result check(String rawSql) {
-        if (rawSql == null || rawSql.isBlank()) return Result.deny("SQL 为空");
+        if (rawSql == null || rawSql.isBlank()) {
+            return Result.deny("SQL 为空");
+        }
 
         // 去注释后再判断，防止用注释藏危险语句
         String sql = SQL_COMMENT.matcher(rawSql).replaceAll(" ").trim();
         String lower = sql.toLowerCase(Locale.ROOT);
 
         // ① 只能是单条 SELECT
-        if (!lower.startsWith("select")) return Result.deny("仅支持 SELECT 查询");
+        if (!lower.startsWith("select")) {
+            return Result.deny("仅支持 SELECT 查询");
+        }
         if (lower.indexOf(';') >= 0 && lower.indexOf(';') < lower.length() - 1) {
             return Result.deny("不支持多条语句");
         }
@@ -94,7 +98,9 @@ public class SqlGuard {
                 String table = m.group(1).toLowerCase(Locale.ROOT);
                 int dot = table.lastIndexOf('.');
                 if (dot >= 0) table = table.substring(dot + 1); // 去掉 schema 前缀
-                if (!allowed.contains(table)) return Result.deny("表 " + table + " 不在可查询范围");
+                if (!allowed.contains(table)) {
+                    return Result.deny("表 " + table + " 不在可查询范围");
+                }
             }
         }
 
@@ -119,7 +125,9 @@ public class SqlGuard {
         // 后台配置优先；未配置再用环境变量
         String raw = runtime != null && !runtime.allowedTables().isBlank()
                 ? runtime.allowedTables() : allowedTablesRaw;
-        if (raw == null || raw.isBlank()) return Set.of();
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
         Set<String> set = new LinkedHashSet<>();
         Arrays.stream(raw.split(","))
                 .map(String::trim).filter(s -> !s.isEmpty())

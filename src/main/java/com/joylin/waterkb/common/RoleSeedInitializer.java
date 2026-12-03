@@ -60,7 +60,9 @@ public class RoleSeedInitializer {
                 seedMapper.seedRoleName(code, name);
                 Set<String> perms = seed.permissions();
                 if ("admin".equals(code) || perms.contains("*")) continue;
-                for (String p : perms) seedMapper.seedRolePermission(code, p);
+                for (String p : perms) {
+                    seedMapper.seedRolePermission(code, p);
+                }
                 written.add(code);
             }
             seedMapper.markMigration(VERSION);
