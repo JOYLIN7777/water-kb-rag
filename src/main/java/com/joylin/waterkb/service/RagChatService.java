@@ -1,5 +1,9 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.security.UserContext;
+import com.joylin.waterkb.vo.ContextWindowVO;
+
+import com.joylin.waterkb.common.exception.BizException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.config.RagProperties;
@@ -10,7 +14,6 @@ import com.joylin.waterkb.model.ModelConfig;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.service.ModelRegistry;
 import com.joylin.waterkb.service.LlmCircuitBreaker;
-import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.service.ToolPermissionRegistry;
 import com.joylin.waterkb.mapper.UsageRecorder;
 import org.slf4j.Logger;
@@ -55,7 +58,7 @@ public class RagChatService {
 
     /** 当前用户推荐池的 key：tenant+user 完全隔离（同部门不同用户也不共用） */
     private String suggestionKey() {
-        com.joylin.waterkb.security.UserContext.CurrentUser u = com.joylin.waterkb.security.UserContext.get();
+        UserContext.CurrentUser u = UserContext.get();
         if (u == null) return "anonymous";
         return (u.tenantId() == null ? "default" : u.tenantId()) + "::"
                 + (u.userId() == null ? "anonymous" : u.userId());
@@ -555,24 +558,24 @@ public class RagChatService {
         ModelConfig chosen = healthy;
         try {
             if (chosen == null || !chosen.isEnabled()) {
-                throw new IllegalStateException("所选 CHAT 模型不可用");
+                throw BizException.badRequest("所选 CHAT 模型不可用");
             }
             // 固定SQL工具（后台配置，优先）+ jdbc 通用查询工具。
             // 已移除模拟数据工具：实时水情必须来自真实水文数据库，查不到就如实说明。
             // @Tool 方法在 boundedElastic 线程执行，Filter 的 ThreadLocal 身份到不了那里；
             // 用 FunctionToolCallback 包一层，先把调用方身份注入执行线程再调原方法。
-            final com.joylin.waterkb.security.UserContext.CurrentUser principal =
-                    com.joylin.waterkb.security.UserContext.get();
+            final UserContext.CurrentUser principal =
+                    UserContext.get();
             ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks(principal, usedToolRef);
             ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
                     (java.util.function.Function<java.util.Map<String, Object>, String>) args -> {
-                        com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
+                        UserContext.CURRENT_TEST(principal);
                         try {
                             usedToolRef.set(Boolean.TRUE);
                             return text2SqlTool.queryHydrologyData(String.valueOf(args.getOrDefault("question", "")));
                         } finally {
                             // 工具线程池化复用：必须清理，否则下一个用户读到本次身份（越权串台）
-                            com.joylin.waterkb.security.UserContext.clear();
+                            UserContext.clear();
                         }
                     })
                     .description("根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），返回真实查询结果。"
@@ -606,8 +609,8 @@ public class RagChatService {
         }
         // 工具调用在 boundedElastic 线程执行，Filter 写入的 ThreadLocal 身份到不了那里。
         // 订阅时把调用方身份快照注入执行线程，否则权限校验会把正常用户判为"未认证"。
-        final com.joylin.waterkb.security.UserContext.CurrentUser principal =
-                com.joylin.waterkb.security.UserContext.get();
+        final UserContext.CurrentUser principal =
+                UserContext.get();
         List<org.springframework.ai.content.Media> media = imageMedia(images);
         return chatClient.prompt()
                 .system(systemPrompt)
@@ -737,7 +740,7 @@ public class RagChatService {
      *
      * @return 窗口偏好出参
      */
-    public com.joylin.waterkb.vo.ContextWindowVO myContextWindow() {
+    public ContextWindowVO myContextWindow() {
         java.util.List<Integer> allowed = java.util.List.of();
         try {
             ModelConfig c = modelConfigRepository.findActive("CHAT");
@@ -747,7 +750,7 @@ public class RagChatService {
         // 用户未设置偏好一律标准 128K，不跟随模型配置值
         Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
         boolean hasPref = pref != null && pref > 0 && allowed.contains(pref);
-        return new com.joylin.waterkb.vo.ContextWindowVO(
+        return new ContextWindowVO(
                 hasPref ? pref : UserPreferenceStore.DEFAULT_CONTEXT_WINDOW, allowed, !hasPref);
     }
 

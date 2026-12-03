@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.common.exception.BizException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.joylin.waterkb.config.EsProperties;
 import org.slf4j.Logger;
@@ -69,7 +70,7 @@ public class EsHybridSearchService {
                     List<Document> knn = parseHits(es.search(props.getIndex(), buildKnnDsl(vector, filter, window)));
                     return rrfFuse(bm25, knn);
                 }
-                default -> throw new IllegalArgumentException("未知检索模式：" + mode);
+                default -> throw BizException.badRequest("未知检索模式：" + mode);
             }
         } catch (Exception e) {
             log.error("ES 混合检索失败，降级为空：{}", e.getMessage());

@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.mapper.PasswordResetMapper;
 
 import org.slf4j.Logger;
@@ -112,19 +113,19 @@ public class PasswordResetService {
      */
     public String approve(long id, String admin) {
         String status = queryStatus(id);
-        if (status == null) throw new IllegalArgumentException("重置申请不存在，可能已被清理");
-        if (!"PENDING".equals(status)) throw new IllegalArgumentException("该申请已处理过，不能重复发放重置码");
+        if (status == null) throw BizException.notFound("重置申请不存在，可能已被清理");
+        if (!"PENDING".equals(status)) throw BizException.conflict("该申请已处理过，不能重复发放重置码");
         String code = randomCode();
         int n = mapper.approve(id, hasher.hash(code), admin,
                 Timestamp.valueOf(LocalDateTime.now().plusMinutes(TTL_MINUTES)));
-        if (n == 0) throw new IllegalArgumentException("该申请状态已变化，请刷新后重试");
+        if (n == 0) throw BizException.conflict("该申请状态已变化，请刷新后重试");
         log.info("管理员 {} 为申请 #{} 发放了密码重置码", admin, id);
         return code;
     }
 
     public void reject(long id, String admin) {
         int n = mapper.reject(id, admin);
-        if (n == 0) throw new IllegalArgumentException("该申请已处理过或不存在");
+        if (n == 0) throw BizException.conflict("该申请已处理过或不存在");
         log.info("管理员 {} 驳回了密码重置申请 #{}", admin, id);
     }
 

@@ -1,11 +1,38 @@
 package com.joylin.waterkb.controller;
 
+import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.dto.admin.OrgCreateDTO;
+import com.joylin.waterkb.dto.admin.OrgUpdateDTO;
+import com.joylin.waterkb.dto.admin.PasswordResetDTO;
+import com.joylin.waterkb.dto.admin.PermNodeSaveDTO;
+import com.joylin.waterkb.dto.admin.RolePermissionSaveDTO;
+import com.joylin.waterkb.dto.admin.UserCreateDTO;
+import com.joylin.waterkb.dto.admin.UserUpdateDTO;
+import com.joylin.waterkb.mapper.ChatSessionStore;
+import com.joylin.waterkb.mapper.OrgStore;
+import com.joylin.waterkb.security.UnregisteredPermScanner;
 import com.joylin.waterkb.service.AuditService;
+import com.joylin.waterkb.service.EsIndexService;
+import com.joylin.waterkb.service.LoginCryptoService;
 import com.joylin.waterkb.service.PasswordResetService;
 import com.joylin.waterkb.service.PermissionCatalog;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
-import com.joylin.waterkb.vo.MessageVO;
+import com.joylin.waterkb.vo.OperationResultVO;
+import com.joylin.waterkb.vo.OrgActionVO;
+import com.joylin.waterkb.vo.PasswordResetActionVO;
+import com.joylin.waterkb.vo.PermActionVO;
+import com.joylin.waterkb.vo.RoleActionVO;
+import com.joylin.waterkb.vo.UserActionVO;
+import com.joylin.waterkb.vo.admin.AdminVO.AuditLogVO;
+import com.joylin.waterkb.vo.admin.AdminVO.OrgVO;
+import com.joylin.waterkb.vo.admin.AdminVO.PasswordResetVO;
+import com.joylin.waterkb.vo.admin.AdminVO.PermDiscoverVO;
+import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
+import com.joylin.waterkb.vo.admin.AdminVO.PermSyncVO;
+import com.joylin.waterkb.vo.admin.AdminVO.RoleVO;
+import com.joylin.waterkb.vo.admin.AdminVO.UserVO;
+import jakarta.validation.Valid;
 import com.joylin.waterkb.service.RolePermissions;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.mapper.UserStore;
@@ -20,7 +47,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,20 +69,20 @@ public class AdminController {
     private final PermissionCatalog permCatalog;
     private final AuditService audit;
     private final PasswordResetService passwordReset;
-    private final com.joylin.waterkb.mapper.OrgStore orgs;
-    private final com.joylin.waterkb.service.EsIndexService es;
-    private final com.joylin.waterkb.mapper.ChatSessionStore chatSessions;
-    private final com.joylin.waterkb.service.LoginCryptoService crypto;
-    private final com.joylin.waterkb.security.UnregisteredPermScanner unregisteredPermScanner;
+    private final OrgStore orgs;
+    private final EsIndexService es;
+    private final ChatSessionStore chatSessions;
+    private final LoginCryptoService crypto;
+    private final UnregisteredPermScanner unregisteredPermScanner;
 
     public AdminController(UserStore users, RolePermissions rolePermissions,
                            PermissionCatalog permCatalog, AuditService audit,
                            PasswordResetService passwordReset,
-                           com.joylin.waterkb.mapper.OrgStore orgs,
-                           com.joylin.waterkb.service.EsIndexService es,
-                           com.joylin.waterkb.mapper.ChatSessionStore chatSessions,
-                           com.joylin.waterkb.service.LoginCryptoService crypto,
-                           com.joylin.waterkb.security.UnregisteredPermScanner unregisteredPermScanner) {
+                           OrgStore orgs,
+                           EsIndexService es,
+                           ChatSessionStore chatSessions,
+                           LoginCryptoService crypto,
+                           UnregisteredPermScanner unregisteredPermScanner) {
         this.users = users;
         this.rolePermissions = rolePermissions;
         this.permCatalog = permCatalog;
@@ -75,21 +101,19 @@ public class AdminController {
      * 组织清单 + 成员数：组织架构页的主数据。
      */
     @GetMapping("/orgs")
-    public List<Map<String, Object>> orgList() {
+    public List<OrgVO> orgList() {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (UserStore.UserAccount u : users.list()) {
             counts.merge(u.tenant() == null ? "default" : u.tenant(), 1, Integer::sum);
         }
-        List<Map<String, Object>> out = new ArrayList<>();
+        List<OrgVO> out = new ArrayList<>();
         for (Map<String, Object> m : orgs.list()) {
             String key = String.valueOf(m.get("key"));
-            Map<String, Object> row = new LinkedHashMap<>(m);
-            row.put("members", counts.getOrDefault(key, 0));
             int all = 0;
             for (String k : orgs.subtreeKeys(key)) all += counts.getOrDefault(k, 0);
-            row.put("membersAll", all);
-            row.put("children", orgs.childCount(key));
-            out.add(row);
+            out.add(new OrgVO(key, String.valueOf(m.get("name")),
+                    String.valueOf(m.getOrDefault("parentKey", "")),
+                    (Boolean) m.get("builtin"), counts.getOrDefault(key, 0), all, orgs.childCount(key)));
         }
         return out;
     }
@@ -100,29 +124,30 @@ public class AdminController {
 
      */
     @PostMapping("/orgs")
-    public MessageVO createOrg(@RequestBody Map<String, Object> body) {
-        String key = orgs.create(str(body.get("name")), str(body.get("key")), str(body.get("parentKey")));
-        return new MessageVO("组织已创建",key,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+    public OrgActionVO createOrg(@Valid @RequestBody OrgCreateDTO body) {
+        String key = orgs.create(body.name(), str(body.key()), str(body.parentKey()));
+        return new OrgActionVO("组织已创建", key, null, null, null);
     }
 
     /**
      * 更新组织：改名与调整上级都可选。
      */
     @PutMapping("/orgs/{key}")
-    public MessageVO updateOrg(@PathVariable String key, @RequestBody Map<String, Object> body) {
-        String name = str(body.get("name"));
-        if (!name.isBlank() && !orgs.rename(key, name)) throw new IllegalArgumentException("组织不存在：" + key);
-        if (body.containsKey("parentKey")) orgs.setParent(key, str(body.get("parentKey")));
-        return new MessageVO("组织已更新",key,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+    public OrgActionVO updateOrg(@PathVariable String key, @Valid @RequestBody OrgUpdateDTO body) {
+        if (!orgs.rename(key, body.name())) throw BizException.notFound("组织不存在：" + key);
+        orgs.setParent(key, str(body.parentKey()));
+        return new OrgActionVO("组织已更新", key, null, null, null);
     }
 
     /**
      * 删除组织。
      */
+    /**
+     * 删除组织，返回连带迁移的统计。
+     */
     @DeleteMapping("/orgs/{key}")
-    /** 组织删除结果含迁移统计（movedUsers/movedDocs/movedSessions），结构复杂，留待 P2 对象化 */
-    public Map<String, Object> deleteOrg(@PathVariable String key,
-                                         @RequestParam(required = false) String moveTo) {
+    public OrgActionVO deleteOrg(@PathVariable String key,
+                                 @RequestParam(required = false) String moveTo) {
         List<UserStore.UserAccount> members = users.list().stream()
                 .filter(u -> key.equals(u.tenant())).toList();
         long docs = es.countByTenant(key);
@@ -131,7 +156,7 @@ public class AdminController {
         boolean moving = !target.isEmpty();
 
         if (!moving && (!members.isEmpty() || docs > 0 || sessions > 0)) {
-            throw new IllegalArgumentException("该组织下还有 " + members.size() + " 个账号、"
+            throw BizException.conflict("该组织下还有 " + members.size() + " 个账号、"
                     + docs + " 个知识库分片、" + sessions + " 个会话。请选择迁移目标，连数据一起搬走后再删");
         }
 
@@ -139,8 +164,8 @@ public class AdminController {
         long movedDocs = 0;
         int movedSessions = 0;
         if (moving) {
-            if (target.equals(key)) throw new IllegalArgumentException("不能把数据迁到正在删除的组织");
-            if (!orgs.exists(target)) throw new IllegalArgumentException("目标组织不存在：" + target);
+            if (target.equals(key)) throw BizException.badRequest("不能把数据迁到正在删除的组织");
+            if (!orgs.exists(target)) throw BizException.notFound("目标组织不存在：" + target);
             for (UserStore.UserAccount u : members) {
                 if (users.update(u.username(), u.displayName(), u.groups(), target, u.enabled())) movedUsers++;
             }
@@ -158,13 +183,7 @@ public class AdminController {
                     .append(movedDocs).append(" 个分片、")
                     .append(movedSessions).append(" 个会话");
         }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("message", msg.toString());
-        out.put("key", key);
-        out.put("movedUsers", movedUsers);
-        out.put("movedDocs", movedDocs);
-        out.put("movedSessions", movedSessions);
-        return out;
+        return new OrgActionVO(msg.toString(), key, movedUsers, movedDocs, movedSessions);
     }
 
     /**
@@ -173,19 +192,11 @@ public class AdminController {
 
      */
     @GetMapping("/users")
-    public List<Map<String, Object>> users() {
-        List<Map<String, Object>> out = new ArrayList<>();
+    public List<UserVO> users() {
+        List<UserVO> out = new ArrayList<>();
         for (UserStore.UserAccount u : users.list()) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("username", u.username());
-            m.put("displayName", u.displayName());
-            m.put("groups", u.groups());
-            m.put("tenant", u.tenant());
-            m.put("enabled", u.enabled());
-            m.put("gender", u.gender());
-            m.put("phone", u.phone());
-            m.put("avatar", u.avatar());
-            out.add(m);
+            out.add(new UserVO(u.username(), u.displayName(), u.groups(), u.tenant(),
+                    u.enabled(), u.gender(), u.phone(), u.avatar()));
         }
         return out;
     }
@@ -196,28 +207,25 @@ public class AdminController {
 
      */
     /**
-     * 管理端设置密码：页面传 encrypted=true 时先解密，兼容内部脚本的明文调用
+     * 管理端设置密码：encrypted 为 true 时先解密。
      */
-    private String passwordOf(Map<String, Object> body) {
-        if (body == null) return null;
-        return Boolean.parseBoolean(String.valueOf(body.get("encrypted")))
-                ? crypto.decrypt(str(body.get("password"))) : str(body.get("password"));
+    private String passwordOf(String password, Boolean encrypted) {
+        return Boolean.TRUE.equals(encrypted) ? crypto.decrypt(password) : password;
     }
 
     @PostMapping("/users")
-    public MessageVO createUser(@RequestBody Map<String, Object> body) {
-        String username = str(body.get("username"));
-        if (!users.create(username, passwordOf(body), strList(body.get("groups")),
-                str(body.get("tenant")), str(body.get("displayName")))) {
-            throw new IllegalArgumentException("账号已存在，或初始密码不足 8 位");
+    public UserActionVO createUser(@Valid @RequestBody UserCreateDTO body) {
+        String username = body.username();
+        if (!users.create(username, passwordOf(body.password(), body.encrypted()), body.groups(),
+                body.tenant(), body.displayName())) {
+            throw BizException.conflict("账号已存在，或初始密码不足 8 位");
         }
         // 资料字段与启用状态
-        if (body.containsKey("gender") || body.containsKey("phone")) {
-            users.updateProfile(username, str(body.get("gender")), str(body.get("phone")), "");
+        if (body.gender() != null || body.phone() != null) {
+            users.updateProfile(username, body.gender(), body.phone(), "");
         }
-        boolean enabled = !body.containsKey("enabled") || Boolean.parseBoolean(String.valueOf(body.get("enabled")));
-        if (!enabled) users.setEnabled(username, false);
-        return new MessageVO("账号已创建",null,null,username.toLowerCase(),null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+        if (Boolean.FALSE.equals(body.enabled())) users.setEnabled(username, false);
+        return new UserActionVO("账号已创建", username.toLowerCase());
     }
 
     /**
@@ -226,48 +234,46 @@ public class AdminController {
 
      */
     @PutMapping("/users/{username}")
-    public MessageVO updateUser(@PathVariable String username, @RequestBody Map<String, Object> body) {
+    public UserActionVO updateUser(@PathVariable String username, @Valid @RequestBody UserUpdateDTO body) {
         String name = username.toLowerCase();
         String me = UserContext.get().userId();
-        List<String> groups = strList(body.get("groups"));
-        boolean enabled = !body.containsKey("enabled") || Boolean.parseBoolean(String.valueOf(body.get("enabled")));
+        List<String> groups = body.groups();
+        boolean enabled = body.enabled();
         if (name.equals(me) && (!enabled || !groups.contains("admin"))) {
-            throw new IllegalArgumentException("不能禁用自己或移除自己的管理员角色");
+            throw BizException.badRequest("不能禁用自己或移除自己的管理员角色");
         }
         UserStore.UserAccount before = users.find(name);
         // 系统管理员账号：角色/组织/状态是系统底座不可动，但资料字段（显示名、性别、手机号、头像）允许编辑。
-        // 之前整账号拒绝，导致在用户管理里点保存必然 400。
         if (before != null && before.groups().contains("admin")) {
-            boolean sameGroups = groups != null && groups.equals(before.groups());
-            String wantedTenant = str(body.get("tenant"));
+            boolean sameGroups = groups.equals(before.groups());
+            String wantedTenant = body.tenant().trim();
             boolean sameTenant = wantedTenant.isEmpty() || wantedTenant.equals(before.tenant());
-            boolean sameEnabled = enabled == before.enabled();
-            if (!sameGroups || !sameTenant || !sameEnabled) {
-                throw new IllegalArgumentException("系统管理员的角色、所属组织和启用状态不可修改");
+            if (!sameGroups || !sameTenant || enabled != before.enabled()) {
+                throw BizException.forbidden("系统管理员的角色、所属组织和启用状态不可修改");
             }
-            String gender = body.containsKey("gender") ? str(body.get("gender")) : before.gender();
-            String phone = body.containsKey("phone") ? str(body.get("phone")) : before.phone();
-            String avatar = body.containsKey("avatar") ? str(body.get("avatar")) : before.avatar();
-            users.updateProfile(name, gender, phone, avatar);
-            return new MessageVO("账号已更新",null,null,name,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+            users.updateProfile(name,
+                    body.gender() != null ? body.gender() : before.gender(),
+                    body.phone() != null ? body.phone() : before.phone(),
+                    body.avatar() != null ? body.avatar() : before.avatar());
+            return new UserActionVO("账号已更新", name);
         }
         // 非 admin 调用者不得自行提权进 admin 组
         boolean callerAdmin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
         if (!callerAdmin && groups.contains("admin")) {
-            throw new IllegalArgumentException("只有管理员可以授予管理员角色");
+            throw BizException.forbidden("只有管理员可以授予管理员角色");
         }
-        if (!users.update(name, str(body.get("displayName")), groups, str(body.get("tenant")), enabled)) {
-            throw new IllegalArgumentException("账号不存在：" + name);
+        if (!users.update(name, body.displayName(), groups, body.tenant(), enabled)) {
+            throw BizException.notFound("账号不存在：" + name);
         }
-        // 资料字段可选：没传的保留原值，避免编辑一项就把另外两项清空
-        if (body.containsKey("gender") || body.containsKey("phone") || body.containsKey("avatar")) {
-            UserStore.UserAccount a = users.find(name);
-            if (a != null) users.updateProfile(name,
-                    body.containsKey("gender") ? str(body.get("gender")) : a.gender(),
-                    body.containsKey("phone") ? str(body.get("phone")) : a.phone(),
-                    body.containsKey("avatar") ? str(body.get("avatar")) : a.avatar());
+        // 资料字段缺省时保留原值，避免编辑一项就把另外两项清空
+        UserStore.UserAccount after = users.find(name);
+        if (after != null) {
+            users.updateProfile(name,
+                    body.gender() != null ? body.gender() : after.gender(),
+                    body.phone() != null ? body.phone() : after.phone(),
+                    body.avatar() != null ? body.avatar() : after.avatar());
         }
-        return new MessageVO("账号已更新",null,null,name,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+        return new UserActionVO("账号已更新", name);
     }
 
     /**
@@ -276,14 +282,14 @@ public class AdminController {
 
      */
     @DeleteMapping("/users/{username}")
-    public MessageVO deleteUser(@PathVariable String username) {
+    public UserActionVO deleteUser(@PathVariable String username) {
         String name = username.toLowerCase();
         if (name.equals(UserContext.get().userId())) {
-            throw new IllegalArgumentException("不能删除当前登录账号");
+            throw BizException.badRequest("不能删除当前登录账号");
         }
-        if (isLastAdmin(name)) throw new IllegalArgumentException("不能删除最后一个管理员");
-        if (!users.delete(name)) throw new IllegalArgumentException("账号不存在：" + name);
-        return new MessageVO("账号已删除",null,null,name,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+        if (isLastAdmin(name)) throw BizException.conflict("不能删除最后一个管理员");
+        if (!users.delete(name)) throw BizException.notFound("账号不存在：" + name);
+        return new UserActionVO("账号已删除", name);
     }
 
     /**
@@ -292,16 +298,16 @@ public class AdminController {
 
      */
     @PostMapping("/users/{username}/reset-password")
-    public MessageVO resetPassword(@PathVariable String username, @RequestBody Map<String, Object> body) {
+    public UserActionVO resetPassword(@PathVariable String username, @Valid @RequestBody PasswordResetDTO body) {
         String name = username.toLowerCase();
         UserStore.UserAccount target = users.find(name);
         if (target != null && target.groups().contains("admin")) {
-            throw new IllegalArgumentException("系统管理员账号的密码不可在用户管理中重置");
+            throw BizException.forbidden("系统管理员账号的密码不可在用户管理中重置");
         }
-        if (!users.resetPassword(name, passwordOf(body))) {
-            throw new IllegalArgumentException("账号不存在，或新密码不足 8 位");
+        if (!users.resetPassword(name, passwordOf(body.password(), body.encrypted()))) {
+            throw BizException.badRequest("账号不存在，或新密码不足 8 位");
         }
-        return new MessageVO("密码已重置",null,null,name,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+        return new UserActionVO("密码已重置", name);
     }
 
     // ---------- 密码重置申请（忘记密码流程的管理侧） ----------
@@ -310,16 +316,19 @@ public class AdminController {
      * 待处理的密码重置申请：待审批 + 已发码未使用（后者便于回答"码给了怎么没用"）。
      */
     @GetMapping("/password-resets")
-    public List<Map<String, Object>> passwordResets() {
-        List<Map<String, Object>> rows = passwordReset.list();
-        for (Map<String, Object> row : rows) {
+    public List<PasswordResetVO> passwordResets() {
+        List<PasswordResetVO> out = new ArrayList<>();
+        for (Map<String, Object> row : passwordReset.list()) {
             String name = str(row.get("username"));
-            String display = "";
             UserStore.UserAccount acc = users.find(name);
-            if (acc != null && acc.displayName() != null) display = acc.displayName().trim();
-            row.put("displayName", display);
+            String display = acc != null && acc.displayName() != null ? acc.displayName().trim() : "";
+            out.add(new PasswordResetVO(
+                    asLong(row.get("id")), name, display, str(row.get("status")),
+                    asInt(row.get("attempts")), objStr(row.get("requestIp")),
+                    asLong(row.get("requestedAt")), objStr(row.get("approvedBy")),
+                    asLong(row.get("approvedAt")), asLong(row.get("expiresAt")), asLong(row.get("usedAt"))));
         }
-        return rows;
+        return out;
     }
 
     /**
@@ -328,9 +337,9 @@ public class AdminController {
 
      */
     @PostMapping("/password-resets/{id}/approve")
-    public MessageVO approvePasswordReset(@PathVariable long id) {
+    public PasswordResetActionVO approvePasswordReset(@PathVariable long id) {
         String code = passwordReset.approve(id, UserContext.get().userId());
-        return new MessageVO("重置码已生成，请通过可靠渠道告知本人：30 分钟内有效，用一次即作废",null,null,null,null,code,null,null,null,null,null,null,null,null,null,null,30,null,null,null, null, null);
+        return new PasswordResetActionVO("重置码已生成，请通过可靠渠道告知本人：30 分钟内有效，用一次即作废", code, 30);
     }
 
     /**
@@ -339,9 +348,9 @@ public class AdminController {
 
      */
     @PostMapping("/password-resets/{id}/reject")
-    public MessageVO rejectPasswordReset(@PathVariable long id) {
+    public OperationResultVO rejectPasswordReset(@PathVariable long id) {
         passwordReset.reject(id, UserContext.get().userId());
-        return new MessageVO("已驳回该申请",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+        return new OperationResultVO("已驳回该申请");
     }
 
     private boolean isLastAdmin(String candidate) {
@@ -353,19 +362,19 @@ public class AdminController {
     }
 
     private static String str(Object v) { return v == null ? "" : String.valueOf(v).trim(); }
+
+    private static String objStr(Object v) { return v == null ? null : String.valueOf(v); }
+
+    private static Long asLong(Object v) { return v instanceof Number n ? n.longValue() : null; }
+
+    private static Integer asInt(Object v) { return v instanceof Number n ? n.intValue() : null; }
+
+    private static List<String> strListOf(Object v) {
+        return v instanceof List<?> list ? list.stream().map(String::valueOf).toList() : List.of();
+    }
     private static int intOf(Object v) {
         if (v == null) return 0;
         try { return Integer.parseInt(String.valueOf(v).trim()); } catch (Exception e) { return 0; }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<String> strList(Object v) {
-        if (v instanceof List<?> list) {
-            return list.stream().map(String::valueOf).map(String::trim).filter(s -> !s.isEmpty()).toList();
-        }
-        String s = str(v);
-        return s.isEmpty() ? List.of() : Arrays.stream(s.split(",")).map(String::trim)
-                .filter(x -> !x.isEmpty()).toList();
     }
 
     /**
@@ -374,8 +383,13 @@ public class AdminController {
 
      */
     @GetMapping("/roles")
-    public List<Map<String, Object>> roles() {
-        return rolePermissions.roleMatrix();
+    public List<RoleVO> roles() {
+        List<RoleVO> out = new ArrayList<>();
+        for (Map<String, Object> m : rolePermissions.roleMatrix()) {
+            out.add(new RoleVO(str(m.get("role")), str(m.get("name")),
+                    strListOf(m.get("permissions")), (Boolean) m.get("builtin")));
+        }
+        return out;
     }
 
     /**
@@ -384,13 +398,10 @@ public class AdminController {
 
      */
     @PutMapping("/roles/{role}/permissions")
-    public MessageVO setRolePermissions(@PathVariable String role,
-                                                  @RequestBody Map<String, Object> body) {
-        @SuppressWarnings("unchecked")
-        List<String> permissions = (List<String>) body.getOrDefault("permissions", List.of());
-        String roleName = str(body.get("roleName"));
-        rolePermissions.setPermissions(role, permissions, roleName);
-        return new MessageVO("角色已保存并实时生效",null,null,null,rolePermissions.roleName(role),null,null,null,null,null,null,null,null,null,null,null,null,null,null,role.toLowerCase(), null, null);
+    public RoleActionVO setRolePermissions(@PathVariable String role,
+                                           @Valid @RequestBody RolePermissionSaveDTO body) {
+        rolePermissions.setPermissions(role, body.permissions(), body.roleName());
+        return new RoleActionVO("角色已保存并实时生效", rolePermissions.roleName(role), role.toLowerCase());
     }
 
     /**
@@ -399,9 +410,9 @@ public class AdminController {
 
      */
     @DeleteMapping("/roles/{role}")
-    public MessageVO deleteRole(@PathVariable String role) {
+    public RoleActionVO deleteRole(@PathVariable String role) {
         boolean removed = rolePermissions.deleteRole(role);
-        return new MessageVO(removed ? "角色定义已删除" : "该角色没有自定义配置",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,role.toLowerCase(), null, null);
+        return new RoleActionVO(removed ? "角色定义已删除" : "该角色没有自定义配置", null, role.toLowerCase());
     }
 
     // ==================== 权限节点目录（菜单权限页） ====================
@@ -412,8 +423,16 @@ public class AdminController {
 
      */
     @GetMapping("/perms")
-    public List<Map<String, Object>> perms() {
-        return permCatalog.list();
+    public List<PermNodeVO> perms() {
+        List<PermNodeVO> out = new ArrayList<>();
+        for (Map<String, Object> m : permCatalog.list()) {
+            out.add(new PermNodeVO(
+                    str(m.get("code")), str(m.get("name")), str(m.get("nodeType")),
+                    str(m.get("module")), objStr(m.get("description")), (Boolean) m.get("builtin"),
+                    str(m.get("parentCode")), str(m.get("routePath")),
+                    asInt(m.get("orderNum")), str(m.get("icon"))));
+        }
+        return out;
     }
 
     /**
@@ -422,11 +441,11 @@ public class AdminController {
 
      */
     @PostMapping("/perms")
-    public MessageVO createPerm(@RequestBody Map<String, Object> body) {
-        permCatalog.create(str(body.get("code")), str(body.get("name")),
-                str(body.get("type")), str(body.get("module")), str(body.get("desc")),
-                str(body.get("parentCode")), str(body.get("routePath")), intOf(body.get("orderNum")));
-        return new MessageVO("权限节点已创建",null,null,null,null,str(body.get("code")),null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+    public PermActionVO createPerm(@Valid @RequestBody PermNodeSaveDTO body) {
+        permCatalog.create(str(body.code()), body.name(),
+                str(body.type()), str(body.module()), str(body.desc()),
+                str(body.parentCode()), str(body.routePath()), intOf(body.orderNum()));
+        return new PermActionVO("权限节点已创建", str(body.code()));
     }
 
     /**
@@ -435,12 +454,9 @@ public class AdminController {
 
      */
     @PostMapping("/perms/discover")
-    /**
-     * 权限发现结果：key（added/updated）由对账结果动态决定，无法对象化，保留 Map 返回。
-     */
-    @SuppressWarnings("rawtypes")
-    public Map<String, Object> discoverPerms(@RequestBody List<Map<String, Object>> body) {
-        return permCatalog.discover(body);
+    public PermDiscoverVO discoverPerms(@RequestBody List<Map<String, Object>> body) {
+        Map<String, Object> result = permCatalog.discover(body);
+        return new PermDiscoverVO(strListOf(result.get("added")), asInt(result.get("updated")));
     }
 
     /**
@@ -449,12 +465,10 @@ public class AdminController {
 
      */
     @PostMapping("/perms/sync")
-    /**
-     * 权限对账结果：key（added/updated/retired）由对账结果动态决定，无法对象化，保留 Map 返回。
-     */
-    @SuppressWarnings("rawtypes")
-    public Map<String, Object> syncPerms(@RequestBody List<Map<String, Object>> body) {
-        return permCatalog.sync(body);
+    public PermSyncVO syncPerms(@RequestBody List<Map<String, Object>> body) {
+        Map<String, Object> result = permCatalog.sync(body);
+        return new PermSyncVO(strListOf(result.get("added")),
+                strListOf(result.get("updated")), strListOf(result.get("retired")));
     }
 
     /**
@@ -483,11 +497,11 @@ public class AdminController {
 
      */
     @PutMapping("/perms/{code}")
-    public MessageVO updatePerm(@PathVariable String code, @RequestBody Map<String, Object> body) {
-        permCatalog.update(code, str(body.get("name")), str(body.get("type")),
-                str(body.get("module")), str(body.get("desc")),
-                str(body.get("parentCode")), str(body.get("routePath")), intOf(body.get("orderNum")));
-        return new MessageVO("权限节点已更新",null,null,null,null,code,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+    public PermActionVO updatePerm(@PathVariable String code, @Valid @RequestBody PermNodeSaveDTO body) {
+        permCatalog.update(code, body.name(), str(body.type()),
+                str(body.module()), str(body.desc()),
+                str(body.parentCode()), str(body.routePath()), intOf(body.orderNum()));
+        return new PermActionVO("权限节点已更新", code);
     }
 
     /**
@@ -496,11 +510,11 @@ public class AdminController {
 
      */
     @DeleteMapping("/perms/{code}")
-    public MessageVO deletePerm(@PathVariable String code) {
+    public PermActionVO deletePerm(@PathVariable String code) {
         permCatalog.delete(code);
         // 数据库里的角色配置已同步清理，重载内存角色矩阵让变更立即生效
         rolePermissions.refresh();
-        return new MessageVO("权限节点已删除",null,null,null,null,code,null,null,null,null,null,null,null,null,null,null,null,null,null,null, null, null);
+        return new PermActionVO("权限节点已删除", code);
     }
 
     /**
@@ -510,9 +524,15 @@ public class AdminController {
      */
     @GetMapping("/login-logs")
     @RequirePermission(Permission.LOGINLOG_READ)
-    public List<Map<String, Object>> loginLogs(@RequestParam(required = false, defaultValue = "100") int limit) {
+    public List<AuditLogVO> loginLogs(@RequestParam(required = false, defaultValue = "100") int limit) {
         String tenant = UserContext.get().tenantId();
-        List<Map<String, Object>> out = new ArrayList<>(audit.loginLogs(tenant, Math.min(Math.max(limit, 1), 10000)));
+        List<AuditLogVO> out = new ArrayList<>();
+        for (Map<String, Object> m : audit.loginLogs(tenant, Math.min(Math.max(limit, 1), 10000))) {
+            out.add(new AuditLogVO(m.get("ts"), objStr(m.get("tenant_id")), objStr(m.get("user_id")),
+                    objStr(m.get("groups")), objStr(m.get("action")), objStr(m.get("resource")),
+                    objStr(m.get("detail")), objStr(m.get("ip")),
+                    asInt(m.get("status")), asLong(m.get("duration_ms")), objStr(m.get("result"))));
+        }
         return out;
     }
 }
