@@ -250,20 +250,8 @@ public class ConversationTreeStore {
     /**
      * 兼容旧接口：当前分支的线性消息列表。
      */
-    public List<Map<String, Object>> historyList(String sessionId) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (TreeNode n : path(sessionId)) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("role", n.role());
-            m.put("content", n.content());
-            m.put("ts", n.ts());
-            m.put("id", n.id());
-            m.put("parentId", n.parentId());
-            m.put("sources", n.sources());
-            m.put("usage", n.usage());
-            out.add(m);
-        }
-        return out;
+    public List<TreeNode> historyList(String sessionId) {
+        return path(sessionId);
     }
 
     /**

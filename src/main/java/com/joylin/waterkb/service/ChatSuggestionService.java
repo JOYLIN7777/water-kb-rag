@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.mapper.DocumentSummaryRow;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.model.ModelConfig;
 import com.joylin.waterkb.security.UserContext;
@@ -63,8 +64,8 @@ public class ChatSuggestionService {
             StringBuilder context = new StringBuilder();
             context.append("知识库文档主题（仅列出能检索到真实内容的文档）：\n");
             int listed = 0;
-            for (Map<String, Object> d : retrieval.visibleDocuments()) {
-                String name = String.valueOf(d.getOrDefault("fileName", "")).trim();
+            for (DocumentSummaryRow d : retrieval.visibleDocuments()) {
+                String name = String.valueOf(d.getFileName()).trim();
                 if (name.isEmpty() || "null".equals(name)) {
                     continue;
                 }

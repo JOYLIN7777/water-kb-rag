@@ -1,5 +1,11 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.model.TreeNode;
+
+import com.joylin.waterkb.mapper.ChatSessionRow;
+
+import com.joylin.waterkb.mapper.DocumentSummaryRow;
+
 import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.dto.chat.ChatSessionCreateDTO;
 import com.joylin.waterkb.dto.chat.ChatSessionUpdateDTO;
@@ -168,8 +174,8 @@ public class ChatSessionService {
             }
         }
         if (out.size() < limit) {
-            for (Map<String, Object> d : ragChatService.visibleDocuments()) {
-                String name = String.valueOf(d.getOrDefault("fileName", "")).trim();
+            for (DocumentSummaryRow d : ragChatService.visibleDocuments()) {
+                String name = String.valueOf(d.getFileName()).trim();
                 if (name.isEmpty() || "null".equals(name)) {
                     continue;
                 }
@@ -221,11 +227,13 @@ public class ChatSessionService {
         return String.format(templates[variant % templates.length], core);
     }
 
-    private static List<SessionItemVO> toSessions(List<Map<String, Object>> rows) {
+    private static List<SessionItemVO> toSessions(List<ChatSessionRow> rows) {
         List<SessionItemVO> out = new ArrayList<>();
-        for (Map<String, Object> m : rows) {
-            out.add(new SessionItemVO(str(m.get("id")), str(m.get("title")),
-                    longOf(m.get("createdAt")), longOf(m.get("updatedAt"))));
+        for (ChatSessionRow row : rows) {
+            out.add(new SessionItemVO(str(row.getId()),
+                    row.getTitle() == null ? "" : row.getTitle(),
+                    row.getCreatedAt() == null ? 0L : row.getCreatedAt().getTime(),
+                    row.getUpdatedAt() == null ? 0L : row.getUpdatedAt().getTime()));
         }
         return out;
     }
@@ -239,20 +247,18 @@ public class ChatSessionService {
         return out;
     }
 
-    private static List<HistoryMessageVO> toHistory(List<Map<String, Object>> rows) {
+    private static List<HistoryMessageVO> toHistory(List<TreeNode> nodes) {
         List<HistoryMessageVO> out = new ArrayList<>();
-        for (Map<String, Object> m : rows) {
+        for (TreeNode n : nodes) {
             List<SourceVO> sources = new ArrayList<>();
-            if (m.get("sources") instanceof List<?> list) {
-                for (Object o : list) {
-                    if (o instanceof Map<?, ?> s) {
-                        sources.add(new SourceVO(str(s.get("fileName")), str(s.get("chunkIndex")),
-                                str(s.get("preview"))));
-                    }
+            if (n.sources() != null) {
+                for (Map<String, Object> s : n.sources()) {
+                    sources.add(new SourceVO(str(s.get("fileName")), str(s.get("chunkIndex")),
+                            str(s.get("preview"))));
                 }
             }
-            out.add(new HistoryMessageVO(str(m.get("role")), str(m.get("content")), str(m.get("ts")),
-                    str(m.get("id")), str(m.get("parentId")), sources, toUsage(m.get("usage"))));
+            out.add(new HistoryMessageVO(str(n.role()), str(n.content()), str(n.ts()),
+                    str(n.id()), str(n.parentId()), sources, toUsage(n.usage())));
         }
         return out;
     }
