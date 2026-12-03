@@ -1,10 +1,13 @@
 package com.joylin.waterkb.controller;
 
+import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.mapper.PromptConfigMapper;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.service.PromptTemplateLoader;
+import com.joylin.waterkb.vo.OperationResultVO;
+import com.joylin.waterkb.vo.PromptItemVO;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,15 +46,14 @@ public class PromptController {
     /** 读取当前生效模板：后台配置优先，未配置则返回内置默认值 */
     @GetMapping
     @RequirePermission(Permission.ADMIN_ACCESS)
-    public Map<String, Object> get() {
-        Map<String, Object> out = new LinkedHashMap<>();
+    public Map<String, PromptItemVO> get() {
+        Map<String, PromptItemVO> out = new LinkedHashMap<>();
         EDITABLE.forEach((key, location) -> {
             String content = null;
             try { content = mapper.findContent(location); } catch (Exception ignored) { }
             boolean customized = content != null && !content.isBlank();
             if (!customized) content = readClasspath(location);
-            out.put(key, Map.of("content", content == null ? "" : content,
-                    "customized", customized, "location", location));
+            out.put(key, new PromptItemVO(content == null ? "" : content, customized, location));
         });
         return out;
     }
@@ -74,13 +76,13 @@ public class PromptController {
     /** 恢复内置默认：删除后台配置 */
     @PutMapping("/reset")
     @RequirePermission(Permission.ADMIN_ACCESS)
-    public com.joylin.waterkb.vo.MessageVO reset(@RequestBody Map<String, String> body) {
+    public OperationResultVO reset(@RequestBody Map<String, String> body) {
         String key = body.get("key");
         String location = EDITABLE.get(key);
-        if (location == null) throw new IllegalArgumentException("不支持的提示词：" + key);
+        if (location == null) throw BizException.badRequest("不支持的提示词：" + key);
         mapper.upsert(location, "", UserContext.get().userId());
         loader.invalidate(location);
-        return com.joylin.waterkb.vo.MessageVO.of("已恢复内置默认");
+        return new OperationResultVO("已恢复内置默认");
     }
 
     private String readClasspath(String location) {

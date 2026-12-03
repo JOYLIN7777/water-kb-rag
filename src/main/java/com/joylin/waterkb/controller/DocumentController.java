@@ -1,11 +1,17 @@
 package com.joylin.waterkb.controller;
 
+import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.service.DocumentIngestService;
 import com.joylin.waterkb.mapper.VectorStoreAdminRepository;
 import com.joylin.waterkb.mapper.OrgStore;
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
+import com.joylin.waterkb.vo.DocActionVO;
 import com.joylin.waterkb.vo.UploadResult;
+import com.joylin.waterkb.vo.doc.DocVO.ChunkVO;
+import com.joylin.waterkb.vo.doc.DocVO.ChunksVO;
+import com.joylin.waterkb.vo.doc.DocVO.FormatsVO;
+import com.joylin.waterkb.vo.doc.DocVO.ItemVO;
 import org.springframework.boot.autoconfigure.web.servlet.MultipartProperties;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -17,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -55,7 +62,7 @@ public class DocumentController {
         String name = file.getOriginalFilename();
         Set<String> allowed = DocumentIngestService.getSupportedExtensions();
         if (name == null || !allowed.contains(extension(name))) {
-            throw new IllegalArgumentException("不支持的文件格式，当前支持：" + String.join(" / ", allowed));
+            throw BizException.badRequest("不支持的文件格式，当前支持：" + String.join(" / ", allowed));
         }
         return ingestService.ingest(name, file.getBytes(), includeSubtree);
     }
@@ -64,10 +71,9 @@ public class DocumentController {
      * 查询支持的格式列表（前端上传区动态展示 + 文件大小前端预检）。
      */
     @GetMapping(value = "/formats", produces = MediaType.APPLICATION_JSON_VALUE)
-    public Map<String, Object> formats() {
+    public FormatsVO formats() {
         List<String> list = DocumentIngestService.getSupportedExtensions().stream().sorted().toList();
-        return Map.of("extensions", list, "count", list.size(),
-                "maxFileSizeBytes", multipartProperties.getMaxFileSize().toBytes());
+        return new FormatsVO(list, list.size(), multipartProperties.getMaxFileSize().toBytes());
     }
 
     /**
@@ -75,8 +81,14 @@ public class DocumentController {
      */
     @GetMapping(value = "/list", produces = MediaType.APPLICATION_JSON_VALUE)
     @RequirePermission(Permission.DOC_READ)
-    public List<Map<String, Object>> list() {
-        return adminRepository.listDocuments();
+    public List<ItemVO> list() {
+        List<ItemVO> out = new ArrayList<>();
+        for (Map<String, Object> m : adminRepository.listDocuments()) {
+            out.add(new ItemVO(str(m.get("fileName")), str(m.get("displayName")),
+                    asInt(m.get("chunks")), str(m.get("uploadedAt")), str(m.get("ownerUser")),
+                    str(m.get("tenantId")), (Boolean) m.get("visibleSubtree")));
+        }
+        return out;
     }
 
     /**
@@ -85,14 +97,18 @@ public class DocumentController {
      */
     @GetMapping(value = "/chunks", produces = MediaType.APPLICATION_JSON_VALUE)
     @RequirePermission(Permission.DOC_READ)
-    public Map<String, Object> chunks(@RequestParam String fileName) {
+    public ChunksVO chunks(@RequestParam String fileName) {
         Map<String, Object> res = adminRepository.listChunks(fileName);
-        Map<String, Object> out = new java.util.LinkedHashMap<>();
-        out.put("fileName", fileName);
-        out.put("total", res.getOrDefault("total", 0));
-        out.put("truncated", res.getOrDefault("truncated", false));
-        out.put("chunks", res.getOrDefault("chunks", List.of()));
-        return out;
+        List<ChunkVO> chunks = new ArrayList<>();
+        if (res.get("chunks") instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> m) {
+                    chunks.add(new ChunkVO(asInt(m.get("chunkIndex")), str(m.get("content")),
+                            str(m.get("uploadedAt"))));
+                }
+            }
+        }
+        return new ChunksVO(fileName, asInt(res.get("total")), (Boolean) res.get("truncated"), chunks);
     }
 
     /**
@@ -101,18 +117,18 @@ public class DocumentController {
      */
     @DeleteMapping
     @RequirePermission(Permission.DOC_DELETE)
-    public com.joylin.waterkb.vo.MessageVO delete(@RequestParam String fileName,
+    public DocActionVO delete(@RequestParam String fileName,
             @RequestParam(value = "tenantId", required = false) String tenantId) {
         int deleted = adminRepository.deleteByFileName(fileName, tenantId);
         if (deleted == 0) {
             String tenant = adminRepository.findDocTenant(fileName);
             if (tenant != null && !tenant.isBlank()) {
-                throw new IllegalArgumentException("「" + fileName + "」归属其他部门（"
+                throw BizException.forbidden("「" + fileName + "」归属其他部门（"
                         + orgName(tenant) + "），只能删除本部门的文档");
             }
-            throw new IllegalArgumentException("知识库中不存在文档：" + fileName);
+            throw BizException.notFound("知识库中不存在文档：" + fileName);
         }
-        return new com.joylin.waterkb.vo.MessageVO(null, null, null, null, null, null, null, null, null, null, null, deleted, fileName, null, null, null, null, null, null, null, null, null);
+        return new DocActionVO(null, deleted, fileName);
     }
 
     /**
@@ -124,6 +140,10 @@ public class DocumentController {
         String name = orgStore.nameMap().getOrDefault(key, key);
         return name.equals(key) ? key : name;
     }
+
+    private static String str(Object v) { return v == null ? null : String.valueOf(v); }
+
+    private static Integer asInt(Object v) { return v instanceof Number n ? n.intValue() : null; }
 
     private String extension(String name) {
         int i = name.lastIndexOf('.');

@@ -1,5 +1,8 @@
 package com.joylin.waterkb.controller;
 
+import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.dto.chat.ChatSessionCreateDTO;
+import com.joylin.waterkb.dto.chat.ChatSessionUpdateDTO;
 import com.joylin.waterkb.mapper.ChatSessionStore;
 import com.joylin.waterkb.mapper.ConversationTreeStore;
 import com.joylin.waterkb.service.RagChatService;
@@ -7,7 +10,16 @@ import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.service.ToolPermissionRegistry;
 import com.joylin.waterkb.dto.ChatRequest;
-import com.joylin.waterkb.vo.MessageVO;
+import com.joylin.waterkb.dto.ContextWindowUpdateDTO;
+import com.joylin.waterkb.vo.ContextWindowVO;
+import com.joylin.waterkb.vo.ChatSessionActionVO;
+import com.joylin.waterkb.vo.chat.ChatVO.ContextBreakdownVO;
+import com.joylin.waterkb.vo.chat.ChatVO.HistoryMessageVO;
+import com.joylin.waterkb.vo.chat.ChatVO.ModelVO;
+import com.joylin.waterkb.vo.chat.ChatVO.SessionItemVO;
+import com.joylin.waterkb.vo.chat.ChatVO.SourceVO;
+import com.joylin.waterkb.vo.chat.ChatVO.ToolVO;
+import com.joylin.waterkb.vo.chat.ChatVO.UsageVO;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -28,8 +40,12 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.model.ModelConfig;
+import com.joylin.waterkb.security.UserContext;
+import org.springframework.ai.document.Document;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * 问答与工具接口。
@@ -43,13 +59,13 @@ public class ChatController {
     private final ConversationTreeStore treeStore;
     private final ChatSessionStore sessionStore;
     private final ToolPermissionRegistry toolPermissions;
-    private final com.joylin.waterkb.mapper.ModelConfigRepository models;
+    private final ModelConfigRepository models;
 
     public ChatController(RagChatService ragChatService,
                           ConversationTreeStore treeStore,
                           ChatSessionStore sessionStore,
                           ToolPermissionRegistry toolPermissions,
-                          com.joylin.waterkb.mapper.ModelConfigRepository models) {
+                          ModelConfigRepository models) {
         this.ragChatService = ragChatService;
         this.treeStore = treeStore;
         this.sessionStore = sessionStore;
@@ -66,13 +82,12 @@ public class ChatController {
     public Flux<ServerSentEvent<String>> chat(@RequestBody @Valid ChatRequest req) {
         // 请求线程先捕获身份快照：subscribeOn 会把后续计算移到 boundedElastic 线程，
         // 那里没有 Filter 的 ThreadLocal，不带上就会变成 anonymous（多租户串台）。
-        final com.joylin.waterkb.security.UserContext.CurrentUser principal =
-                com.joylin.waterkb.security.UserContext.get();
+        final UserContext.CurrentUser principal = UserContext.get();
         // 全部 CHAT 模型被禁用时明确告诉用户，而不是让它变成一次「连接中断」网络错误
         return Flux.defer(() -> {
             // boundedElastic 线程恢复身份；流结束统一清理，避免线程复用串给下一个请求
-            com.joylin.waterkb.security.UserContext.CURRENT_TEST(principal);
-            com.joylin.waterkb.model.ModelConfig chosen = req.modelId() == null
+            UserContext.CURRENT_TEST(principal);
+            ModelConfig chosen = req.modelId() == null
                     ? models.findActive("CHAT") : models.findById(req.modelId());
             if (chosen == null || !"CHAT".equalsIgnoreCase(chosen.getType()) || !chosen.isEnabled()) {
                 return Flux.just(ServerSentEvent.<String>builder().event("error")
@@ -80,8 +95,8 @@ public class ChatController {
                         .build());
             }
             return ragChatService.chatStream(req.sessionId(), req.question(), req.parentId(), req.modelId(), req.images());
-        }).doFinally(sig -> com.joylin.waterkb.security.UserContext.clear())
-          .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic());
+        }).doFinally(sig -> UserContext.clear())
+          .subscribeOn(Schedulers.boundedElastic());
         // subscribeOn：把前置检索（Embedding+ES+查库）offload 到 boundedElastic，
         // 避免 SSE 订阅时这些同步重活占住 Tomcat 请求线程；身份快照在 chatStream 开头
         // 同步捕获（那时还在请求线程的子任务里，ThreadLocal 可见），不会被这里影响。
@@ -95,8 +110,8 @@ public class ChatController {
      * 显式校验会话归属：sessionId 必须属于当前账号，避免只靠 Redis key 隐式隔离
      */
     private void assertOwned(String sessionId) {
-        if (sessionId == null || sessionId.isBlank()) throw new IllegalArgumentException("sessionId 不能为空");
-        if (!sessionStore.exists(sessionId)) throw new IllegalArgumentException("会话不存在或不属于当前账号");
+        if (sessionId == null || sessionId.isBlank()) throw BizException.badRequest("sessionId 不能为空");
+        if (!sessionStore.exists(sessionId)) throw BizException.notFound("会话不存在或不属于当前账号");
     }
 
     /**
@@ -150,7 +165,7 @@ public class ChatController {
         int variant = (int) (System.currentTimeMillis() / 60000) % 5;
         for (int k = 0; k < 3 && out.size() < limit; k++) {
             String seed = SUGGEST_SEEDS[(base + k) % SUGGEST_SEEDS.length];
-            for (org.springframework.ai.document.Document d : ragChatService.sampleChunks(seed, 3)) {
+            for (Document d : ragChatService.sampleChunks(seed, 3)) {
                 String q = questionFromChunk(d.getText(), variant + out.size());
                 if (q != null && q.length() >= 10 && q.length() <= 60) out.add(q);
                 if (out.size() >= limit * 2) break;
@@ -174,18 +189,18 @@ public class ChatController {
      * 查看当前分支的历史记录（线性链，兼容原有问答页）。
      */
     @GetMapping("/history")
-    public List<Map<String, Object>> history(@RequestParam String sessionId) {
+    public List<HistoryMessageVO> history(@RequestParam String sessionId) {
         assertOwned(sessionId);
-        return treeStore.historyList(sessionId);
+        return toHistory(treeStore.historyList(sessionId));
     }
 
     /**
      * 清空某会话的整棵树（所有分支一起删）。
      */
     @DeleteMapping("/history")
-    public MessageVO clear(@RequestParam String sessionId) {
+    public ChatSessionActionVO clear(@RequestParam String sessionId) {
         treeStore.clear(sessionId);
-        return new MessageVO(null, null, null, null, null, null, null, null, sessionId, null, true, null, null, null, null, null, null, null, null, null, null, null);
+        return new ChatSessionActionVO(null, null, sessionId, null, true);
     }
 
     // ==================== 会话清单（永久存储） ====================
@@ -198,8 +213,8 @@ public class ChatController {
      * 其中 16 个会话的消息根本用不到，还和随后的 history 请求重复）。
      */
     @GetMapping("/bootstrap")
-    public List<Map<String, Object>> bootstrap() {
-        return sessionStore.list();
+    public List<SessionItemVO> bootstrap() {
+        return toSessions(sessionStore.list());
     }
 
     /**
@@ -207,19 +222,12 @@ public class ChatController {
      * 只返回 id/名称/模型标识，绝不带 base-url 与 api-key 等敏感信息。
      */
     @GetMapping("/models")
-    public java.util.List<java.util.Map<String, Object>> chatModels() {
-        java.util.List<java.util.Map<String, Object>> out = new ArrayList<>();
+    public List<ModelVO> chatModels() {
+        List<ModelVO> out = new ArrayList<>();
         for (var c : models.findAll()) {
             if (!"CHAT".equalsIgnoreCase(c.getType()) || !c.isActive() || !c.isEnabled()) continue;
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", c.getId());
-            m.put("name", c.getName());
-            m.put("model", c.getModel());
-            m.put("active", c.isActive());
-            m.put("isDefault", c.isDefault());
-            m.put("contextWindow", c.getContextWindow());
-            m.put("contextWindows", c.getContextWindows());
-            out.add(m);
+            out.add(new ModelVO(c.getId(), c.getName(), c.getModel(), c.isActive(), c.isDefault(),
+                    c.getContextWindow(), c.getContextWindows()));
         }
         return out;
     }
@@ -230,8 +238,8 @@ public class ChatController {
 
      */
     @GetMapping("/sessions")
-    public List<Map<String, Object>> sessions() {
-        return sessionStore.list();
+    public List<SessionItemVO> sessions() {
+        return toSessions(sessionStore.list());
     }
 
     /**
@@ -240,12 +248,10 @@ public class ChatController {
 
      */
     @PostMapping("/sessions")
-    public MessageVO createSession(@RequestBody Map<String, Object> body) {
-        String id = String.valueOf(body.getOrDefault("sessionId", "")).trim();
-        if (id.isEmpty()) throw new IllegalArgumentException("sessionId 不能为空");
-        String title = body.get("title") == null ? "" : String.valueOf(body.get("title"));
-        sessionStore.upsert(id, title);
-        return new MessageVO(null, null, null, null, null, null, null, true, id, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    public ChatSessionActionVO createSession(@Valid @RequestBody ChatSessionCreateDTO body) {
+        String id = body.sessionId().trim();
+        sessionStore.upsert(id, body.title() == null ? "" : body.title());
+        return new ChatSessionActionVO(null, true, id, null, null);
     }
 
     /**
@@ -254,15 +260,15 @@ public class ChatController {
 
      */
     @PutMapping("/sessions/{sessionId}")
-    public MessageVO touchSession(@PathVariable String sessionId,
-                                            @RequestBody(required = false) Map<String, Object> body) {
-        Object title = body == null ? null : body.get("title");
-        if (title == null || String.valueOf(title).isBlank()) {
+    public ChatSessionActionVO touchSession(@PathVariable String sessionId,
+                                           @Valid @RequestBody(required = false) ChatSessionUpdateDTO body) {
+        String title = body == null ? null : body.title();
+        if (title == null || title.isBlank()) {
             sessionStore.upsert(sessionId, "");
         } else {
-            sessionStore.rename(sessionId, String.valueOf(title));
+            sessionStore.rename(sessionId, title);
         }
-        return new MessageVO(null, null, null, null, null, null, null, true, sessionId, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ChatSessionActionVO(null, true, sessionId, null, null);
     }
 
     /**
@@ -271,10 +277,10 @@ public class ChatController {
 
      */
     @DeleteMapping("/sessions/{sessionId}")
-    public MessageVO deleteSession(@PathVariable String sessionId) {
+    public ChatSessionActionVO deleteSession(@PathVariable String sessionId) {
         treeStore.clear(sessionId);
         boolean removed = sessionStore.delete(sessionId);
-        return new MessageVO(null, null, null, null, null, null, null, true, sessionId, removed, null, null, null, null, null, null, null, null, null, null, null, null);
+        return new ChatSessionActionVO(null, true, sessionId, removed, null);
     }
 
     /**
@@ -283,8 +289,8 @@ public class ChatController {
 
      */
     @GetMapping("/tools")
-    public List<Map<String, Object>> tools() {
-        return toolPermissions.listForCurrentUser();
+    public List<ToolVO> tools() {
+        return toTools(toolPermissions.listForCurrentUser());
     }
 
     /**
@@ -294,7 +300,7 @@ public class ChatController {
      * @return 当前用户的上下文窗口设置
      */
     @GetMapping("/my-context-window")
-    public com.joylin.waterkb.vo.ContextWindowVO myContextWindow() {
+    public ContextWindowVO myContextWindow() {
         return ragChatService.myContextWindow();
     }
 
@@ -306,11 +312,75 @@ public class ChatController {
      * @return 保存后的当前用户上下文窗口设置
      */
     @PutMapping("/my-context-window")
-    public ResponseEntity<com.joylin.waterkb.vo.ContextWindowVO> updateMyContextWindow(
-            @Valid @RequestBody com.joylin.waterkb.dto.ContextWindowUpdateDTO dto) {
+    public ContextWindowVO updateMyContextWindow(@Valid @RequestBody ContextWindowUpdateDTO dto) {
         if (!ragChatService.saveMyContextWindow(dto.contextWindow())) {
-            return ResponseEntity.badRequest().body(ragChatService.myContextWindow());
+            throw BizException.badRequest("上下文窗口不在模型可选档位内");
         }
-        return ResponseEntity.ok(ragChatService.myContextWindow());
+        return ragChatService.myContextWindow();
     }
+
+    private static List<SessionItemVO> toSessions(List<Map<String, Object>> rows) {
+        List<SessionItemVO> out = new ArrayList<>();
+        for (Map<String, Object> m : rows) {
+            out.add(new SessionItemVO(str(m.get("id")), str(m.get("title")),
+                    longOf(m.get("createdAt")), longOf(m.get("updatedAt"))));
+        }
+        return out;
+    }
+
+    private static List<ToolVO> toTools(List<Map<String, Object>> rows) {
+        List<ToolVO> out = new ArrayList<>();
+        for (Map<String, Object> m : rows) {
+            out.add(new ToolVO(str(m.get("tool")), str(m.get("description")), (Boolean) m.get("allowed"),
+                    strSet(m.get("allowUsers")), strSet(m.get("allowGroups"))));
+        }
+        return out;
+    }
+
+    private static List<HistoryMessageVO> toHistory(List<Map<String, Object>> rows) {
+        List<HistoryMessageVO> out = new ArrayList<>();
+        for (Map<String, Object> m : rows) {
+            List<SourceVO> sources = new ArrayList<>();
+            if (m.get("sources") instanceof List<?> list) {
+                for (Object o : list) {
+                    if (o instanceof Map<?, ?> s) {
+                        sources.add(new SourceVO(str(s.get("fileName")), str(s.get("chunkIndex")),
+                                str(s.get("preview"))));
+                    }
+                }
+            }
+            out.add(new HistoryMessageVO(str(m.get("role")), str(m.get("content")), str(m.get("ts")),
+                    str(m.get("id")), str(m.get("parentId")), sources, toUsage(m.get("usage"))));
+        }
+        return out;
+    }
+
+    private static UsageVO toUsage(Object raw) {
+        if (!(raw instanceof Map<?, ?> u)) return null;
+        ContextBreakdownVO breakdown = new ContextBreakdownVO(
+                longOf(breakdownOf(u, "system")), longOf(breakdownOf(u, "history")),
+                longOf(breakdownOf(u, "retrieval")), longOf(breakdownOf(u, "question")),
+                longOf(breakdownOf(u, "tools")));
+        return new UsageVO(intOf(u.get("promptTokens")), intOf(u.get("completionTokens")),
+                intOf(u.get("totalTokens")), str(u.get("model")), longOf(u.get("durationMs")),
+                breakdown, (Boolean) u.get("usedTool"));
+    }
+
+    private static Object breakdownOf(Map<?, ?> usage, String key) {
+        Object cb = usage.get("contextBreakdown");
+        return cb instanceof Map<?, ?> m ? m.get(key) : null;
+    }
+
+    private static Set<String> strSet(Object v) {
+        if (!(v instanceof Set<?> set)) return Set.of();
+        Set<String> out = new LinkedHashSet<>();
+        for (Object o : set) out.add(String.valueOf(o));
+        return out;
+    }
+
+    private static String str(Object v) { return v == null ? null : String.valueOf(v); }
+
+    private static Long longOf(Object v) { return v instanceof Number n ? n.longValue() : null; }
+
+    private static Integer intOf(Object v) { return v instanceof Number n ? n.intValue() : null; }
 }

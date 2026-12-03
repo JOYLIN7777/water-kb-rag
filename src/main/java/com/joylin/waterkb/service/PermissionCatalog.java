@@ -1,5 +1,6 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.mapper.PermissionNodeMapper;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
 
@@ -253,7 +254,7 @@ public class PermissionCatalog {
     public void create(String code, String name, String type, String module, String desc,
                        String parentCode, String routePath, int orderNum) {
         validateCode(code);
-        if (name == null || name.isBlank()) throw new IllegalArgumentException("权限名称不能为空");
+        if (name == null || name.isBlank()) throw BizException.badRequest("权限名称不能为空");
         String t = normalizeType(type);
         try {
             mapper.create(code.trim(), name.trim(), t,
@@ -262,7 +263,7 @@ public class PermissionCatalog {
                     parentCode == null ? "" : parentCode.trim(),
                     routePath == null ? "" : routePath.trim(), orderNum);
         } catch (org.springframework.dao.DuplicateKeyException e) {
-            throw new IllegalArgumentException("权限标识已存在：" + code);
+            throw BizException.conflict("权限标识已存在：" + code);
         }
     }
 
@@ -278,8 +279,8 @@ public class PermissionCatalog {
      */
     public void update(String code, String name, String type, String module, String desc,
                        String parentCode, String routePath, int orderNum) {
-        if (!exists(code)) throw new IllegalArgumentException("权限节点不存在：" + code);
-        if (name == null || name.isBlank()) throw new IllegalArgumentException("权限名称不能为空");
+        if (!exists(code)) throw BizException.notFound("权限节点不存在：" + code);
+        if (name == null || name.isBlank()) throw BizException.badRequest("权限名称不能为空");
         String t = normalizeType(type);
         mapper.update(code, name.trim(), t,
                 module == null || module.isBlank() ? "自定义" : module.trim(),
@@ -296,10 +297,10 @@ public class PermissionCatalog {
      * 删除节点：内置节点是接口校验契约，不允许删除
      */
     public void delete(String code) {
-        if (!exists(code)) throw new IllegalArgumentException("权限节点不存在：" + code);
+        if (!exists(code)) throw BizException.notFound("权限节点不存在：" + code);
         Boolean builtin = mapper.isBuiltin(code);
         if (Boolean.TRUE.equals(builtin)) {
-            throw new IllegalArgumentException("内置权限节点不可删除（它是接口校验的绑定契约）");
+            throw BizException.forbidden("内置权限节点不可删除（它是接口校验的绑定契约）");
         }
         mapper.delete(code);
         mapper.deleteFromRoles(code);
@@ -310,7 +311,7 @@ public class PermissionCatalog {
      */
     private void validateCode(String code) {
         if (code == null || !code.matches("^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$")) {
-            throw new IllegalArgumentException("权限标识格式：小写字母开头，形如 report:view");
+            throw BizException.badRequest("权限标识格式：小写字母开头，形如 report:view");
         }
     }
 }

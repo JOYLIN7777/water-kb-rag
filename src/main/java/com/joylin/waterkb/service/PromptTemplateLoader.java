@@ -1,5 +1,7 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.mapper.PromptConfigMapper;
+
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
@@ -15,11 +17,11 @@ import java.util.Map;
 public class PromptTemplateLoader {
 
     private final ResourceLoader resourceLoader;
-    private final com.joylin.waterkb.mapper.PromptConfigMapper promptConfigMapper;
+    private final PromptConfigMapper promptConfigMapper;
     private final java.util.concurrent.ConcurrentHashMap<String, String> cache = new java.util.concurrent.ConcurrentHashMap<>();
 
     public PromptTemplateLoader(ResourceLoader resourceLoader,
-                                com.joylin.waterkb.mapper.PromptConfigMapper promptConfigMapper) {
+                                PromptConfigMapper promptConfigMapper) {
         this.resourceLoader = resourceLoader;
         this.promptConfigMapper = promptConfigMapper;
     }

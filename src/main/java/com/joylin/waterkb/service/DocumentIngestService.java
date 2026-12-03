@@ -1,5 +1,10 @@
 package com.joylin.waterkb.service;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+
+import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.common.OcrQuality;
 import com.joylin.waterkb.config.RagProperties;
 import com.joylin.waterkb.vo.UploadResult;
@@ -136,7 +141,7 @@ public class DocumentIngestService {
             }
         }
         if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("文件解析结果为空：不是可识别的扫描件，或文件内容本身为空");
+            throw BizException.badRequest("文件解析结果为空：不是可识别的扫描件，或文件内容本身为空");
         }
 
         List<String> chunks = splitter.split(text);
@@ -203,7 +208,7 @@ public class DocumentIngestService {
             return extractByTika(fileName, bytes);
         }
         if (IMAGE_EXTENSIONS.contains(ext)) return "";   // 图片交给 OCR
-        throw new IllegalArgumentException("暂不支持的文件格式：." + ext);
+        throw BizException.badRequest("暂不支持的文件格式：." + ext);
     }
 
     /**
@@ -345,16 +350,16 @@ public class DocumentIngestService {
      * 再统一交给 tesseract（chi_sim+eng）识别。容器里已安装这两个工具。
      */
     private String ocr(String fileName, byte[] bytes, String ext) {
-        java.nio.file.Path dir = null;
+        Path dir = null;
         try {
-            dir = java.nio.file.Files.createTempDirectory("rag-ocr-");
-            java.nio.file.Path src = dir.resolve("input." + ext);
-            java.nio.file.Files.write(src, bytes);
-            java.util.List<java.nio.file.Path> images = new java.util.ArrayList<>();
+            dir = Files.createTempDirectory("rag-ocr-");
+            Path src = dir.resolve("input." + ext);
+            Files.write(src, bytes);
+            java.util.List<Path> images = new java.util.ArrayList<>();
             if ("pdf".equals(ext)) {
                 // pdftoppm -r 200 -png input.pdf page → page-1.png / page-2.png …
                 run(dir, "pdftoppm", "-r", "200", "-png", src.toString(), dir.resolve("page").toString());
-                try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(dir)) {
+                try (Stream<Path> s = Files.list(dir)) {
                     s.filter(p -> p.getFileName().toString().startsWith("page-")
                             && p.getFileName().toString().endsWith(".png")).forEach(images::add);
                 }
@@ -363,7 +368,7 @@ public class DocumentIngestService {
             }
             images.sort(java.util.Comparator.comparing(p -> p.getFileName().toString()));
             StringBuilder sb = new StringBuilder();
-            for (java.nio.file.Path img : images) {
+            for (Path img : images) {
                 // --psm 11：稀疏文本模式，比 psm 6（统一文本块）更适合工程图 / 示意图上的零散标注
                 String txt = run(dir, "tesseract", img.toString(), "stdout", "-l", "chi_sim+eng", "--psm", "11");
                 if (txt != null && !txt.isBlank()) sb.append(txt).append('\n');
@@ -385,10 +390,10 @@ public class DocumentIngestService {
             return "";
         } finally {
             if (dir != null) {
-                try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(dir)) {
-                    s.forEach(p -> { try { java.nio.file.Files.deleteIfExists(p); } catch (Exception ignored) {} });
+                try (Stream<Path> s = Files.list(dir)) {
+                    s.forEach(p -> { try { Files.deleteIfExists(p); } catch (Exception ignored) {} });
                 } catch (Exception ignored) { }
-                try { java.nio.file.Files.deleteIfExists(dir); } catch (Exception ignored) { }
+                try { Files.deleteIfExists(dir); } catch (Exception ignored) { }
             }
         }
     }
@@ -401,7 +406,7 @@ public class DocumentIngestService {
     /** 外部进程输出上限（字节）：防止 stderr 狂刷撑爆堆 */
     private static final int OCR_OUTPUT_LIMIT = 10 * 1024 * 1024;
 
-    private String run(java.nio.file.Path dir, String... cmd) throws Exception {
+    private String run(Path dir, String... cmd) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(dir.toFile()).redirectErrorStream(true);
         Process proc = pb.start();
         // 读取放到守护线程：若进程卡住不退出，主线程超时后 destroyForcibly 会让流 EOF，

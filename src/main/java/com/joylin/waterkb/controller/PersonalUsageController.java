@@ -1,7 +1,9 @@
 package com.joylin.waterkb.controller;
 
-import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.mapper.UsageRecorder;
+import com.joylin.waterkb.security.UserContext;
+import com.joylin.waterkb.vo.usage.UsageVO;
+import com.joylin.waterkb.vo.usage.UsageVO.SummaryVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,10 +25,10 @@ public class PersonalUsageController {
     }
 
     @GetMapping("/usage")
-    public Map<String, Object> usage() {
+    public SummaryVO usage() {
         Map<String, Object> mine = recorder.summaryOfUser(UserContext.get().userId());
-        mine.put("scope", "self");
-        mine.put("scopeLabel", "仅本人");
-        return mine;
+        return new SummaryVO(UsageVO.totals(mine.get("totals")), UsageVO.modelRows(mine.get("models")),
+                (Boolean) mine.get("configured"), (Boolean) mine.get("localDrill"), null,
+                (String) mine.get("hint"), "self", "仅本人");
     }
 }

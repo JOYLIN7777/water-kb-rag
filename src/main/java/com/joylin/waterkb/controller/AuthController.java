@@ -1,19 +1,26 @@
 package com.joylin.waterkb.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.mapper.RefreshTokenStore;
+import com.joylin.waterkb.mapper.UserStore;
+import com.joylin.waterkb.mapper.UserStore.UserAccount;
+import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.service.AuditService;
-import com.joylin.waterkb.vo.MessageVO;
 import com.joylin.waterkb.service.JwtService;
 import com.joylin.waterkb.service.LoginCryptoService;
 import com.joylin.waterkb.service.PasswordResetService;
 import com.joylin.waterkb.service.PermissionService;
-import com.joylin.waterkb.mapper.RefreshTokenStore;
-import com.joylin.waterkb.security.UserContext;
-import com.joylin.waterkb.mapper.UserStore;
-import com.joylin.waterkb.mapper.UserStore.UserAccount;
+import com.joylin.waterkb.vo.OperationResultVO;
+import com.joylin.waterkb.vo.PasswordResetActionVO;
+import com.joylin.waterkb.vo.auth.AuthVO.LoginVO;
+import com.joylin.waterkb.vo.auth.AuthVO.MeVO;
+import com.joylin.waterkb.vo.auth.AuthVO.PublicKeyVO;
+import com.joylin.waterkb.vo.auth.AuthVO.TokenIssueVO;
+import com.joylin.waterkb.vo.auth.AuthVO.TokenVO;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,7 +29,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.LinkedHashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -69,8 +76,8 @@ public class AuthController {
 
      */
     @GetMapping("/public-key")
-    public Map<String, String> publicKey() {
-        return Map.of("publicKey", crypto.publicKey(), "algorithm", "RSA-OAEP-SHA256");
+    public PublicKeyVO publicKey() {
+        return new PublicKeyVO(crypto.publicKey(), "RSA-OAEP-SHA256");
     }
 
     /**
@@ -90,8 +97,7 @@ public class AuthController {
 
      */
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody Map<String, String> body,
-                                   jakarta.servlet.http.HttpServletRequest req) {
+    public LoginVO login(@RequestBody Map<String, String> body, HttpServletRequest req) {
         String username = body == null ? null : body.get("username");
         String password = passwordOf(body, "password");
         UserAccount u = users.authenticate(username, password);
@@ -104,8 +110,7 @@ public class AuthController {
             UserAccount found = users.find(username);
             String message = (found != null && !found.enabled())
                     ? "账号已停用，请联系管理员" : "用户名或密码错误";
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("code", 401, "message", message));
+            throw BizException.unauthorized(message);
         }
         String accessJti = UUID.randomUUID().toString();
         String refreshJti = UUID.randomUUID().toString();
@@ -116,15 +121,8 @@ public class AuthController {
         audit.record(AuditService.of(u.tenant(), u.username(), String.join(",", u.groups()),
                 "POST /api/auth/login", "/api/auth/login", "Login success",
                 req.getRemoteAddr(), HttpStatus.OK.value(), 0, "ALLOW"));
-        return ResponseEntity.ok(Map.of(
-                "accessToken", access,
-                "refreshToken", refresh,
-                "tokenType", "Bearer",
-                "expiresIn", accessTtl,
-                "user", u.username(),
-                "displayName", u.displayName(),
-                "groups", u.groups(),
-                "tenant", u.tenant()));
+        return new LoginVO(access, refresh, "Bearer", accessTtl,
+                u.username(), u.displayName(), u.groups(), u.tenant());
     }
 
     /**
@@ -133,18 +131,16 @@ public class AuthController {
 
      */
     @PostMapping("/refresh")
-    public ResponseEntity<?> refresh(@RequestBody Map<String, String> body) {
+    public TokenVO refresh(@RequestBody Map<String, String> body) {
         String token = body == null ? null : body.get("refreshToken");
         UserContext.CurrentUser principal = token == null ? null : jwt.verify(token);
         JsonNode claims = jwt.parseClaimsUnverified(token);
         if (principal == null || claims == null || !"refresh".equals(claims.path("type").asText(""))) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("code", 401, "message", "无效或过期的刷新令牌"));
+            throw BizException.unauthorized("无效或过期的刷新令牌");
         }
         String oldJti = claims.path("jti").asText("");
         if (!store.isRefreshValid(oldJti, principal.userId())) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("code", 401, "message", "刷新令牌已失效，请重新登录"));
+            throw BizException.unauthorized("刷新令牌已失效，请重新登录");
         }
         store.removeRefresh(oldJti);
         String accessJti = UUID.randomUUID().toString();
@@ -152,9 +148,7 @@ public class AuthController {
         String access = jwt.issue(principal.userId(), principal.groups(), principal.tenantId(), accessTtl, "access", accessJti);
         String refresh = jwt.issue(principal.userId(), principal.groups(), principal.tenantId(), refreshTtl, "refresh", refreshJti);
         store.saveRefresh(refreshJti, principal.userId(), refreshTtl);
-        return ResponseEntity.ok(Map.of(
-                "accessToken", access, "refreshToken", refresh,
-                "tokenType", "Bearer", "expiresIn", accessTtl));
+        return new TokenVO(access, refresh, "Bearer", accessTtl);
     }
 
     /**
@@ -163,7 +157,7 @@ public class AuthController {
 
      */
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(jakarta.servlet.http.HttpServletRequest req) {
+    public OperationResultVO logout(HttpServletRequest req) {
         String auth = req.getHeader("Authorization");
         if (auth != null && auth.startsWith("Bearer ")) {
             String token = auth.substring(7).trim();
@@ -177,7 +171,7 @@ public class AuthController {
         audit.record(AuditService.of(u.tenantId(), u.userId(), String.join(",", u.groups()),
                 "POST /api/auth/logout", "/api/auth/logout", "Logout",
                 req.getRemoteAddr(), HttpStatus.OK.value(), 0, "ALLOW"));
-        return ResponseEntity.ok(Map.of("message", "已退出登录"));
+        return new OperationResultVO("已退出登录");
     }
 
     /**
@@ -186,22 +180,14 @@ public class AuthController {
 
      */
     @GetMapping("/me")
-    public Map<String, Object> me() {
+    public MeVO me() {
         UserContext.CurrentUser u = UserContext.get();
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("user", u.userId());
-        m.put("groups", u.groups());
-        m.put("tenant", u.tenantId());
-        m.put("authType", u.authType());
-        m.put("anonymous", u.isAnonymous());
         UserStore.UserAccount account = users.find(u.userId());
-        if (account != null) {
-            m.put("displayName", account.displayName());
-            m.put("gender", account.gender());
-            m.put("phone", account.phone());
-            m.put("avatar", account.avatar());
-        }
-        return m;
+        return new MeVO(u.userId(), u.groups(), u.tenantId(), u.authType(), u.isAnonymous(),
+                account == null ? null : account.displayName(),
+                account == null ? null : account.gender(),
+                account == null ? null : account.phone(),
+                account == null ? null : account.avatar());
     }
 
     /**
@@ -210,12 +196,12 @@ public class AuthController {
 
      */
     @PutMapping("/profile")
-    public MessageVO updateProfile(@RequestBody Map<String, String> body) {
+    public OperationResultVO updateProfile(@RequestBody Map<String, String> body) {
         String me = UserContext.get().userId();
-        if (me == null || me.isBlank()) throw new IllegalArgumentException("请先登录");
+        if (me == null || me.isBlank()) throw BizException.unauthorized("请先登录");
         boolean ok = users.updateProfile(me, body.get("gender"), body.get("phone"), body.get("avatar"));
-        if (!ok) throw new IllegalArgumentException("账号不存在");
-        return MessageVO.of("个人资料已保存");
+        if (!ok) throw BizException.notFound("账号不存在");
+        return new OperationResultVO("个人资料已保存");
     }
 
     /**
@@ -234,12 +220,10 @@ public class AuthController {
 
      */
     @PostMapping("/change-password")
-    public ResponseEntity<?> changePassword(@RequestBody Map<String, String> body,
-                                            jakarta.servlet.http.HttpServletRequest req) {
+    public OperationResultVO changePassword(@RequestBody Map<String, String> body, HttpServletRequest req) {
         UserContext.CurrentUser u = UserContext.get();
         if (u.isAnonymous()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("code", 401, "message", "请先登录"));
+            throw BizException.unauthorized("请先登录");
         }
         String oldPwd = passwordOf(body, "oldPassword");
         String newPwd = passwordOf(body, "newPassword");
@@ -250,27 +234,25 @@ public class AuthController {
                 req.getRemoteAddr(), ok ? HttpStatus.OK.value() : HttpStatus.BAD_REQUEST.value(), 0,
                 ok ? "ALLOW" : "DENIED"));
         if (!ok) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("message", "原密码错误，或新密码长度不足 8 位"));
+            throw BizException.badRequest("原密码错误，或新密码长度不足 8 位");
         }
-        return ResponseEntity.ok(Map.of("message", "密码已修改，请使用新密码下次登录"));
+        return new OperationResultVO("密码已修改，请使用新密码下次登录");
     }
 
     /**
      * 忘记密码第一步：提交重置申请。
      */
     @PostMapping("/password-reset/request")
-    public ResponseEntity<?> requestPasswordReset(@RequestBody Map<String, String> body,
-                                                  jakarta.servlet.http.HttpServletRequest req) {
+    public PasswordResetActionVO requestPasswordReset(@RequestBody Map<String, String> body,
+                                                      HttpServletRequest req) {
         String username = body == null ? null : body.get("username");
         passwordReset.request(username, req.getRemoteAddr());
         String who = username == null || username.isBlank() ? "anonymous" : username.trim().toLowerCase();
         audit.record(AuditService.of("default", who, "", "POST /api/auth/password-reset/request",
                 "/api/auth/password-reset/request", "Password reset requested",
                 req.getRemoteAddr(), HttpStatus.OK.value(), 0, "ALLOW"));
-        return ResponseEntity.ok(Map.of(
-                "message", "重置申请已提交。请联系系统管理员核身并获取重置码，拿到后在本页输入即可设置新密码。",
-                "ttlMinutes", 30));
+        return new PasswordResetActionVO(
+                "重置申请已提交。请联系系统管理员核身并获取重置码，拿到后在本页输入即可设置新密码。", null, 30);
     }
 
     /**
@@ -279,8 +261,8 @@ public class AuthController {
 
      */
     @PostMapping("/password-reset/confirm")
-    public ResponseEntity<?> confirmPasswordReset(@RequestBody Map<String, String> body,
-                                                  jakarta.servlet.http.HttpServletRequest req) {
+    public OperationResultVO confirmPasswordReset(@RequestBody Map<String, String> body,
+                                                  HttpServletRequest req) {
         String username = body == null ? null : body.get("username");
         String code = body == null ? null : body.get("code");
         String newPassword = passwordOf(body, "newPassword");
@@ -292,9 +274,9 @@ public class AuthController {
                 req.getRemoteAddr(), err == null ? HttpStatus.OK.value() : HttpStatus.BAD_REQUEST.value(), 0,
                 err == null ? "ALLOW" : "DENIED"));
         if (err != null) {
-            return ResponseEntity.badRequest().body(Map.of("message", err));
+            throw BizException.badRequest(err);
         }
-        return ResponseEntity.ok(Map.of("message", "密码已重置，请用新密码登录"));
+        return new OperationResultVO("密码已重置，请用新密码登录");
     }
 
     /**
@@ -303,19 +285,16 @@ public class AuthController {
 
      */
     @PostMapping("/token")
-    public ResponseEntity<?> token(@RequestParam String user,
-                                   @RequestParam(required = false, defaultValue = "") String groups,
-                                   @RequestParam(required = false, defaultValue = "default") String tenant,
-                                   @RequestParam(required = false, defaultValue = "3600") long ttlSeconds) {
+    public TokenIssueVO token(@RequestParam String user,
+                              @RequestParam(required = false, defaultValue = "") String groups,
+                              @RequestParam(required = false, defaultValue = "default") String tenant,
+                              @RequestParam(required = false, defaultValue = "3600") long ttlSeconds) {
         if (!issueEndpoint) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("message", "演示签发端点已关闭"));
+            throw BizException.notFound("演示签发端点已关闭");
         }
-        List<String> list = java.util.Arrays.stream(groups.split(","))
+        List<String> list = Arrays.stream(groups.split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).toList();
-        return ResponseEntity.ok(Map.of(
-                "token", jwt.issue(user, list, tenant, ttlSeconds),
-                "tokenType", "Bearer", "expiresIn", ttlSeconds,
-                "user", user, "groups", list, "tenant", tenant));
+        return new TokenIssueVO(jwt.issue(user, list, tenant, ttlSeconds), "Bearer", ttlSeconds,
+                user, list, tenant);
     }
 }
