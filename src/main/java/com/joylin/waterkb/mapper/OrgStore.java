@@ -1,6 +1,7 @@
 package com.joylin.waterkb.mapper;
 
 import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.vo.admin.AdminVO.OrgVO;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,18 +65,15 @@ public class OrgStore {
     /**
      * 组织清单（扁平，含 parentKey；成员数由调用方按账号列表统计）。
      */
-    public List<Map<String, Object>> list() {
+    public List<OrgVO> list() {
         ensure();
-        List<Map<String, Object>> out = new ArrayList<>();
+        List<OrgVO> out = new ArrayList<>();
         try {
             // 按创建先后排：第一个建的自然在最上面，不再把某个 key 特殊排前
-            for (Map<String, Object> row : mapper.list()) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("key", row.get("key"));
-                m.put("name", row.get("name"));
-                m.put("parentKey", row.get("parentKey") == null ? "" : row.get("parentKey"));
-                m.put("builtin", false);
-                out.add(m);
+            for (OrgVO row : mapper.list()) {
+                row.setParentKey(row.getParentKey() == null ? "" : row.getParentKey());
+                row.setBuiltin(false);
+                out.add(row);
             }
         } catch (Exception e) {
             // 查询失败不能再伪造"顶层组织"：用户会把账号挂到不存在的 org_key，
@@ -87,11 +85,11 @@ public class OrgStore {
         }
         if (out.isEmpty()) {
             // 仅当库确实是空的（非故障）：启动种子会建 default 组织，这里只是过渡态
-            Map<String, Object> fallback = new LinkedHashMap<>();
-            fallback.put("key", DEFAULT_KEY);
-            fallback.put("name", "顶层组织");
-            fallback.put("parentKey", "");
-            fallback.put("builtin", false);
+            OrgVO fallback = new OrgVO();
+            fallback.setKey(DEFAULT_KEY);
+            fallback.setName("顶层组织");
+            fallback.setParentKey("");
+            fallback.setBuiltin(false);
             out.add(fallback);
         }
         return out;
@@ -193,8 +191,8 @@ public class OrgStore {
         List<String> out = new ArrayList<>();
         if (key == null || key.isBlank()) return out;
         Map<String, String> parentOf = new LinkedHashMap<>();
-        for (Map<String, Object> m : list()) {
-            parentOf.put(String.valueOf(m.get("key")), String.valueOf(m.getOrDefault("parentKey", "")));
+        for (OrgVO o : list()) {
+            parentOf.put(o.getKey(), o.getParentKey() == null ? "" : o.getParentKey());
         }
         Set<String> seen = new LinkedHashSet<>();
         String cur = key;
@@ -214,15 +212,15 @@ public class OrgStore {
         ensure();
         Set<String> out = new LinkedHashSet<>();
         if (key == null || key.isBlank()) return out;
-        List<Map<String, Object>> all = list();
+        List<OrgVO> all = list();
         Deque<String> queue = new ArrayDeque<>();
         queue.add(key);
         out.add(key);
         while (!queue.isEmpty()) {
             String cur = queue.poll();
-            for (Map<String, Object> m : all) {
-                String k = String.valueOf(m.get("key"));
-                String p = String.valueOf(m.getOrDefault("parentKey", ""));
+            for (OrgVO o : all) {
+                String k = o.getKey();
+                String p = o.getParentKey() == null ? "" : o.getParentKey();
                 if (cur.equals(p) && out.add(k)) queue.add(k);
             }
         }
@@ -272,8 +270,8 @@ public class OrgStore {
      */
     public Map<String, String> nameMap() {
         Map<String, String> out = new LinkedHashMap<>();
-        for (Map<String, Object> m : list()) {
-            out.put(String.valueOf(m.get("key")), String.valueOf(m.get("name")));
+        for (OrgVO o : list()) {
+            out.put(o.getKey(), o.getName());
         }
         return out;
     }

@@ -3,7 +3,7 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.joylin.waterkb.mapper.OrgMapper">
 
-    <select id="list" resultType="java.util.HashMap">
+    <select id="list" resultType="com.joylin.waterkb.vo.admin.AdminVO$OrgVO">
         SELECT org_key AS "key", name AS "name",
                CASE WHEN parent_key IS NULL THEN '' ELSE parent_key END AS "parentKey"
         FROM org_unit ORDER BY created_at, org_key

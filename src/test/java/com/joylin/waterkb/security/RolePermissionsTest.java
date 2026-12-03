@@ -41,7 +41,7 @@ class RolePermissionsTest {
     void admin自动拥有目录里新增的权限码无需改Java常量() {
         PermissionCatalog catalog = org.mockito.Mockito.mock(PermissionCatalog.class);
         org.mockito.Mockito.when(catalog.list()).thenReturn(List.of(
-                Map.of("code", "custom:newfeature"), Map.of("code", "doc:chunks")));
+                node("custom:newfeature"), node("doc:chunks")));
         RolePermissions rp = new RolePermissions(catalog);
         UserContext.CurrentUser admin =
                 new UserContext.CurrentUser("admin", List.of("admin"), "default", "jwt");
@@ -49,6 +49,12 @@ class RolePermissionsTest {
         assertTrue(owned.contains("custom:newfeature"), "目录新增的自定义码 admin 应自动拥有");
         assertTrue(owned.contains("doc:chunks"), "清单新增的细粒度码 admin 应自动拥有");
         assertFalse(owned.containsAll(Permission.ALL), "权限码完全以表为准，不再并入Java常量兜底");
+    }
+
+    private static com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO node(String code) {
+        com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO n = new com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO();
+        n.setCode(code);
+        return n;
     }
 
     @Test

@@ -14,11 +14,54 @@ public final class ChatVO {
     }
 
     /**
-     * 会话附件。
+     * 会话附件，由 MyBatis 直接映射。
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record AttachmentVO(Long id, String fileName, String mimeType, String content,
-                               String question, Object createdAt) {
+    public static class AttachmentVO {
+
+        private Long id;
+        private String fileName;
+        private String mimeType;
+        private String content;
+        private String question;
+        private java.sql.Timestamp createdAt;
+
+        public AttachmentVO() {
+        }
+
+        public AttachmentVO(Long id, String fileName, String mimeType, String content,
+                            String question, java.sql.Timestamp createdAt) {
+            this.id = id;
+            this.fileName = fileName;
+            this.mimeType = mimeType;
+            this.content = content;
+            this.question = question;
+            this.createdAt = createdAt;
+        }
+
+        public Long getId() { return id; }
+
+        public void setId(Long id) { this.id = id; }
+
+        public String getFileName() { return fileName; }
+
+        public void setFileName(String fileName) { this.fileName = fileName; }
+
+        public String getMimeType() { return mimeType; }
+
+        public void setMimeType(String mimeType) { this.mimeType = mimeType; }
+
+        public String getContent() { return content; }
+
+        public void setContent(String content) { this.content = content; }
+
+        public String getQuestion() { return question; }
+
+        public void setQuestion(String question) { this.question = question; }
+
+        public java.sql.Timestamp getCreatedAt() { return createdAt; }
+
+        public void setCreatedAt(java.sql.Timestamp createdAt) { this.createdAt = createdAt; }
     }
 
     /**

@@ -54,17 +54,12 @@ public class ChatAttachmentController {
     /** 读取会话的全部附件（按上传顺序），前端据此恢复历史消息中的图片 */
     @GetMapping
     public List<AttachmentVO> list(@RequestParam String sessionId) {
-        List<AttachmentVO> out = new ArrayList<>();
-        for (Map<String, Object> row : mapper.findBySession(sessionId, UserContext.get().userId())) {
-            String mime = String.valueOf(row.getOrDefault("mimeType", "image/jpeg"));
-            String content = String.valueOf(row.getOrDefault("content", ""));
-            out.add(new AttachmentVO(asLong(row.get("id")), str(row.get("fileName")), mime,
-                    "data:" + mime + ";base64," + content, str(row.get("question")), row.get("createdAt")));
+        List<AttachmentVO> rows = mapper.findBySession(sessionId, UserContext.get().userId());
+        for (AttachmentVO row : rows) {
+            String mime = row.getMimeType() == null ? "image/jpeg" : row.getMimeType();
+            row.setMimeType(mime);
+            row.setContent("data:" + mime + ";base64," + (row.getContent() == null ? "" : row.getContent()));
         }
-        return out;
+        return rows;
     }
-
-    private static String str(Object v) { return v == null ? null : String.valueOf(v); }
-
-    private static Long asLong(Object v) { return v instanceof Number n ? n.longValue() : null; }
 }

@@ -1,10 +1,10 @@
 package com.joylin.waterkb.mapper;
 
+import com.joylin.waterkb.vo.admin.AdminVO.OrgVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * 组织表 Mapper（MyBatis）：org_unit 的 DML。DDL 由 OrgStore 负责。
@@ -12,7 +12,7 @@ import java.util.Map;
 @Mapper
 public interface OrgMapper {
 
-    List<Map<String, Object>> list();
+    List<OrgVO> list();
 
     int exists(@Param("key") String key);
 
