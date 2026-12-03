@@ -22,6 +22,7 @@ import com.joylin.waterkb.vo.PasswordResetActionVO;
 import com.joylin.waterkb.vo.PermActionVO;
 import com.joylin.waterkb.vo.RoleActionVO;
 import com.joylin.waterkb.vo.UserActionVO;
+import com.joylin.waterkb.mapper.OrgMigrationRow;
 import com.joylin.waterkb.vo.admin.AdminVO.AuditLogVO;
 import com.joylin.waterkb.vo.admin.AdminVO.OrgVO;
 import com.joylin.waterkb.vo.admin.AdminVO.PasswordResetVO;
@@ -63,6 +64,7 @@ public class AdminService {
     private final ChatSessionStore chatSessions;
     private final LoginCryptoService crypto;
     private final UnregisteredPermScanner unregisteredPermScanner;
+    private final OrgMigrationService orgMigrationService;
 
     /**
      * 组织删除的数据库事务模板。
@@ -75,7 +77,8 @@ public class AdminService {
                         PasswordResetService passwordReset, OrgStore orgs,
                         EsIndexService es, ChatSessionStore chatSessions,
                         LoginCryptoService crypto,
-                        UnregisteredPermScanner unregisteredPermScanner) {
+                        UnregisteredPermScanner unregisteredPermScanner,
+                        OrgMigrationService orgMigrationService) {
         this.users = users;
         this.rolePermissions = rolePermissions;
         this.permCatalog = permCatalog;
@@ -86,6 +89,7 @@ public class AdminService {
         this.chatSessions = chatSessions;
         this.crypto = crypto;
         this.unregisteredPermScanner = unregisteredPermScanner;
+        this.orgMigrationService = orgMigrationService;
     }
 
     /**
@@ -185,10 +189,10 @@ public class AdminService {
         boolean docMigrationFailed = false;
         if (moving) {
             try {
-                movedDocs = es.migrateTenant(key, target);
+                movedDocs = orgMigrationService.migrate(key, target);
             } catch (Exception e) {
                 docMigrationFailed = true;
-                log.error("组织 {} 的文档迁移失败，需重放迁移：{}", key, e.getMessage());
+                log.error("组织 {} 的文档迁移失败，任务已记录待重放：{}", key, e.getMessage());
             }
         }
 
@@ -439,6 +443,20 @@ public class AdminService {
         permCatalog.delete(code);
         rolePermissions.refresh();
         return new PermActionVO("权限节点已删除", code);
+    }
+
+    /**
+     * 组织迁移任务记录。
+     */
+    public List<OrgMigrationRow> migrationTasks(int limit) {
+        return orgMigrationService.recent(limit);
+    }
+
+    /**
+     * 重放未完成的组织迁移任务。
+     */
+    public int replayMigrations() {
+        return orgMigrationService.replayPending();
     }
 
     /**

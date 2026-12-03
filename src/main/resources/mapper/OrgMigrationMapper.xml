@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.joylin.waterkb.mapper.OrgMigrationMapper">
+
+    <sql id="cols">
+        id, from_tenant AS "fromTenant", to_tenant AS "toTenant", status, attempts,
+        moved_docs AS "movedDocs", last_error AS "lastError",
+        created_at AS "createdAt", updated_at AS "updatedAt"
+    </sql>
+
+    <insert id="insert">
+        INSERT INTO org_migration_task(from_tenant, to_tenant, status)
+        VALUES(#{fromTenant}, #{toTenant}, 'PENDING')
+        ON CONFLICT (from_tenant, to_tenant) WHERE status &lt;&gt; 'DONE' DO NOTHING
+    </insert>
+
+    <update id="markDone">
+        UPDATE org_migration_task
+        SET status='DONE', moved_docs=#{movedDocs}, last_error=NULL,
+            attempts=attempts+1, updated_at=CURRENT_TIMESTAMP
+        WHERE from_tenant=#{fromTenant} AND to_tenant=#{toTenant} AND status &lt;&gt; 'DONE'
+    </update>
+
+    <update id="markFailed">
+        UPDATE org_migration_task
+        SET status='FAILED', last_error=#{error}, attempts=attempts+1, updated_at=CURRENT_TIMESTAMP
+        WHERE from_tenant=#{fromTenant} AND to_tenant=#{toTenant} AND status &lt;&gt; 'DONE'
+    </update>
+
+    <select id="listPending" resultType="com.joylin.waterkb.mapper.OrgMigrationRow">
+        SELECT <include refid="cols"/> FROM org_migration_task
+        WHERE status &lt;&gt; 'DONE'
+        ORDER BY id
+    </select>
+
+    <select id="listRecent" resultType="com.joylin.waterkb.mapper.OrgMigrationRow">
+        SELECT <include refid="cols"/> FROM org_migration_task
+        ORDER BY id DESC LIMIT #{limit}
+    </select>
+</mapper>
