@@ -2,6 +2,8 @@ package com.joylin.waterkb.vo.usage;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -61,6 +63,7 @@ public final class UsageVO {
      */
     public static class RecordVO {
 
+        @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
         private LocalDateTime ts;
         private String user;
         private String model;

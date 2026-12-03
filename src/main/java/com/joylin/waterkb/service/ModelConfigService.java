@@ -2,6 +2,7 @@ package com.joylin.waterkb.service;
 
 import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.dto.ContextWindowUpdateDTO;
+import com.joylin.waterkb.dto.ModelConfigSaveDTO;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
 import com.joylin.waterkb.model.ModelConfig;
 import com.joylin.waterkb.vo.ModelActionVO;
@@ -46,22 +47,23 @@ public class ModelConfigService {
     /**
      * 新增模型配置。
      */
-    public ModelActionVO create(ModelConfig body) {
+    public ModelActionVO create(ModelConfigSaveDTO body) {
         validate(body);
-        repository.insert(body.getName(), body.getType(), body.getBaseUrl(), body.getApiKey(),
-                body.getModel(), body.getDimensions(), false, body.getContextWindow(), body.getContextWindows());
-        return new ModelActionVO("模型配置已创建", null, body.getName(), null, null, null);
+        repository.insert(body.name(), body.type(), body.baseUrl(), body.apiKey(),
+                body.model(), body.dimensions(), false, body.contextWindow(), body.contextWindows());
+        return new ModelActionVO("模型配置已创建", null, body.name(), null, null, null);
     }
 
     /**
      * 修改模型配置。
      */
     @Transactional
-    public ModelActionVO update(long id, ModelConfig body) {
+    public ModelActionVO update(long id, ModelConfigSaveDTO body) {
         validate(body);
-        if (repository.update(id, body.getName(), body.getType(), body.getBaseUrl(), body.getApiKey(),
-                body.getModel(), body.getDimensions(), body.isEnabled(), body.getContextWindow(),
-                body.getContextWindows()) == 0) {
+        boolean enabled = body.enabled() == null || body.enabled();
+        if (repository.update(id, body.name(), body.type(), body.baseUrl(), body.apiKey(),
+                body.model(), body.dimensions(), enabled, body.contextWindow(),
+                body.contextWindows()) == 0) {
             throw BizException.notFound("模型配置不存在：" + id);
         }
         ModelConfig current = repository.findById(id);
@@ -155,10 +157,10 @@ public class ModelConfigService {
     /**
      * 新增前的连通性测试。
      */
-    public ModelActionVO testDraft(ModelConfig body) {
+    public ModelActionVO testDraft(ModelConfigSaveDTO body) {
         validate(body);
-        String result = registry.test(body);
-        return new ModelActionVO(null, null, body.getName(), body.getType(), null,
+        String result = registry.test(body.toModelConfig());
+        return new ModelActionVO(null, null, body.name(), body.type(), null,
                 result == null ? "测试失败" : result);
     }
 
@@ -186,20 +188,20 @@ public class ModelConfigService {
                 src.getCreatedAt(), src.getUpdatedAt());
     }
 
-    private void validate(ModelConfig c) {
-        if (c.getName() == null || c.getName().isBlank()) {
+    private void validate(ModelConfigSaveDTO c) {
+        if (c.name() == null || c.name().isBlank()) {
             throw BizException.badRequest("名称不能为空");
         }
-        if (!"CHAT".equalsIgnoreCase(c.getType()) && !"EMBEDDING".equalsIgnoreCase(c.getType())) {
+        if (!"CHAT".equalsIgnoreCase(c.type()) && !"EMBEDDING".equalsIgnoreCase(c.type())) {
             throw BizException.badRequest("type 只能是 CHAT 或 EMBEDDING");
         }
-        if (c.getBaseUrl() == null || !c.getBaseUrl().startsWith("http")) {
+        if (c.baseUrl() == null || !c.baseUrl().startsWith("http")) {
             throw BizException.badRequest("base-url 必须以 http:// 或 https:// 开头");
         }
-        if (c.getModel() == null || c.getModel().isBlank()) {
+        if (c.model() == null || c.model().isBlank()) {
             throw BizException.badRequest("模型名不能为空");
         }
-        if ("EMBEDDING".equalsIgnoreCase(c.getType()) && c.getDimensions() == null) {
+        if ("EMBEDDING".equalsIgnoreCase(c.type()) && c.dimensions() == null) {
             throw BizException.badRequest("EMBEDDING 配置必须填写维度");
         }
     }
