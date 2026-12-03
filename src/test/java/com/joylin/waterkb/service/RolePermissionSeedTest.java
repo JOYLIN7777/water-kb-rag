@@ -1,7 +1,9 @@
 package com.joylin.waterkb.service;
 
 import com.joylin.waterkb.common.RoleSeedInitializer;
+import com.joylin.waterkb.mapper.RoleNameRow;
 import com.joylin.waterkb.mapper.RolePermissionMapper;
+import com.joylin.waterkb.mapper.RolePermissionRow;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
 import org.junit.jupiter.api.Test;
 
@@ -18,12 +20,26 @@ import org.junit.jupiter.api.DisplayName;
  */
 class RolePermissionSeedTest {
 
+    private static RolePermissionRow perm(String role, String permission) {
+        RolePermissionRow row = new RolePermissionRow();
+        row.setRole(role);
+        row.setPermission(permission);
+        return row;
+    }
+
+    private static RoleNameRow name(String role, String roleName) {
+        RoleNameRow row = new RoleNameRow();
+        row.setRole(role);
+        row.setRoleName(roleName);
+        return row;
+    }
+
     @DisplayName("运行期只从库加载不写种子")
     @Test
     void runtimeLoadsFromDatabaseOnly() {
         RolePermissionMapper mapper = mock(RolePermissionMapper.class);
         SchemaSeedMapper seed = mock(SchemaSeedMapper.class);
-        when(mapper.listAllPermissions()).thenReturn(List.of(Map.of("role", "viewer", "permission", "chat:use")));
+        when(mapper.listAllPermissions()).thenReturn(List.of(perm("viewer", "chat:use")));
         when(mapper.listAllNames()).thenReturn(List.of());
 
         RolePermissions rp = new RolePermissions(mock(PermissionCatalog.class), mapper);
@@ -41,8 +57,8 @@ class RolePermissionSeedTest {
         SchemaSeedMapper seedMapper = mock(SchemaSeedMapper.class);
         // 已有角色数据（模拟用户改过权限的库）
         when(seedMapper.hasMigration(anyString())).thenReturn(0);
-        when(roleMapper.listAllNames()).thenReturn(List.of(Map.of("role", "viewer", "roleName", "只读用户")));
-        when(roleMapper.listAllPermissions()).thenReturn(List.of(Map.of("role", "viewer", "permission", "chat:use")));
+        when(roleMapper.listAllNames()).thenReturn(List.of(name("viewer", "只读用户")));
+        when(roleMapper.listAllPermissions()).thenReturn(List.of(perm("viewer", "chat:use")));
 
         new RoleSeedInitializer(roleMapper, seedMapper).init();
 

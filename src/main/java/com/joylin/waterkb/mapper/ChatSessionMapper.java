@@ -12,7 +12,7 @@ import java.util.Map;
 @Mapper
 public interface ChatSessionMapper {
 
-    List<Map<String, Object>> listByUser(@Param("userId") String userId);
+    List<ChatSessionRow> listByUser(@Param("userId") String userId);
 
     int countByTenant(@Param("tenant") String tenant);
 
