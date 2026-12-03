@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.config.RagProperties;
 import com.joylin.waterkb.mapper.ConversationTreeStore;
-import com.joylin.waterkb.mapper.UserPreferenceStore;
+
 import com.joylin.waterkb.model.TreeNode;
 import com.joylin.waterkb.model.ModelConfig;
 import com.joylin.waterkb.mapper.ModelConfigRepository;
@@ -131,7 +131,7 @@ public class RagChatService {
     private final ObjectMapper objectMapper;
     private final UsageRecorder usageRecorder;
     private final VectorStoreAdminRepository adminRepository;
-    private final UserPreferenceStore userPreferenceStore;
+    private final ChatWindowService windowService;
 
     private final Text2SqlTool text2SqlTool;
     private final FixedSqlToolService fixedSqlToolService;
@@ -150,7 +150,7 @@ public class RagChatService {
                           ModelConfigRepository modelConfigRepository,
                           UsageRecorder usageRecorder,
                           VectorStoreAdminRepository adminRepository,
-                          UserPreferenceStore userPreferenceStore) {
+                          ChatWindowService windowService) {
         this.vectorStore = vectorStore;
         this.modelRegistry = modelRegistry;
         this.modelConfigRepository = modelConfigRepository;
@@ -164,7 +164,7 @@ public class RagChatService {
         this.objectMapper = objectMapper;
         this.usageRecorder = usageRecorder;
         this.adminRepository = adminRepository;
-        this.userPreferenceStore = userPreferenceStore;
+        this.windowService = windowService;
         // 不在构造时固定 ChatClient：每次问答从 ModelRegistry 取当前激活模型，
         // 这样管理页切换模型后无需重启容器即可生效。
     }
@@ -194,7 +194,7 @@ public class RagChatService {
         // 必须先用上一轮的核心议题改写检索词，并把「用户在确认上一轮提议」注入 prompt。
         // 历史轮数按所选模型的上下文窗口动态算：窗口越大带的历史越多，
         // 不再用固定的 history-max-turns（32K 和 256K 带一样多是浪费）。
-        int windowTokens = resolveWindowTokens(modelId);
+        int windowTokens = windowService.resolveWindowTokens(modelId);
         String history = historyChainText(sessionId, parentId, windowTokens);
         boolean bareConfirm = ConversationContextResolver.isBareConfirmation(question);
         String retrievalQuery = bareConfirm ? ConversationContextResolver.rewriteQuery(question, history) : question;
@@ -799,89 +799,17 @@ public class RagChatService {
     }
 
     /**
-     * 取本次对话生效的上下文窗口：优先当前用户的个人偏好（必须在模型可选档位内），
-     * 未设置或越界则回落模型配置，再兜底 128K。用户偏好是 per-user 的，不影响其他用户。
-     */
-    private int resolveWindowTokens(Long modelId) {
-        // 先解析模型的可选档位（用户偏好必须是档位之一，防止绕过 UI 写入任意值）
-        List<Integer> allowed = List.of();
-        int modelWindow = UserPreferenceStore.DEFAULT_CONTEXT_WINDOW;
-        try {
-            ModelConfig c = modelId == null ? modelConfigRepository.findActive("CHAT") : modelConfigRepository.findById(modelId);
-            if (c != null) {
-                if (c.getContextWindow() != null && c.getContextWindow() > 0) {
-                    modelWindow = c.getContextWindow();
-                }
-                allowed = parseWindowOptions(c.getContextWindows());
-            }
-        } catch (Exception ignored) { /* 取不到就按默认窗口 */ }
-        // 用户个人偏好：命中档位才生效（档位为空时只要 >0 即可）
-        try {
-            Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
-            if (pref != null && pref > 0 && (allowed.isEmpty() || allowed.contains(pref))) {
-                return pref;
-            }
-        } catch (Exception ignored) { /* 偏好读取失败不影响主流程 */ }
-        // 未设置偏好一律用标准 128K，不跟随模型配置值（模型配置只提供可选档位）
-        return UserPreferenceStore.DEFAULT_CONTEXT_WINDOW;
-    }
-
-    /**
-     * 取当前用户上下文窗口偏好及可选档位，供问答页悬浮卡片展示。
-     *
-     * @return 窗口偏好出参
+     * 当前用户上下文窗口偏好。
      */
     public ContextWindowVO myContextWindow() {
-        List<Integer> allowed = List.of();
-        try {
-            ModelConfig c = modelConfigRepository.findActive("CHAT");
-            if (c != null) {
-                allowed = parseWindowOptions(c.getContextWindows());
-            }
-        } catch (Exception ignored) { /* 取不到档位就用标准档位 */ }
-        if (allowed.isEmpty()) {
-            allowed = List.of(32000, 64000, 128000, 256000, 512000, 960000);
-        }
-        // 用户未设置偏好一律标准 128K，不跟随模型配置值
-        Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
-        boolean hasPref = pref != null && pref > 0 && allowed.contains(pref);
-        return new ContextWindowVO(
-                hasPref ? pref : UserPreferenceStore.DEFAULT_CONTEXT_WINDOW, allowed, !hasPref);
+        return windowService.myContextWindow();
     }
 
     /**
-     * 保存当前用户的上下文窗口偏好。只接受模型可选档位内的值。
-     *
-     * @param window 窗口 tokens
-     * @return 是否保存成功（false 表示不在可选档位内）
+     * 保存当前用户上下文窗口偏好。
      */
     public boolean saveMyContextWindow(int window) {
-        List<Integer> allowed = myContextWindow().contextWindows();
-        if (!allowed.contains(window)) {
-            return false;
-        }
-        userPreferenceStore.saveContextWindowForCurrentUser(window);
-        return true;
-    }
-
-    /**
-     * 解析可选窗口档位。
-     */
-    private List<Integer> parseWindowOptions(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        try {
-            com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(json);
-            if (!node.isArray()) {
-                return List.of();
-            }
-            List<Integer> out = new ArrayList<>();
-            node.forEach(n -> { if (n.canConvertToInt()) out.add(n.intValue()); });
-            return out;
-        } catch (Exception e) {
-            return List.of();
-        }
+        return windowService.saveMyContextWindow(window);
     }
 
     /**
