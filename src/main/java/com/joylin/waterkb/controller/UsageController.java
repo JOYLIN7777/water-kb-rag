@@ -77,17 +77,15 @@ public class UsageController {
         // admin 看全库；有后台用量页权限的看本部门；普通用户只看自己
         boolean admin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
         boolean dept = rolePermissions.permissionsOf(UserContext.get()).contains("usage:read");
-        Map<String, Object> local = admin ? recorder.summary(null)
+        SummaryVO local = admin ? recorder.summary(null)
                 : dept ? recorder.summary(UserContext.get().tenantId())
                 : recorder.summaryOfUser(UserContext.get().userId());
         String scope = admin ? "all" : dept ? "department" : "self";
         String scopeLabel = admin ? "全部账号" : dept ? "本部门" : "仅本人";
-        TotalsVO localTotals = UsageVO.totals(local.get("totals"));
-        List<ModelRowVO> localModels = UsageVO.modelRows(local.get("models"));
-        String localHint = (String) local.get("hint");
         // 未配置官方工作空间：直接用本地真实调用记录
         if (workspaceId.isBlank() || apiKey == null || apiKey.isBlank()) {
-            return new SummaryVO(localTotals, localModels, true, true, null, localHint, scope, scopeLabel);
+            return new SummaryVO(local.totals(), local.models(), local.configured(), local.localDrill(),
+                    null, local.hint(), scope, scopeLabel);
         }
 
         try {
@@ -115,22 +113,22 @@ public class UsageController {
 
             // 官方有数据才用官方口径（工作空间级，含控制台等全部调用，适合与阿里云账单对账）
             if (officialMonthRequests > 0) {
-                TotalsVO totals = new TotalsVO(UsageVO.longOf(dayTotals.get("requests")),
-                        UsageVO.longOf(dayTotals.get("tokens")),
-                        UsageVO.longOf(monthTotals.get("requests")),
-                        UsageVO.longOf(monthTotals.get("tokens")));
-                return new SummaryVO(totals, modelRows(month), true, null, localTotals,
+                TotalsVO totals = new TotalsVO(longOf(dayTotals.get("requests")),
+                        longOf(dayTotals.get("tokens")),
+                        longOf(monthTotals.get("requests")),
+                        longOf(monthTotals.get("tokens")));
+                return new SummaryVO(totals, modelRows(month), true, null, local.totals(),
                         "数据来自阿里云百炼官方用量（工作空间级，含全部来源，可能有分钟级延迟）；本系统的真实调用记录见上方对照。",
                         "workspace", "工作空间全部来源（官方口径）");
             }
 
             // 官方返回 0：口径不含兼容模式直连调用，以本地记录为准并说明原因
-            return new SummaryVO(localTotals, localModels, true, true, null,
+            return new SummaryVO(local.totals(), local.models(), true, true, null,
                     "阿里云百炼官方用量当前为 0（其口径只统计工作空间内的 Agent 调用，不含本系统的兼容模式直连调用），以下为本系统的真实调用记录。",
                     scope, scopeLabel);
         } catch (Exception e) {
             // 官方接口异常时降级为本地记录，避免整页空白
-            return new SummaryVO(localTotals, localModels, true, true, null,
+            return new SummaryVO(local.totals(), local.models(), true, true, null,
                     "官方用量暂时不可用（" + safeMessage(e) + "），已切换为本系统调用记录。", scope, scopeLabel);
         }
     }
@@ -160,22 +158,25 @@ public class UsageController {
         Integer size;
         // 前端传 pageSize 时走数据库分页；否则保持旧接口行为（取 limit 条）
         if (pageSize != null) {
-            Map<String, Object> paged = recorder.recordsPage(scope, pageNum, pageSize, tenant, user, month, date,
+            RecordsVO paged = recorder.recordsPage(scope, pageNum, pageSize, tenant, user, month, date,
                     filterUser, filterModel);
-            rows = UsageVO.records(paged.get("records"));
-            total = UsageVO.longOf(paged.get("total"));
-            page = UsageVO.intOf(paged.get("pageNum"));
-            size = UsageVO.intOf(paged.get("pageSize"));
+            rows = paged.records();
+            total = paged.total();
+            page = paged.pageNum();
+            size = paged.pageSize();
         } else {
-            List<Map<String, Object>> raw = admin ? recorder.recordsByPeriod(scope, limit, month, date)
+            rows = admin ? recorder.recordsByPeriod(scope, limit, month, date)
                     : dept ? recorder.recordsByTenant(scope, limit, tenant, month, date)
                     : recorder.recordsOfUser(scope, limit, user, month, date);
-            rows = UsageVO.records(raw);
-            total = (long) raw.size();
+            total = (long) rows.size();
             page = 1;
             size = limit;
         }
         return new RecordsVO(rows, total, total, page, size, scopeKey, "local", scopeLabel);
+    }
+
+    private static Long longOf(Object v) {
+        return v instanceof Number n ? n.longValue() : null;
     }
 
     private long asLong(Object v) {
@@ -250,7 +251,8 @@ public class UsageController {
             rows.add(new ModelRowVO(m.path("model_name").asText("未知模型"),
                     value(u, "call_count"), value(u, "input_tokens"), value(u, "output_tokens")));
         }
-        rows.sort((a, b) -> Long.compare(b.requests(), a.requests()));
+        rows.sort((a, b) -> Long.compare(b.getRequests() == null ? 0 : b.getRequests(),
+                a.getRequests() == null ? 0 : a.getRequests()));
         return rows;
     }
 

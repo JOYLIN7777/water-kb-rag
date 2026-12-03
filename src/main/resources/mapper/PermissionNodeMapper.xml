@@ -5,7 +5,7 @@
 
     <select id="listAllCodes" resultType="string">SELECT code FROM perm_node WHERE COALESCE(retired,FALSE)=FALSE</select>
 
-    <select id="listAll" resultType="java.util.LinkedHashMap">
+    <select id="listAll" resultType="com.joylin.waterkb.vo.admin.AdminVO$PermNodeVO">
         SELECT code, name, node_type AS "nodeType", module, description,
                builtin, parent_code AS "parentCode", route_path AS "routePath",
                order_num AS "orderNum", icon
