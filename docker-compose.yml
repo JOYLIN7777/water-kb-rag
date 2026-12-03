@@ -115,7 +115,7 @@ services:
 
   # ============ 可观测性（按需启动：docker compose --profile observability up -d）============
   prometheus:
-    image: prom/prometheus:v2.54.1
+    image: docker.m.daocloud.io/prom/prometheus:v2.54.1
     container_name: waterkb-prometheus
     profiles: ["observability"]
     volumes:
@@ -128,7 +128,7 @@ services:
       - app
 
   grafana:
-    image: grafana/grafana:11.2.0
+    image: docker.m.daocloud.io/grafana/grafana:11.2.0
     container_name: waterkb-grafana
     profiles: ["observability"]
     environment:
