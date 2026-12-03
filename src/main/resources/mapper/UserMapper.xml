@@ -3,20 +3,20 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.joylin.waterkb.mapper.UserMapper">
 
-    <select id="listAll" resultType="java.util.HashMap">
+    <select id="listAll" resultType="com.joylin.waterkb.mapper.UserRow">
         SELECT username, password_hash AS "passwordHash", groups, tenant,
                display_name AS "displayName", enabled, gender, phone, avatar
         FROM app_users
     </select>
 
-    <select id="findByUsername" resultType="java.util.HashMap">
+    <select id="findByUsername" resultType="com.joylin.waterkb.mapper.UserRow">
         SELECT username, password_hash AS "passwordHash", groups, tenant,
                display_name AS "displayName", enabled, gender, phone, avatar
         FROM app_users
         WHERE username = #{username}
     </select>
 
-    <select id="findByPhone" resultType="java.util.HashMap">
+    <select id="findByPhone" resultType="com.joylin.waterkb.mapper.UserRow">
         SELECT username, password_hash AS "passwordHash", groups, tenant,
                display_name AS "displayName", enabled, gender, phone, avatar
         FROM app_users
