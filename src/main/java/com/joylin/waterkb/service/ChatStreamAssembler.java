@@ -1,0 +1,204 @@
+package com.joylin.waterkb.service;
+
+import com.joylin.waterkb.common.exception.BizException;
+import com.joylin.waterkb.config.RagProperties;
+import com.joylin.waterkb.model.ModelConfig;
+import com.joylin.waterkb.security.UserContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.content.Media;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.stereotype.Service;
+import org.springframework.util.MimeTypeUtils;
+import reactor.core.publisher.Flux;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
+/**
+ * 流式回答组装。
+ */
+@Service
+public class ChatStreamAssembler {
+
+    private static final Logger log = LoggerFactory.getLogger(ChatStreamAssembler.class);
+
+    private final ModelRegistry modelRegistry;
+    private final Text2SqlTool text2SqlTool;
+    private final FixedSqlToolService fixedSqlToolService;
+    private final LlmCircuitBreaker breaker;
+    private final RagProperties props;
+
+    public ChatStreamAssembler(ModelRegistry modelRegistry, Text2SqlTool text2SqlTool,
+                               FixedSqlToolService fixedSqlToolService, LlmCircuitBreaker breaker,
+                               RagProperties props) {
+        this.modelRegistry = modelRegistry;
+        this.text2SqlTool = text2SqlTool;
+        this.fixedSqlToolService = fixedSqlToolService;
+        this.breaker = breaker;
+        this.props = props;
+    }
+
+    /**
+     * 构建模型输出的token流。
+     */
+    public Flux<String> buildTokens(String question, String systemPrompt, StringBuilder answerBuf,
+                                    boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef,
+                                    AtomicReference<int[]> ctxCharsRef, AtomicReference<Boolean> usedToolRef,
+                                    Long modelId, ModelConfig healthy, List<String> images) {
+        ChatClient chatClient;
+        ModelConfig chosen = healthy;
+        try {
+            if (chosen == null || !chosen.isEnabled()) {
+                throw BizException.badRequest("所选 CHAT 模型不可用");
+            }
+            final UserContext.CurrentUser principal = UserContext.get();
+            ToolCallback[] fixedCallbacks = fixedSqlToolService.toolCallbacks(principal, usedToolRef);
+            ToolCallback wrappedSql = FunctionToolCallback.builder("queryHydrologyData",
+                    (Function<Map<String, Object>, String>) args ->
+                            UserContext.callWith(principal, () -> {
+                                usedToolRef.set(Boolean.TRUE);
+                                return text2SqlTool.queryHydrologyData(
+                                        String.valueOf(args.getOrDefault("question", "")));
+                            }))
+                    .description("根据用户问题生成只读SQL查询水文数据库（水位、流量、预报数据），返回真实查询结果。"
+                            + "当用户询问具体水库/站点的实时或历史水位、流量、预报值时调用。只支持SELECT查询，不能修改数据。")
+                    .inputType(Map.class)
+                    .inputSchema("{\"type\":\"object\",\"properties\":{\"question\":{\"type\":\"string\","
+                            + "\"description\":\"用户的原始问题\"}},\"required\":[\"question\"]}")
+                    .build();
+            ToolCallback[] wrapped = {wrappedSql};
+            ToolCallback[] all = Stream.concat(Arrays.stream(wrapped),
+                    Arrays.stream(fixedCallbacks)).toArray(ToolCallback[]::new);
+            int toolsChars = 0;
+            for (ToolCallback cb : all) {
+                try {
+                    toolsChars += String.valueOf(cb.getToolDefinition().description()).length();
+                    toolsChars += String.valueOf(cb.getToolDefinition().inputSchema()).length();
+                } catch (Exception e) {
+                    log.warn("统计工具schema字符数失败：{}", e.getMessage());
+                }
+            }
+            int[] prev = ctxCharsRef.get();
+            ctxCharsRef.set(new int[]{prev[0], prev[1], prev[2], prev[3], toolsChars});
+            chatClient = modelRegistry.chatClientFor(chosen, new Object[0], all);
+        } catch (Exception ex) {
+            breaker.recordFailure();
+            if (chosen != null && chosen.getId() != null) {
+                modelRegistry.markFailure(chosen.getId());
+            }
+            degraded[0] = true;
+            log.error("Chat 模型构建失败：{}", ex.getMessage());
+            String fallback = modelErrorMessage("模型配置异常，无法生成回答，请联系管理员检查模型设置");
+            answerBuf.append(fallback);
+            return Flux.just(fallback);
+        }
+        final UserContext.CurrentUser principal = UserContext.get();
+        List<Media> media = imageMedia(images);
+        return chatClient.prompt()
+                .system(systemPrompt)
+                .user(u -> {
+                    u.text(question);
+                    if (!media.isEmpty()) {
+                        u.media(media.toArray(new Media[0]));
+                    }
+                })
+                .stream()
+                .chatResponse()
+                .timeout(Duration.ofSeconds(isInternalModel(chosen) ? 10 : props.getStreamTimeoutSeconds()))
+                .doOnNext(resp -> {
+                    if (resp.getResult() != null && resp.getResult().getOutput() != null
+                            && resp.getResult().getOutput().getText() != null) {
+                        answerBuf.append(resp.getResult().getOutput().getText());
+                    }
+                    if (resp.getMetadata() != null && resp.getMetadata().getUsage() != null
+                            && resp.getMetadata().getUsage().getTotalTokens() != null
+                            && resp.getMetadata().getUsage().getTotalTokens() > 0) {
+                        usageRef.set(resp.getMetadata().getUsage());
+                    }
+                })
+                .map(resp -> (resp.getResult() != null && resp.getResult().getOutput() != null
+                        && resp.getResult().getOutput().getText() != null)
+                        ? resp.getResult().getOutput().getText() : "")
+                .onErrorResume(ex -> {
+                    breaker.recordFailure();
+                    if (chosen != null && chosen.getId() != null) {
+                        modelRegistry.markFailure(chosen.getId());
+                    }
+                    degraded[0] = true;
+                    log.error("模型调用失败：{}", ex.getMessage());
+                    boolean timedOut = ex instanceof TimeoutException
+                            || String.valueOf(ex.getMessage()).contains("Did not observe any item");
+                    String fallback = timedOut && isInternalModel(chosen)
+                            ? modelErrorMessage("内网模型不可达，请检查内网连接或模型服务状态")
+                            : modelErrorMessage("模型服务异常，本次回答生成失败，请稍后重试");
+                    answerBuf.setLength(0);
+                    answerBuf.append(fallback);
+                    return Flux.just(fallback);
+                });
+    }
+
+    /**
+     * 模型异常提示。
+     */
+    public String modelErrorMessage(String message) {
+        return "【模型异常】" + message;
+    }
+
+    /**
+     * 图片解码为模型可用的媒体对象。
+     */
+    private List<Media> imageMedia(List<String> images) {
+        List<Media> media = new ArrayList<>();
+        if (images == null || images.isEmpty()) {
+            return media;
+        }
+        int limit = Math.min(images.size(), 4);
+        for (int i = 0; i < limit; i++) {
+            String dataUrl = images.get(i);
+            if (dataUrl == null || !dataUrl.startsWith("data:image/")) {
+                continue;
+            }
+            int comma = dataUrl.indexOf(',');
+            if (comma < 0) {
+                continue;
+            }
+            String mime = dataUrl.substring(5, dataUrl.indexOf(';'));
+            try {
+                byte[] bytes = Base64.getDecoder().decode(dataUrl.substring(comma + 1));
+                if (bytes.length > 5 * 1024 * 1024) {
+                    log.warn("图片超过 5MB，已跳过：第 {} 张", i + 1);
+                    continue;
+                }
+                media.add(new Media(MimeTypeUtils.parseMimeType(mime), new ByteArrayResource(bytes)));
+            } catch (Exception e) {
+                log.warn("图片解析失败，已跳过：第 {} 张", i + 1);
+            }
+        }
+        return media;
+    }
+
+    /**
+     * 是否内网模型。
+     */
+    public static boolean isInternalModel(ModelConfig config) {
+        if (config == null || config.getBaseUrl() == null) {
+            return false;
+        }
+        String url = config.getBaseUrl().toLowerCase();
+        return !url.contains("dashscope") && !url.contains("openai.com");
+    }
+}
