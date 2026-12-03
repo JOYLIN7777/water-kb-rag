@@ -9,6 +9,25 @@
         FROM app_users
     </select>
 
+    <select id="findByUsername" resultType="java.util.HashMap">
+        SELECT username, password_hash AS "passwordHash", groups, tenant,
+               display_name AS "displayName", enabled, gender, phone, avatar
+        FROM app_users
+        WHERE username = #{username}
+    </select>
+
+    <select id="findByPhone" resultType="java.util.HashMap">
+        SELECT username, password_hash AS "passwordHash", groups, tenant,
+               display_name AS "displayName", enabled, gender, phone, avatar
+        FROM app_users
+        WHERE phone = #{phone} AND phone &lt;&gt; ''
+        LIMIT 1
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM app_users
+    </select>
+
     <insert id="upsert">
         INSERT INTO app_users(username, password_hash, groups, tenant, display_name, enabled,
                               gender, phone, avatar, updated_at)
