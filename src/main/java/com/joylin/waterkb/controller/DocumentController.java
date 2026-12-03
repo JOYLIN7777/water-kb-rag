@@ -132,9 +132,7 @@ public class DocumentController {
     }
 
     /**
-
-     * 部门键 → 名称（组织已删时回键本身）
-
+     * 部门键转名称。
      */
     private String orgName(String key) {
         String name = orgStore.nameMap().getOrDefault(key, key);

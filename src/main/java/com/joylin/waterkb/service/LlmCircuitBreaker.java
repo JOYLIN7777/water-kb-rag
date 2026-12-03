@@ -36,7 +36,9 @@ public class LlmCircuitBreaker {
     public boolean allowCall() {
         // 熔断期未过：直接拒绝，快速失败，避免每个请求都去撞超时
         synchronized (this) {
-            if (System.currentTimeMillis() < openUntilEpochMs) return false;
+            if (System.currentTimeMillis() < openUntilEpochMs) {
+                return false;
+            }
             if (consecutiveFailures.get() == 0 && openUntilEpochMs > 0) halfOpen = true;
             return true;
         }

@@ -79,7 +79,9 @@ public class OrgStore {
             // 查询失败不能再伪造"顶层组织"：用户会把账号挂到不存在的 org_key，
             // 且界面与真实数据长期不一致却无任何报错。
             // 单测环境 mapper 未注入属预期，不刷 ERROR
-            if (mapper == null) return out;
+            if (mapper == null) {
+                return out;
+            }
             log.error("读取组织清单失败（返回空，请检查数据库）：{}", e.getMessage(), e);
             return out;   // 返回空，前端显示空态而非假组织
         }
@@ -97,7 +99,9 @@ public class OrgStore {
 
     public boolean exists(String key) {
         ensure();
-        if (key == null || key.isBlank()) return false;
+        if (key == null || key.isBlank()) {
+            return false;
+        }
         try {
             Long n = (long) mapper.exists(key.trim());
             return n != null && n > 0;
@@ -150,7 +154,9 @@ public class OrgStore {
     private static String randomLetters(int n) {
         java.security.SecureRandom rnd = new java.security.SecureRandom();
         StringBuilder sb = new StringBuilder(n);
-        for (int i = 0; i < n; i++) sb.append((char) ('a' + rnd.nextInt(26)));
+        for (int i = 0; i < n; i++) {
+            sb.append((char) ('a' + rnd.nextInt(26)));
+        }
         return sb.toString();
     }
 
@@ -189,7 +195,9 @@ public class OrgStore {
     public List<String> ancestorKeys(String key) {
         ensure();
         List<String> out = new ArrayList<>();
-        if (key == null || key.isBlank()) return out;
+        if (key == null || key.isBlank()) {
+            return out;
+        }
         Map<String, String> parentOf = new LinkedHashMap<>();
         for (OrgVO o : list()) {
             parentOf.put(o.getKey(), o.getParentKey() == null ? "" : o.getParentKey());
@@ -211,7 +219,9 @@ public class OrgStore {
     public Set<String> subtreeKeys(String key) {
         ensure();
         Set<String> out = new LinkedHashSet<>();
-        if (key == null || key.isBlank()) return out;
+        if (key == null || key.isBlank()) {
+            return out;
+        }
         List<OrgVO> all = list();
         Deque<String> queue = new ArrayDeque<>();
         queue.add(key);

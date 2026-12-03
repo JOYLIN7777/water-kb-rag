@@ -33,7 +33,9 @@ public class RefreshTokenStore {
 
     /** 校验 refresh jti 是否有效且属于该用户；Redis 故障一律 false（fail-closed） */
     public boolean isRefreshValid(String jti, String username) {
-        if (jti == null || jti.isBlank()) return false;
+        if (jti == null || jti.isBlank()) {
+            return false;
+        }
         try {
             String v = redis.opsForValue().get(REFRESH_PREFIX + jti);
             return v != null && v.equals(username);
@@ -59,7 +61,9 @@ public class RefreshTokenStore {
 
     /** 是否已登出拉黑；Redis 故障按「已拉黑」处理（fail-closed，宁可让用户重新登录） */
     public boolean isBlacklisted(String jti) {
-        if (jti == null || jti.isBlank()) return false;
+        if (jti == null || jti.isBlank()) {
+            return false;
+        }
         try {
             return Boolean.TRUE.equals(redis.hasKey(BLACKLIST_PREFIX + jti));
         } catch (Exception e) {

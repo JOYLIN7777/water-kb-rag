@@ -1,0 +1,62 @@
+# 生产环境：敏感项无默认值，必须由环境变量注入；缺失时启动失败
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+  ai:
+    openai:
+      api-key: ${AI_API_KEY}
+      base-url: ${AI_BASE_URL}
+      chat:
+        options:
+          model: ${AI_CHAT_MODEL}
+          temperature: 0.3
+      embedding:
+        options:
+          model: ${AI_EMBEDDING_MODEL}
+    retry:
+      max-attempts: 3
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+        dimensions: 1024
+
+security:
+  jwt:
+    secret: ${JWT_SECRET}
+    enabled: true
+  auth:
+    require-login: true
+    access-ttl-seconds: ${ACCESS_TTL:1800}
+    refresh-ttl-seconds: ${REFRESH_TTL:604800}
+    issue-endpoint: false
+    users: ${AUTH_USERS}
+
+usage:
+  bailian:
+    workspace-id: ${BAILIAN_WORKSPACE_ID:}
+    region: ${BAILIAN_REGION:cn-beijing}
+
+es:
+  url: ${ES_URL}
+  index: ${ES_INDEX:water_knowledge}
+  dimensions: 1024
+  knn-candidates: 100
+  top-k: 5
+  rrf-rank-constant: 60
+  min-score: 0
+
+water:
+  data:
+    source: ${WATER_DATA_SOURCE}
+    schema: ${WATER_DATA_SCHEMA:}
+    allowed-tables: ${WATER_DATA_TABLES:}
+    max-rows: ${WATER_DATA_MAX_ROWS:200}
+    http:
+      url: ${WATER_HTTP_URL:}
+      token: ${WATER_HTTP_TOKEN:}

@@ -1,0 +1,62 @@
+# 测试环境：连接测试服务，允许演示凭据；连接信息由环境变量覆盖
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:waterkb_test}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:rag123}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  ai:
+    openai:
+      api-key: ${AI_API_KEY:}
+      base-url: ${AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
+      chat:
+        options:
+          model: ${AI_CHAT_MODEL:qwen-plus}
+          temperature: 0.3
+      embedding:
+        options:
+          model: ${AI_EMBEDDING_MODEL:text-embedding-v3}
+    retry:
+      max-attempts: 3
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+        dimensions: 1024
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:water-kb-rag-dev-secret-change-in-prod}
+    enabled: ${JWT_ENABLED:true}
+  auth:
+    require-login: ${REQUIRE_LOGIN:true}
+    access-ttl-seconds: ${ACCESS_TTL:1800}
+    refresh-ttl-seconds: ${REFRESH_TTL:604800}
+    issue-endpoint: ${ISSUE_ENDPOINT:false}
+    users: "${AUTH_USERS:admin|Admin@123456|admin,water-dept|default|系统管理员;analyst|Analyst@123456|water-dept,analyst|default|水利分析员}"
+
+usage:
+  bailian:
+    workspace-id: ${BAILIAN_WORKSPACE_ID:}
+    region: ${BAILIAN_REGION:cn-beijing}
+
+es:
+  url: ${ES_URL:http://localhost:9200}
+  index: ${ES_INDEX:water_knowledge}
+  dimensions: 1024
+  knn-candidates: 100
+  top-k: 5
+  rrf-rank-constant: 60
+  min-score: 0
+
+water:
+  data:
+    source: ${WATER_DATA_SOURCE:jdbc}
+    schema: ${WATER_DATA_SCHEMA:}
+    allowed-tables: ${WATER_DATA_TABLES:}
+    max-rows: ${WATER_DATA_MAX_ROWS:200}
+    http:
+      url: ${WATER_HTTP_URL:}
+      token: ${WATER_HTTP_TOKEN:}

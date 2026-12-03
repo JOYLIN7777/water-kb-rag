@@ -112,7 +112,9 @@ public class SqlToolServiceImpl implements SqlToolService {
     @Override
     public DatasourceVO getDatasource() {
         SqlDatasource db = mapper.findDatasource();
-        if (db == null) return defaultDatasource();
+        if (db == null) {
+            return defaultDatasource();
+        }
         DatasourceVO vo = new DatasourceVO();
         vo.setSourceType(db.getSourceType());
         vo.setSchemaText(db.getSchemaText() == null ? "" : db.getSchemaText());
@@ -163,7 +165,9 @@ public class SqlToolServiceImpl implements SqlToolService {
         String out = sql == null ? "" : sql;
         try {
             var params = objectMapper.readTree(paramsJson == null || paramsJson.isBlank() ? "[]" : paramsJson);
-            for (var p : params) out = out.replace("${" + p.path("name").asText() + "}", "'probe'");
+            for (var p : params) {
+                out = out.replace("${" + p.path("name").asText() + "}", "'probe'");
+            }
         } catch (Exception e) {
             log.warn("SQL 工具参数定义解析失败，按无参数处理", e);
         }
@@ -190,7 +194,9 @@ public class SqlToolServiceImpl implements SqlToolService {
      */
     private String restoreSecrets(String configJson) {
         SqlDatasource old = mapper.findDatasource();
-        if (old == null) return configJson;
+        if (old == null) {
+            return configJson;
+        }
         try {
             Map<String, Object> before = objectMapper.readValue(
                     old.getConfigJson() == null ? "{}" : old.getConfigJson(), Map.class);

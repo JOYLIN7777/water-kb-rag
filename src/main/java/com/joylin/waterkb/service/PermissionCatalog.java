@@ -1,28 +1,29 @@
 package com.joylin.waterkb.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.exception.BizException;
-import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import com.joylin.waterkb.mapper.PermissionNodeMapper;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
-
+import com.joylin.waterkb.vo.admin.AdminVO.PermNodeVO;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.DependsOn;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import com.joylin.waterkb.security.Permission;
-import com.joylin.waterkb.security.RequirePermission;
+import java.util.Set;
 
 /**
- * 权限节点目录：菜单权限页的数据源，支持查看、编辑、新增、删除。
+ * 权限节点目录。
  */
 @Service
 public class PermissionCatalog {
@@ -30,23 +31,16 @@ public class PermissionCatalog {
     private static final Logger log = LoggerFactory.getLogger(PermissionCatalog.class);
 
     /**
-     * 内置节点按真实导航排列，权限树即页面地图：
-     * 工作台 = 问答侧栏；管理后台 = 后台侧栏（权限配置目录 / 业务管理 / 日志审计）。
-     * 列依次为 code, 名称, 类型, 模块(分组), 说明, 上级code, 路由, 排序。
-     * 目录节点（*:root）不绑定接口权限码，仅作树形分组，role 不可勾选。
-     */
-    /**
-     * 内置节点种子从 perm-nodes.json 读取，避免与前端 perm-manifest.js 双份维护。
-     * 首次启动写入，之后以库为准；结构字段（层级/路由/排序）每次启动按种子校正，
-     * 名称只在仍是旧名时改，管理员改过的显示名保留。
+     * 读取内置节点种子。
      */
     private List<Map<String, Object>> builtInNodes() {
-        try (java.io.InputStream in = getClass().getClassLoader().getResourceAsStream("perm-nodes.json")) {
-            if (in == null) throw new IllegalStateException("perm-nodes.json 不存在");
-            com.fasterxml.jackson.databind.JsonNode root =
-                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(in);
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("perm-nodes.json")) {
+            if (in == null) {
+                throw new IllegalStateException("perm-nodes.json 不存在");
+            }
+            JsonNode root = new ObjectMapper().readTree(in);
             List<Map<String, Object>> out = new ArrayList<>();
-            for (com.fasterxml.jackson.databind.JsonNode n : root.path("nodes")) {
+            for (JsonNode n : root.path("nodes")) {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("code", n.path("code").asText());
                 row.put("name", n.path("name").asText());
@@ -85,7 +79,9 @@ public class PermissionCatalog {
         this.seedMapper = seedMapper;
     }
 
-    /** 结构同步版本：只在老库迁移到新导航时跑一次，之后不再覆盖管理员改过的结构 */
+    /**
+     * 结构同步版本号。
+     */
     private static final String STRUCTURE_VERSION = "2026-12-02-perm-node-structure-once";
 
     @PostConstruct
@@ -105,9 +101,7 @@ public class PermissionCatalog {
                 seedMapper.markMigration(STRUCTURE_VERSION);
             }
         } catch (Exception e) {
-            // 表不可用时跳过，下次启动重试（版本未标记）
-            org.slf4j.LoggerFactory.getLogger(PermissionCatalog.class)
-                    .warn("权限节点结构同步跳过：{}", e.getMessage());
+            log.warn("权限节点结构同步跳过：{}", e.getMessage());
         }
         // 旧名改新名：SQL 层限定只改仍是旧名的记录（幂等，不覆盖管理员改过的显示名）
         RENAMES.forEach((code, pair) -> seedMapper.renamePermissionNode(code, pair[0], pair[1]));
@@ -143,17 +137,27 @@ public class PermissionCatalog {
         List<Map<String, Object>> safeItems = items == null ? List.of() : items;
         for (Map<String, Object> item : safeItems) {
             String code = s(item.get("code"));
-            // 目录节点（含点号）由内置目录维护，不接受页面上报，避免自动生成野目录
-            if (!code.matches("^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$")) continue;
+            // 目录节点由内置目录维护，不接受页面上报
+            if (!code.matches("^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$")) {
+                continue;
+            }
             String type = s(item.get("type"));
-            if (!"menu".equals(type) && !"btn".equals(type)) continue;
+            if (!"menu".equals(type) && !"btn".equals(type)) {
+                continue;
+            }
             String name = s(item.get("name"));
-            if (name.length() > 32) name = name.substring(0, 32);
-            if (name.isEmpty()) name = code;
+            if (name.length() > 32) {
+                name = name.substring(0, 32);
+            }
+            if (name.isEmpty()) {
+                name = code;
+            }
             String parent = s(item.get("parentCode"));
             String route = s(item.get("routePath"));
             String module = s(item.get("module"));
-            if (module.isEmpty()) module = "自定义";
+            if (module.isEmpty()) {
+                module = "自定义";
+            }
             try {
                 if (exists(code)) {
                     // 内置节点的规范路由由目录定义，页面出现在哪里都不覆盖；
@@ -164,7 +168,7 @@ public class PermissionCatalog {
                     mapper.discoverInsert(code, name, type, module, parent, route);
                     added.add(code);
                 }
-            } catch (org.springframework.dao.DuplicateKeyException e) {
+            } catch (DuplicateKeyException e) {
                 // 并发上报：另一请求已建好，视为更新即可
                 mapper.touch(code);
                 updated++;
@@ -185,16 +189,27 @@ public class PermissionCatalog {
         Set<String> codes = new HashSet<>();
         for (Map<String, Object> item : safe) {
             String code = s(item.get("code"));
-            if (!code.matches("^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$")) continue;
+            if (!code.matches("^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$")) {
+                continue;
+            }
             String name = s(item.get("name"));
-            if (name.isEmpty()) name = code;
+            if (name.isEmpty()) {
+                name = code;
+            }
             String type = normalizeType(s(item.get("type")));
             String parent = s(item.get("parentCode"));
-            if (!parent.isEmpty() && !exists(parent)) parent = "";
+            if (!parent.isEmpty() && !exists(parent)) {
+                parent = "";
+            }
             String route = s(item.get("routePath"));
             String module = s(item.get("module"));
             int order = 0;
-            try { order = Integer.parseInt(String.valueOf(item.getOrDefault("orderNum", 0))); } catch (Exception ignored) { }
+            Object orderRaw = item.getOrDefault("orderNum", 0);
+            try {
+                order = Integer.parseInt(String.valueOf(orderRaw));
+            } catch (Exception e) {
+                log.warn("权限节点排序值无效：{}", orderRaw);
+            }
             codes.add(code);
             try {
                 if (exists(code)) {
@@ -205,7 +220,7 @@ public class PermissionCatalog {
                     mapper.syncInsert(code, name, type, module.isEmpty() ? "自定义" : module, route, order);
                     added.add(code);
                 }
-            } catch (org.springframework.dao.DuplicateKeyException e) {
+            } catch (DuplicateKeyException e) {
                 updated.add(code);
             }
         }
@@ -213,15 +228,21 @@ public class PermissionCatalog {
         for (Map<String, Object> item : safe) {
             String code = s(item.get("code"));
             String parent = s(item.get("parentCode"));
-            if (code.isEmpty() || parent.isEmpty()) continue;
-            if (!codes.contains(parent) && !exists(parent)) continue;
+            if (code.isEmpty() || parent.isEmpty()) {
+                continue;
+            }
+            if (!codes.contains(parent) && !exists(parent)) {
+                continue;
+            }
             mapper.setParent(parent, code);
         }
         // 清单中消失的内置节点：标记下线，不删除
         try {
             List<String> builtins = mapper.listActiveBuiltins();
             for (String code : builtins) {
-                if (codes.contains(code)) continue;
+                if (codes.contains(code)) {
+                    continue;
+                }
                 mapper.retire(code);
                 retired.add(code);
             }
@@ -286,8 +307,9 @@ public class PermissionCatalog {
     }
 
     /**
-     * 删除节点：内置节点是接口校验契约，不允许删除
+     * 删除节点。
      */
+    @Transactional
     public void delete(String code) {
         if (!exists(code)) throw BizException.notFound("权限节点不存在：" + code);
         Boolean builtin = mapper.isBuiltin(code);

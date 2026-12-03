@@ -76,13 +76,17 @@ public class AuditFilter extends OncePerRequestFilter {
      * 查询串脱敏：API Key / token 等敏感参数值一律打码
      */
     private String sanitize(String query) {
-        if (query == null || query.isBlank()) return "";
+        if (query == null || query.isBlank()) {
+            return "";
+        }
         return query.replaceAll("(?i)(api[_-]?key|token|secret|password)=[^&]*", "$1=***");
     }
 
     private String clientIp(HttpServletRequest request) {
         String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) return forwarded.split(",")[0].trim();
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
         return request.getRemoteAddr();
     }
 }
