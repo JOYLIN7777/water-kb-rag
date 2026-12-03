@@ -21,25 +21,15 @@ public class ChatSessionStore {
     private static final Logger log = LoggerFactory.getLogger(ChatSessionStore.class);
 
     private final ChatSessionMapper mapper;
-    /**
-     * 建表只尝试一次，失败后不再反复刷日志
-     */
-    /**
-     * 旧三元组主键的一次性迁移是否已完成
-     */
-    private volatile boolean migrationDone = false;
 
     /**
-     * 兼容旧调用（单测）
-     */
-    /**
-     * 生产构造：注入数据源与 Mapper
+     * 生产构造。
      */
     @Autowired
     public ChatSessionStore(ChatSessionMapper mapper) { this.mapper = mapper; }
 
     /**
-     * 兼容单测：无数据库
+     * 兼容单测：无数据库。
      */
     public ChatSessionStore() {
         this(null);

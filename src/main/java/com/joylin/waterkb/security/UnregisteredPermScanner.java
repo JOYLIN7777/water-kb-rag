@@ -8,13 +8,8 @@ import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Service;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -34,10 +29,8 @@ import java.io.File;
 public class UnregisteredPermScanner {
 
     private static final Logger log = LoggerFactory.getLogger(UnregisteredPermScanner.class);
-    private static final Pattern HTML_PERM = Pattern.compile("data-perm=\"([a-z][a-z0-9_.:-]*)\"");
-    private static final Pattern JS_PERM = Pattern.compile("data-perm:\\s*['\"]([a-z][a-z0-9_.:-]*)['\"]");
     /**
-     * React 组件里的权限声明：auth.has('doc:write_chat')
+     * React权限声明模式。
      */
     private static final Pattern VUE_PERM = Pattern.compile("has\\(['\"]([a-z][a-z0-9_.:-]*)['\"]\\)");
     private static final Pattern CODE = Pattern.compile("^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$");
@@ -118,30 +111,6 @@ public class UnregisteredPermScanner {
         });
         out.sort(Comparator.comparing(UnusedPermVO::code));
         return out;
-    }
-
-    private void scanResources(String pattern, Pattern re, Map<String, List<String>> out) {
-        try {
-            Resource[] resources = new PathMatchingResourcePatternResolver().getResources(pattern);
-            for (Resource r : resources) {
-                String file = r.getFilename() == null ? r.getDescription() : r.getFilename();
-                try (InputStream in = r.getInputStream();
-                     BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                    String line;
-                    int lineNo = 0;
-                    while ((line = reader.readLine()) != null) {
-                        lineNo++;
-                        Matcher m = re.matcher(line);
-                        while (m.find()) {
-                            String code = m.group(1);
-                            out.computeIfAbsent(code, k -> new ArrayList<>()).add(file + ":" + lineNo);
-                        }
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.warn("静态资源权限扫描失败 pattern={}: {}", pattern, e.getMessage());
-        }
     }
 
     /**
