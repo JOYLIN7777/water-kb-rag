@@ -2,6 +2,9 @@ package com.joylin.waterkb.service;
 
 import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.mapper.OrgStore;
+import com.joylin.waterkb.mapper.ChunkItemRow;
+import com.joylin.waterkb.mapper.ChunkListRow;
+import com.joylin.waterkb.mapper.DocumentSummaryRow;
 import com.joylin.waterkb.mapper.VectorStoreAdminRepository;
 import com.joylin.waterkb.vo.DocActionVO;
 import com.joylin.waterkb.vo.UploadResult;
@@ -64,10 +67,11 @@ public class DocumentService {
      */
     public List<ItemVO> list() {
         List<ItemVO> out = new ArrayList<>();
-        for (Map<String, Object> m : adminRepository.listDocuments()) {
-            out.add(new ItemVO(str(m.get("fileName")), str(m.get("displayName")),
-                    asInt(m.get("chunks")), str(m.get("uploadedAt")), str(m.get("ownerUser")),
-                    str(m.get("tenantId")), (Boolean) m.get("visibleSubtree")));
+        for (DocumentSummaryRow row : adminRepository.listDocuments()) {
+            out.add(new ItemVO(str(row.getFileName()), str(row.getDisplayName()),
+                    row.getChunks() == null ? 0 : row.getChunks(), str(row.getUploadedAt()),
+                    str(row.getOwnerUser()), str(row.getTenantId()),
+                    Boolean.TRUE.equals(row.getVisibleSubtree())));
         }
         return out;
     }
@@ -76,17 +80,16 @@ public class DocumentService {
      * 文档分片清单。
      */
     public ChunksVO chunks(String fileName) {
-        Map<String, Object> res = adminRepository.listChunks(fileName);
+        ChunkListRow res = adminRepository.listChunks(fileName);
         List<ChunkVO> chunks = new ArrayList<>();
-        if (res.get("chunks") instanceof List<?> list) {
-            for (Object o : list) {
-                if (o instanceof Map<?, ?> m) {
-                    chunks.add(new ChunkVO(asInt(m.get("chunkIndex")), str(m.get("content")),
-                            str(m.get("uploadedAt"))));
-                }
+        if (res.getChunks() != null) {
+            for (ChunkItemRow item : res.getChunks()) {
+                chunks.add(new ChunkVO(item.getChunkIndex() == null ? 0 : item.getChunkIndex(),
+                        str(item.getContent()), str(item.getUploadedAt())));
             }
         }
-        return new ChunksVO(fileName, asInt(res.get("total")), (Boolean) res.get("truncated"), chunks);
+        return new ChunksVO(fileName, res.getTotal() == null ? 0 : res.getTotal(),
+                Boolean.TRUE.equals(res.getTruncated()), chunks);
     }
 
     /**

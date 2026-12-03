@@ -50,32 +50,17 @@ public class ChatSessionStore {
     /**
      * 当前账号的会话清单，按最近更新倒序。
      */
-    public List<Map<String, Object>> list() {
-        List<Map<String, Object>> out = new ArrayList<>();
+    public List<ChatSessionRow> list() {
         if (mapper == null) {
-            return out;
+            return List.of();
         }
         try {
-            // 时间戳一定要走 JDBC 的 getTimestamp().getTime()，不要在 SQL 里 EXTRACT(EPOCH FROM ...)。
-            // created_at/updated_at 是「无时区 TIMESTAMP」，写入时按 JVM 时区落的是本地墙上时间；
-            // 而 EXTRACT(EPOCH FROM timestamp) 会按 PG session 时区（容器里是 Etc/UTC）去解释它，
-            // 北京时间就被当成 UTC，凭空多出 8 小时——列表里刚聊过的会话显示成明天凌晨，
-            // 排序自然全乱（"最新"被算成未来时刻排最前，真正刚聊的沉到最后）。
-            // getTimestamp 由驱动按同一个 JVM 时区解释，与写入自洽。
-            for (ChatSessionRow row : mapper.listByUser(user())) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", row.getId());
-                m.put("title", row.getTitle() == null ? "" : row.getTitle());
-                Timestamp created = row.getCreatedAt();
-                Timestamp updated = row.getUpdatedAt();
-                m.put("createdAt", created == null ? 0L : created.getTime());
-                m.put("updatedAt", updated == null ? 0L : updated.getTime());
-                out.add(m);
-            }
+            // 时间戳由驱动按 JVM 时区解释，与写入自洽；毫秒转换在 Service 层做
+            return mapper.listByUser(user());
         } catch (Exception e) {
             log.warn("读取会话清单失败：{}", e.getMessage());
+            return List.of();
         }
-        return out;
     }
 
     /**

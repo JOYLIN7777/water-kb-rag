@@ -6,6 +6,7 @@ import com.joylin.waterkb.vo.ContextWindowVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.common.MetricsRecorder;
+import com.joylin.waterkb.mapper.DocumentSummaryRow;
 import com.joylin.waterkb.config.RagProperties;
 
 import com.joylin.waterkb.model.ModelConfig;
@@ -378,7 +379,7 @@ public class RagChatService {
     /**
      * 当前账号可见的知识库文档。
      */
-    public List<Map<String, Object>> visibleDocuments() {
+    public List<DocumentSummaryRow> visibleDocuments() {
         return retrieval.visibleDocuments();
     }
 

@@ -2,6 +2,7 @@ package com.joylin.waterkb.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.config.RagProperties;
+import com.joylin.waterkb.mapper.DocumentSummaryRow;
 import com.joylin.waterkb.mapper.VectorStoreAdminRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,8 +73,8 @@ public class ChatRetrievalService {
     /**
      * 当前账号可见的知识库文档。
      */
-    public List<Map<String, Object>> visibleDocuments() {
-        List<Map<String, Object>> docs = adminRepository.listDocuments();
+    public List<DocumentSummaryRow> visibleDocuments() {
+        List<DocumentSummaryRow> docs = adminRepository.listDocuments();
         return docs == null ? List.of() : docs;
     }
 
@@ -90,11 +91,11 @@ public class ChatRetrievalService {
      */
     public String documentListContext() {
         try {
-            List<Map<String, Object>> docs = adminRepository.listDocuments();
+            List<DocumentSummaryRow> docs = adminRepository.listDocuments();
             List<String> names = new ArrayList<>();
             if (docs != null) {
-                for (Map<String, Object> d : docs) {
-                    String name = String.valueOf(d.getOrDefault("fileName", ""));
+                for (DocumentSummaryRow d : docs) {
+                    String name = String.valueOf(d.getFileName());
                     if (!name.isEmpty() && !"null".equals(name)) {
                         names.add(name);
                     }

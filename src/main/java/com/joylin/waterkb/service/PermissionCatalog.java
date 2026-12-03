@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.common.exception.BizException;
 import com.joylin.waterkb.dto.admin.PermNodeItemDTO;
+import com.joylin.waterkb.dto.admin.PermNodeSeedDTO;
 import com.joylin.waterkb.mapper.PermissionNodeMapper;
 import com.joylin.waterkb.mapper.SchemaSeedMapper;
 import com.joylin.waterkb.security.Permission;
@@ -35,24 +36,24 @@ public class PermissionCatalog {
     /**
      * 读取内置节点种子。
      */
-    private List<Map<String, Object>> builtInNodes() {
+    private List<PermNodeSeedDTO> builtInNodes() {
         try (InputStream in = getClass().getClassLoader().getResourceAsStream("db/seed/perm-nodes.json")) {
             if (in == null) {
                 throw new IllegalStateException("db/seed/perm-nodes.json 不存在");
             }
             JsonNode root = new ObjectMapper().readTree(in);
-            List<Map<String, Object>> out = new ArrayList<>();
+            List<PermNodeSeedDTO> out = new ArrayList<>();
             for (JsonNode n : root.path("nodes")) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                row.put("code", n.path("code").asText());
-                row.put("name", n.path("name").asText());
-                row.put("type", n.path("type").asText("menu"));
-                row.put("module", n.path("module").asText(""));
-                row.put("desc", n.path("desc").asText(""));
-                row.put("parent", n.path("parent").asText(""));
-                row.put("route", n.path("route").asText(""));
-                row.put("order", n.path("order").asInt(0));
-                row.put("icon", n.path("icon").asText(""));
+                PermNodeSeedDTO row = new PermNodeSeedDTO();
+                row.setCode(n.path("code").asText());
+                row.setName(n.path("name").asText());
+                row.setType(n.path("type").asText("menu"));
+                row.setModule(n.path("module").asText(""));
+                row.setDesc(n.path("desc").asText(""));
+                row.setParent(n.path("parent").asText(""));
+                row.setRoute(n.path("route").asText(""));
+                row.setOrder(n.path("order").asInt(0));
+                row.setIcon(n.path("icon").asText(""));
                 out.add(row);
             }
             return out;
@@ -88,16 +89,16 @@ public class PermissionCatalog {
 
     @PostConstruct
     public void init() {
-        List<Map<String, Object>> builtins = builtInNodes();
+        List<PermNodeSeedDTO> builtins = builtInNodes();
         // 内置节点缺失时补种（已有节点不动）
-        for (Map<String, Object> n : builtins) {
+        for (PermNodeSeedDTO n : builtins) {
             seedMapper.seedPermissionNode(n);
         }
         // 结构同步（父节点/路由/排序/图标）只做一次版本化迁移：
         // 旧实现每次启动都 UPDATE，管理员在后台改过的层级/路由/排序/图标重启后全被覆盖。
         try {
             if (seedMapper.hasMigration(STRUCTURE_VERSION) == 0) {
-                for (Map<String, Object> n : builtins) {
+                for (PermNodeSeedDTO n : builtins) {
                     seedMapper.syncPermissionNode(n);
                 }
                 seedMapper.markMigration(STRUCTURE_VERSION);
