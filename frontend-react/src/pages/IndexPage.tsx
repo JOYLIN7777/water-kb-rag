@@ -84,6 +84,28 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
 }
 
 /**
+ * 把 JSON 文本重新序列化成 2 空格缩进。
+ * 模型输出的 JSON 常常是压成一行或缩进混乱，解析成功就统一格式化；
+ * 尾逗号是最常见的语法错误，去掉后重试一次；仍失败则原样返回，不丢模型输出。
+ */
+function formatJson(code: string): string {
+  const text = code.trim()
+  const pretty = (s: string): string | null => {
+    try {
+      return JSON.stringify(JSON.parse(s), null, 2)
+    } catch {
+      return null
+    }
+  }
+  const direct = pretty(text)
+  if (direct !== null) {
+    return direct
+  }
+  const withoutTrailingComma = text.replace(/,(\s*[}\]])/g, '$1')
+  return pretty(withoutTrailingComma) ?? code
+}
+
+/**
  * 代码块渲染：HTML 转义 + 行号 + JSON 四类 token 着色。
  * 自行接管而不是依赖 marked 的 code renderer，保证模型写法不规范时也能正确显示。
  */
@@ -91,7 +113,9 @@ function renderCodeBlock(lang: string, code: string): string {
   // renderer 拿到的 text 是未转义的原始代码，这里统一转义一次再着色
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const language = (lang || 'text').toLowerCase()
-  const lines = code.replace(/\n$/, '').split('\n')
+  // 模型常把 JSON 压成一行、或缩进不统一，这里主动格式化，不能只做展示
+  const source = language === 'json' ? formatJson(code) : code
+  const lines = source.replace(/\n$/, '').split('\n')
   const body = lines
     .map((line, i) => {
       const safeLine = esc(line)
