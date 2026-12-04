@@ -1,4 +1,4 @@
-/** 知识库文档管理：DOM/class 与旧版 manage.html 1:1，上传/分片/删除/分页全功能 */
+/** 知识库文档管理：上传、分片、删除、分页。 */
 import { useEffect, useRef, useState } from 'react'
 import UploadPicker from '@/components/UploadPicker'
 import ChunkPreview from '@/components/ChunkPreview'

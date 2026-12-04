@@ -1,4 +1,4 @@
-/** 分片预览弹框：知识库文档页与后台文档管理页共用（旧版 Shell.showChunks） */
+/** 分片预览弹框：知识库文档页与后台文档管理页共用。 */
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import WbModal from '@/components/WbModal'

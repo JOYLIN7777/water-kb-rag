@@ -1,4 +1,4 @@
-/** 登录页：DOM/class 与旧版 login.html 1:1 对齐，交互逻辑完整保留 */
+/** 登录页。 */
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/api'

@@ -106,7 +106,7 @@ export default function AdminLayout() {
           </button>}
         </div>
       </header>
-      {/* admin-page：后台内容区铺满主区（旧版 .page 不带 1160 上限） */}
+      {/* admin-page：后台内容区铺满主区，不设 1160 宽度上限 */}
       <div className="page admin-page"><div className="admin-panel active" data-panel={key}><MainPanel panel={key} /></div></div>
 
       {/* 消息中心：待办通知的收件箱 */}

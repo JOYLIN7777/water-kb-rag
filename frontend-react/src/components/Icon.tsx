@@ -1,4 +1,4 @@
-/** 旧版图标：路径与 app.js 的 ICONS 完全一致，保证视觉 1:1 */
+/** 图标：统一路径与尺寸。 */
 import type { ReactNode } from 'react'
 
 const PATHS: Record<string, ReactNode> = {

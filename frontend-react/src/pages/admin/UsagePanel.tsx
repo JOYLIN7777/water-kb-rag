@@ -1,4 +1,4 @@
-/** 后台-用量统计：DOM/class 与旧版 admin.html usage 面板 1:1（4 张卡片 + 按模型表 + 钻取明细） */
+/** 后台-用量统计：4 张卡片 + 按模型表 + 钻取明细。 */
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import WbModal from '@/components/WbModal'
