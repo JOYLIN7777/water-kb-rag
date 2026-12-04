@@ -154,7 +154,12 @@ public class RagRerankService {
             if (entry.getValue() < threshold) {
                 continue;
             }
-            out.add(entry.getKey());
+            // MMR 式去重：与已选片段高度重叠的跳过，避免同一段落切出来的几片占满上下文
+            Document candidate = entry.getKey();
+            if (out.stream().anyMatch(kept -> overlap(kept.getText(), candidate.getText()) > 0.7)) {
+                continue;
+            }
+            out.add(candidate);
             if (out.size() >= props.getTopK()) {
                 break;
             }
@@ -162,6 +167,37 @@ public class RagRerankService {
         if (out.isEmpty()) {
             // 全部低于阈值：宁可返回空让上层拒答，也不要把弱相关片段塞给模型
             log.info("重排后无片段达到阈值 {}，本次不带知识库上下文", threshold);
+        }
+        return out;
+    }
+
+    /**
+     * 两段文本的重叠率（按 6 字窗口的 Jaccard 近似）。
+     */
+    private static double overlap(String a, String b) {
+        if (a == null || b == null || a.isBlank() || b.isBlank()) {
+            return 0;
+        }
+        java.util.Set<String> sa = grams(a);
+        java.util.Set<String> sb = grams(b);
+        if (sa.isEmpty() || sb.isEmpty()) {
+            return 0;
+        }
+        java.util.Set<String> inter = new java.util.HashSet<>(sa);
+        inter.retainAll(sb);
+        java.util.Set<String> union = new java.util.HashSet<>(sa);
+        union.addAll(sb);
+        return (double) inter.size() / union.size();
+    }
+
+    /**
+     * 文本的 6 字窗口集合。
+     */
+    private static java.util.Set<String> grams(String text) {
+        String t = text.replaceAll("\\s+", "");
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (int i = 0; i + 6 <= t.length(); i += 3) {
+            out.add(t.substring(i, i + 6));
         }
         return out;
     }

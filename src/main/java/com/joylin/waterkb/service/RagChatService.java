@@ -4,6 +4,7 @@ import com.joylin.waterkb.security.UserContext;
 import com.joylin.waterkb.vo.ContextWindowVO;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.joylin.waterkb.common.CitationMatcher;
 import com.joylin.waterkb.common.ConversationContextResolver;
 import com.joylin.waterkb.common.MetricsRecorder;
 import com.joylin.waterkb.mapper.DocumentSummaryRow;
@@ -317,6 +318,15 @@ public class RagChatService {
             }
             if (!degraded[0] && !questions.isEmpty()) {
                 done.put("suggestions", questions);
+            }
+            // 引用归因：前置 sources 是全部候选，这里只回传回答真正用到的片段，
+            // 前端以 done.sources 覆盖展示，避免「引用了一堆没用到的资料」
+            if (!degraded[0] && !hits.isEmpty()) {
+                List<Document> cited = CitationMatcher.cited(hits, answerForStore);
+                if (cited.size() < hits.size()) {
+                    done.put("sources", retrieval.toSourceMaps(cited));
+                    log.info("[citation] 引用归因：候选{}段 → 实际引用{}段", hits.size(), cited.size());
+                }
             }
             if (degraded[0]) {
                 metrics.chatDegraded();
