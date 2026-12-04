@@ -93,17 +93,18 @@ export function escapeBareUrls(text: string): string {
   //    marked 的 autolink 遇到「https://host:port/path#login）属于…」会把后面整段中文
   //    吞进 <a>，整段变蓝。显式 [url](url) 能精确界定边界。
   //    终止条件排除中文、全角标点与常见半角标点，避免把「）、，。」算进 URL。
+  // 用尖括号自动链接而不是 [url](url)：后者在下一轮 ① 替换中，
+  // 括号内的 URL 前正好是 '('，会被再次包成链接，形成 [[url](url)](url)，
+  // marked 解析失败后把源码原样吐给用户（页面上出现「[https://…](https://…)」）。
   out = out.replace(/(^|[\s（(【「])(https?:\/\/[^\s<>)（）【」，。；、]+)/g, (_m, pre, url) => {
     // 去掉 URL 末尾可能粘连的半角标点
     const clean = url.replace(/[.,;:!?]+$/, '')
-    return `${pre}[${clean}](${clean})`
+    return `${pre}<${clean}>`
   })
-  // ② 裸域名（www.xxx 或 xxx.gov.cn）同样处理
+  // ② 裸域名（www.xxx 或 xxx.gov.cn）同样用自动链接，`<` 不会成为下一轮的边界
   const bare = /(^|[\s（(【「])((?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g
   return out.replace(bare, (m, pre, domain) => {
-    // 已经被 ① 包成 Markdown 链接的不再处理（前面是 '[' 或 '(' 的不是空白边界）
-    const url = 'http://' + domain
-    return `${pre}[${domain}](${url})`
+    return `${pre}<http://${domain}>`
   })
 }
 
