@@ -95,11 +95,10 @@ function renderCodeBlock(lang: string, code: string): string {
   const body = lines
     .map((line, i) => {
       const safeLine = esc(line)
-      const colored = language === 'json' ? jsonTokens(safeLine) : safeLine
       // 行号用内联样式固定宽度，避免依赖 counter 与外部 CSS
       return `<span style="display:block;white-space:pre;padding-left:2.6em;position:relative">`
         + `<span style="position:absolute;left:0;width:1.8em;text-align:right;color:#42536f;user-select:none">${i + 1}</span>`
-        + colored + `</span>`
+        + safeLine + `</span>`
     })
     .join('')
   return `<div style="border:1px solid #1f2a44;border-radius:9px;overflow:hidden;margin:11px 0;background:#111c33">`
@@ -108,24 +107,6 @@ function renderCodeBlock(lang: string, code: string): string {
     + `<pre style="margin:0;padding:11px 14px 13px;color:#dbe4f5;overflow-x:auto;`
     + `font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.65">`
     + body + `</pre></div>`
-}
-
-/** JSON 行内着色：键、字符串、数字、true/false/null 四类。
- *  全部用内联颜色而不是 class：净化器或样式作用域一旦变化，class 方案会退化成
- *  纯文本甚至把标签当内容显示，内联样式最稳。 */
-const J_KEY = 'color:#7dc4ff'
-const J_STR = 'color:#a5e8a0'
-const J_NUM = 'color:#ffc46b'
-const J_LIT = 'color:#ff8fa3'
-
-function jsonTokens(line: string): string {
-  return line
-    .replace(/"([^"]*)"(\s*:)/g, `<span style="${J_KEY}">"$1"</span>$2`)
-    .replace(/:\s*"([^"]*)"/g, (_m, v: string) => `: <span style="${J_STR}">"${v}"</span>`)
-    .replace(/(?<!<span style="color:#a5e8a0">)"([^"<>]*)"(?!<\/span>)/g,
-      `<span style="${J_STR}">"$1"</span>`)
-    .replace(/\b(true|false|null)\b/g, `<span style="${J_LIT}">$1</span>`)
-    .replace(/(:\s*)(-?\d+(?:\.\d+)?)\b/g, `$1<span style="${J_NUM}">$2</span>`)
 }
 
 /** 问答时间统一显示完整年月日时分秒：提问在气泡上方、回答在卡片头部，层级分明 */
