@@ -8,9 +8,10 @@ import java.util.regex.Pattern;
  */
 public final class ConversationContextResolver {
 
-    private static final Pattern BARE_CONFIRM = Pattern.compile(
-            "需要|要|好的|好|可以|是的|嗯|行|继续|请继续|接着说|说吧|来吧|展开|展开说|"
-                    + "详细说|生成吧|写吧|开始吧|请开始|确认|对|ok|okay|yes");
+    /**
+     * 极短句阈值：不超过 6 个字的问题不可能独立表达完整业务意图。
+     */
+    private static final int ULTRA_SHORT = 6;
 
     /**
      * 省略主语的追问：只有疑问方向，没有说明在问什么对象。
@@ -22,14 +23,22 @@ public final class ConversationContextResolver {
     }
 
     /**
-     * 是否为无实义的简短确认（归一化标点空白后最多 12 字）
+     * 该问题是否需要借助上一轮上下文才能理解。
+     * 判据是句子的信息量（长度）与句法形式（疑问词开头），不再枚举「需要/继续/展开」等同义词——
+     * 任何 6 字以内的句子都缺乏独立主语，任何以疑问词开头的短句都省略了被问对象。
      */
-    public static boolean isBareConfirmation(String question) {
+    public static boolean needsContext(String question) {
         if (question == null) {
             return false;
         }
         String q = normalize(question);
-        return q.length() <= 12 && BARE_CONFIRM.matcher(q).matches();
+        if (q.isEmpty()) {
+            return false;
+        }
+        if (q.length() <= ULTRA_SHORT) {
+            return true;
+        }
+        return q.length() <= 18 && ELLIPTICAL.matcher(q).find();
     }
 
     /**

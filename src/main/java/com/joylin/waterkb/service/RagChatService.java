@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -111,38 +112,39 @@ public class RagChatService {
         // 不再用固定的 history-max-turns（32K 和 256K 带一样多是浪费）。
         int windowTokens = windowService.resolveWindowTokens(modelId);
         String history = promptBuilder.historyChainText(sessionId, parentId, windowTokens);
-        boolean bareConfirm = ConversationContextResolver.isBareConfirmation(question);
-        // 省略主语的追问（"怎么对接""有什么用"）同样不能直接检索：
-        // 单拿几个字去跑向量检索会命中语义相近但与上文无关的文档，模型据此作答就完全跑题。
-        boolean elliptical = !bareConfirm && ConversationContextResolver.isEllipticalFollowUp(question);
+        // 是否需要借助上一轮上下文：判据是信息量（长度）与句法形式（疑问词开头），
+        // 不枚举「需要/继续/展开」等同义词——换个说法就失效，且永远补不全。
+        boolean needsCtx = ConversationContextResolver.needsContext(question);
+        // 上一轮回答引用过的文档：追问时用它做检索主题并收窄结果范围
+        final List<String> lastFiles = needsCtx
+                ? promptBuilder.lastCitedFiles(sessionId, parentId)
+                : List.of();
         String retrievalQuery;
-        if (bareConfirm) {
-            retrievalQuery = ConversationContextResolver.rewriteQuery(question, history);
-        } else if (elliptical) {
-            retrievalQuery = ConversationContextResolver.augmentQuery(question, history);
-            if (retrievalQuery.equals(question)) {
-                // 历史裁剪可能为空（窗口小/异常），直接取会话树里的上一问兜底
-                String lastQuestion = promptBuilder.lastUserQuestion(sessionId, parentId);
-                if (lastQuestion != null && !lastQuestion.isBlank() && !lastQuestion.contains(question)) {
-                    retrievalQuery = lastQuestion + " " + question;
-                }
+        if (needsCtx) {
+            String topic = lastFiles.isEmpty()
+                    ? ConversationContextResolver.lastUserTopic(history)
+                    : stripExtension(lastFiles.get(0));
+            if (topic != null && !topic.isBlank() && !topic.contains(question)) {
+                // 文档名是知识库里最强的定位特征：「语音服务调用接口文档 怎么对接」能锁定该文件；
+                // 而整句拼接会把「有什么接口」「对接」这类通用词带进来，反而召回一堆讲对接的无关文档。
+                retrievalQuery = topic + " " + question;
+            } else {
+                retrievalQuery = ConversationContextResolver.rewriteQuery(question, history);
             }
         } else {
             retrievalQuery = question;
         }
         if (!retrievalQuery.equals(question)) {
             // 用户问题属业务敏感内容：只记长度，不记原文（排障可用 requestId 关联审计）
-            log.warn("[followup] {} 检索词补全：原问题{}字 → 检索词{}字",
-                    bareConfirm ? "confirm" : "elliptical", question.length(), retrievalQuery.length());
-        } else if (elliptical) {
-            log.warn("[followup] elliptical 追问未能补全，按原问题检索：{}字", question.length());
+            log.warn("[followup] 检索词补全：原问题{}字 → 检索词{}字，锁定文档{}份",
+                    question.length(), retrievalQuery.length(), lastFiles.size());
         }
 
         // ===== 阶段 1：相似度检索 =====
         // ES 混合检索内部会先把问题交给 EmbeddingModel 向量化，再跑 BM25+kNN+RRF
         // 检索失败不阻塞问答：降级为"无资料"模式，按 prompt 第1条对知识库类问题明确拒答，
         // 绝不让模型仅凭自身知识作答（有权限隔离，无权限用户看到内容=越权泄露）
-        final List<Document> hits = retrieval.retrieve(retrievalQuery);
+        final List<Document> hits = scopeToLastFiles(retrieval.retrieve(retrievalQuery), lastFiles);
 
         // ===== 阶段 2：拼装知识库上下文 =====
         // "有哪些文档"是元问题：语义检索只会命中少数最相关切片，回答会漏掉大部分文件。
@@ -165,17 +167,13 @@ public class RagChatService {
         // 用户答「需要」确认上一轮的工具提议：模型不会自动把这种短句关联到工具调用，
         // 这里显式注入一条强指令，并在后端确定性执行工具——模型是否"听话"不再影响查询结果。
         systemPrompt = promptBuilder.applyToolConfirmation(systemPrompt, question, history);
-        // 非水情场景的简短确认（如"上一轮问要不要生成代码，用户答需要"）：
-        // 补通用指令，让模型接着上一轮的议题回答，不要把"需要"当独立问题重新检索。
-        if (bareConfirm && !retrievalQuery.equals(question)) {
-            systemPrompt += "\n\n【多轮确认】用户刚才的「" + question + "」是在确认上一轮的提议，"
-                    + "上一轮议题是「" + retrievalQuery + "」。请基于【历史对话】紧接着完成上一轮答应做的事，"
-                    + "不要把它当成独立的新问题，也不要回答「知识库中未找到相关内容」。";
-        } else if (elliptical) {
+        // 需要借助上文的问题（确认、省略主语的追问）：补一条通用指令，
+        // 让模型接着上一轮议题回答，而不是把它当成独立的新问题重新检索。
+        if (needsCtx && !retrievalQuery.equals(question)) {
             String topic = ConversationContextResolver.lastUserTopic(history);
             systemPrompt += "\n\n【多轮追问】用户当前问题「" + question + "」省略了主语，承接的是上一轮议题"
                     + (topic == null ? "" : "「" + topic + "」") + "。"
-                    + "必须沿用【历史对话】里已经讨论的同一主题继续作答，"
+                    + "必须沿用【历史对话】与上方片段中的同一主题继续作答，"
                     + "不要切换到其他文档、其他系统或其他业务领域；"
                     + "检索片段若与上文主题无关，宁可忽略片段也不要据此改变话题。";
         }
@@ -422,6 +420,40 @@ public class RagChatService {
      */
     public boolean saveMyContextWindow(Long modelId, int window) {
         return windowService.saveMyContextWindow(modelId, window);
+    }
+
+    /**
+     * 去掉目录与扩展名，只留文档主名（检索时主名比全名更稳）。
+     */
+    private static String stripExtension(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return null;
+        }
+        String name = fileName;
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    /**
+     * 追问时把检索结果收窄到上一轮引用的文档。
+     * 只有确实命中时才收窄：一份都没命中就保留全量，避免因为文档被删/改名而答不出。
+     */
+    private static List<Document> scopeToLastFiles(List<Document> hits, List<String> lastFiles) {
+        if (hits.isEmpty() || lastFiles.isEmpty()) {
+            return hits;
+        }
+        List<Document> scoped = new ArrayList<>();
+        for (Document d : hits) {
+            Object name = d.getMetadata() == null ? null : d.getMetadata().get("fileName");
+            if (name != null && lastFiles.contains(String.valueOf(name))) {
+                scoped.add(d);
+            }
+        }
+        return scoped.isEmpty() ? hits : scoped;
     }
 
     private ServerSentEvent<String> sse(String event, String data) {
