@@ -55,4 +55,44 @@ class CitationMatcherTest {
         assertEquals(1, CitationMatcher.cited(List.of(only), "任意回答").size());
         assertEquals(2, CitationMatcher.cited(List.of(only, doc("x")), "").size());
     }
+
+    @DisplayName("解析正文中的片段序号，兼容全角与连续标注")
+    @Test
+    void parsesMarkerIndexes() {
+        assertEquals(List.of(1, 3), CitationMatcher.markerIndexes("第一句[1]，第三句[3]。"));
+        assertEquals(List.of(2), CitationMatcher.markerIndexes("结论见【2】。"));
+        assertEquals(List.of(1, 2, 4), CitationMatcher.markerIndexes("综合[1][2]与[4]"));
+        assertEquals(List.of(), CitationMatcher.markerIndexes("没有任何标注"));
+        assertEquals(List.of(), CitationMatcher.markerIndexes(null));
+    }
+
+    @DisplayName("有标注时按序号取片段，忽略未标注的")
+    @Test
+    void resolveByMarkers() {
+        Document a = doc("片段一的内容");
+        Document b = doc("片段二的内容");
+        Document c = doc("片段三的内容");
+        List<Document> out = CitationMatcher.resolve(List.of(a, b, c), "根据资料[2]可得结论。");
+        assertEquals(1, out.size());
+        assertEquals(b, out.get(0));
+    }
+
+    @DisplayName("序号越界时忽略该标注")
+    @Test
+    void ignoresOutOfRangeMarkers() {
+        Document a = doc("片段一的内容甲乙丙丁");
+        List<Document> out = CitationMatcher.resolve(List.of(a), "依据[5]的说法，片段一的内容甲乙丙丁如此。");
+        assertEquals(1, out.size());
+    }
+
+    @DisplayName("没有标注时退回内容重合度判断")
+    @Test
+    void resolveFallsBackToCoverage() {
+        Document used = doc("语音算法服务调用接口文档，内网地址10.78.71.129");
+        Document noise = doc("统一认证与权限对接协议，登录密码必须加密传输");
+        List<Document> out = CitationMatcher.resolve(List.of(used, noise),
+                "语音算法服务调用接口文档的内网地址是10.78.71.129。");
+        assertEquals(1, out.size());
+        assertTrue(out.get(0).getText().contains("语音算法"));
+    }
 }
