@@ -167,8 +167,8 @@ public class ChatController {
      */
     @Operation(summary = "当前用户上下文窗口。")
     @GetMapping("/my-context-window")
-    public ContextWindowVO myContextWindow() {
-        return ragChatService.myContextWindow();
+    public ContextWindowVO myContextWindow(@RequestParam(required = false) Long modelId) {
+        return ragChatService.myContextWindow(modelId);
     }
 
     /**
@@ -177,9 +177,9 @@ public class ChatController {
     @Operation(summary = "保存当前用户上下文窗口。")
     @PutMapping("/my-context-window")
     public ContextWindowVO updateMyContextWindow(@Valid @RequestBody ContextWindowUpdateDTO dto) {
-        if (!ragChatService.saveMyContextWindow(dto.contextWindow())) {
-            throw BizException.badRequest("上下文窗口不在模型可选档位内");
+        if (!ragChatService.saveMyContextWindow(dto.modelId(), dto.contextWindow())) {
+            throw BizException.badRequest("上下文窗口不在该模型的可选档位内");
         }
-        return ragChatService.myContextWindow();
+        return ragChatService.myContextWindow(dto.modelId());
     }
 }
