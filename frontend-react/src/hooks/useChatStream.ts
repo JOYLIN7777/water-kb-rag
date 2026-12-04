@@ -144,10 +144,14 @@ export function useChatStream(opts: UseChatStreamOptions) {
                     usage?: Record<string, unknown>
                     nodes?: { questionId: string; answerId: string }
                     suggestions?: string[]
+                    /** 引用归因结果：只含回答真正用到的片段 */
+                    sources?: Array<{ fileName: string; chunkIndex: string; preview: string }>
                   }
                   // 模型异常/降级时没有真实回答，前置发出的引用片段不算数，清掉避免误导。
                   // 另加兜底：吞掉异常文案的分支可能没带 degraded 标志，按内容识别。
                   if (d?.degraded || d?.error || ai.content.includes('【模型异常】')) ai.sources = []
+                  // 后端回传了归因结果就以它为准，覆盖前置 sources，只展示真正被用到的片段
+                  else if (Array.isArray(d?.sources)) ai.sources = d.sources as unknown as typeof ai.sources
                   if (d?.usage) ai.usage = { durationMs: d.durationMs || 0, ...d.usage }
                   // 推荐追问：用模型专用标记块的内容，剥掉正文里的标记文字避免显示原文标记
                   if (Array.isArray(d?.suggestions) && d.suggestions.length) {
