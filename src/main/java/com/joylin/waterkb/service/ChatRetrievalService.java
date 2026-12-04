@@ -23,6 +23,11 @@ public class ChatRetrievalService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatRetrievalService.class);
 
+    /**
+     * 相对分数下限：低于首条该比例的片段视为弱相关，不进入上下文与引用。
+     */
+    private static final double RELATIVE_SCORE_FLOOR = 0.6;
+
     private final VectorStore vectorStore;
     private final VectorStoreAdminRepository adminRepository;
     private final RagProperties props;
@@ -46,11 +51,42 @@ public class ChatRetrievalService {
                     .topK(props.getTopK())
                     .similarityThreshold(props.getSimilarityThreshold())
                     .build());
-            return result == null ? List.of() : result;
+            return trimWeakHits(result == null ? List.of() : result);
         } catch (Exception e) {
             log.error("向量检索失败，本次回答将不带知识库上下文", e);
             return List.of();
         }
+    }
+
+    /**
+     * 只保留与首条分数接近的片段。
+     * 检索一定返回 topK 条，哪怕后面几条只是字面蹭到了关键词；
+     * 这些弱相关片段会同时污染 prompt 和前端「引用来源」，必须按相对分数砍掉。
+     */
+    private static List<Document> trimWeakHits(List<Document> hits) {
+        if (hits.size() <= 1) {
+            return hits;
+        }
+        double top = scoreOf(hits.get(0));
+        if (top <= 0) {
+            return hits;
+        }
+        double floor = top * RELATIVE_SCORE_FLOOR;
+        List<Document> out = new ArrayList<>();
+        for (Document d : hits) {
+            if (scoreOf(d) >= floor) {
+                out.add(d);
+            }
+        }
+        return out.isEmpty() ? hits : out;
+    }
+
+    /**
+     * 取片段的相关性得分（不同检索模式量纲不同，只用相对值比较）。
+     */
+    private static double scoreOf(Document d) {
+        Object s = d.getMetadata() == null ? null : d.getMetadata().get("score");
+        return s instanceof Number n ? n.doubleValue() : 0;
     }
 
     /**
