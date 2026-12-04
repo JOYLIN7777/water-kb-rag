@@ -108,6 +108,44 @@ function formatJson(code: string): string {
 }
 
 /**
+ * 所有非空行都没有前导空白 → 这段代码被压平了，需要重排缩进。
+ * 只要有一行带缩进就不动，避免把原本正常的代码改坏。
+ */
+function isFlat(code: string): boolean {
+  const lines = code.split('\n').filter(line => line.trim())
+  return lines.length > 1 && lines.every(line => !/^[ \t]/.test(line))
+}
+
+/**
+ * 按花括号层级重排缩进。
+ * 只处理压平场景，字符串里的括号可能误判，但对「模型把代码挤成一行行」足够可用；
+ * 不做完整词法分析，避免引入几百 KB 的格式化库。
+ */
+function reindent(code: string): string {
+  const out: string[] = []
+  let depth = 0
+  for (const raw of code.split('\n')) {
+    const line = raw.trim()
+    if (!line) {
+      out.push('')
+      continue
+    }
+    // 以右括号开头的行先退一级，再按本级缩进
+    const startsWithClose = line.startsWith('}') || line.startsWith(')') || line.startsWith(']')
+    if (startsWithClose) {
+      depth = Math.max(0, depth - 1)
+    }
+    out.push('  '.repeat(depth) + line)
+    const opens = (line.match(/[{([]/g) || []).length
+    const closes = (line.match(/[})\]]/g) || []).length
+    // 行首的右括号上面已经抵扣过，这里只算剩余净增量
+    const net = opens - closes + (startsWithClose ? 1 : 0)
+    depth = Math.max(0, depth + net)
+  }
+  return out.join('\n')
+}
+
+/**
  * 代码块渲染：HTML 转义 + 行号 + JSON 四类 token 着色。
  * 自行接管而不是依赖 marked 的 code renderer，保证模型写法不规范时也能正确显示。
  */
@@ -116,7 +154,11 @@ function renderCodeBlock(lang: string, code: string): string {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const language = (lang || 'text').toLowerCase()
   // 模型常把 JSON 压成一行、或缩进不统一，这里主动格式化，不能只做展示
-  const source = language === 'json' ? formatJson(code) : code
+  let source = language === 'json' ? formatJson(code) : code
+  // 代码类语言：整段没有任何前导缩进说明被压平了，按括号层级重排一次
+  if (language !== 'json' && isFlat(source)) {
+    source = reindent(source)
+  }
   const lines = source.replace(/\n$/, '').split('\n')
   const body = lines
     .map((line, i) => {
