@@ -32,26 +32,44 @@ public class ChatRetrievalService {
     private final VectorStoreAdminRepository adminRepository;
     private final RagProperties props;
     private final ObjectMapper objectMapper;
+    private final RagRerankService rerankService;
 
     public ChatRetrievalService(VectorStore vectorStore, VectorStoreAdminRepository adminRepository,
-                                RagProperties props, ObjectMapper objectMapper) {
+                                RagProperties props, ObjectMapper objectMapper,
+                                RagRerankService rerankService) {
         this.vectorStore = vectorStore;
         this.adminRepository = adminRepository;
         this.props = props;
         this.objectMapper = objectMapper;
+        this.rerankService = rerankService;
     }
 
     /**
      * 执行向量检索。
      */
     public List<Document> retrieve(String question) {
+        return retrieve(question, question);
+    }
+
+    /**
+     * 召回 + 语义重排。
+     *
+     * @param retrievalQuery 用于召回（追问时带上一轮主题词，提高召回命中率）
+     * @param rerankQuery    用于判分（追问时应是补全后的完整意图，语义更完整）
+     */
+    public List<Document> retrieve(String retrievalQuery, String rerankQuery) {
         try {
+            // 多召回一些候选，交给重排裁剪：召回只负责「不漏」，重排负责「不错」
             List<Document> result = vectorStore.similaritySearch(SearchRequest.builder()
-                    .query(question)
-                    .topK(props.getTopK())
+                    .query(retrievalQuery)
+                    .topK(Math.max(props.getTopK() * 4, 20))
                     .similarityThreshold(props.getSimilarityThreshold())
                     .build());
-            return trimWeakHits(result == null ? List.of() : result);
+            List<Document> recalled = result == null ? List.of() : result;
+            if (rerankService.enabled()) {
+                return rerankService.rerank(rerankQuery == null ? retrievalQuery : rerankQuery, recalled);
+            }
+            return trimWeakHits(recalled);
         } catch (Exception e) {
             log.error("向量检索失败，本次回答将不带知识库上下文", e);
             return List.of();

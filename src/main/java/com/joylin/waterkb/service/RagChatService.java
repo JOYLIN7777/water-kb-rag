@@ -146,7 +146,13 @@ public class RagChatService {
         // ES 混合检索内部会先把问题交给 EmbeddingModel 向量化，再跑 BM25+kNN+RRF
         // 检索失败不阻塞问答：降级为"无资料"模式，按 prompt 第1条对知识库类问题明确拒答，
         // 绝不让模型仅凭自身知识作答（有权限隔离，无权限用户看到内容=越权泄露）
-        final List<Document> hits = scopeToLastFiles(retrieval.retrieve(retrievalQuery), lastFiles);
+        // 召回用带主题词的 query 保证不漏，判分用「上一轮完整问题 + 当前问题」保证不错；
+        // 相关性由重排模型逐条打分决定，不再按文件名硬性收窄（别的文档真有相关内容时同样能命中）
+        String lastQuestion = ConversationContextResolver.lastUserTopic(history);
+        String rerankQuery = needsCtx && lastQuestion != null && !lastQuestion.isBlank()
+                ? lastQuestion + " " + question
+                : retrievalQuery;
+        final List<Document> hits = retrieval.retrieve(retrievalQuery, rerankQuery);
 
         // ===== 阶段 2：拼装知识库上下文 =====
         // "有哪些文档"是元问题：语义检索只会命中少数最相关切片，回答会漏掉大部分文件。
@@ -444,49 +450,6 @@ public class RagChatService {
      * 追问时把检索结果收窄到上一轮引用的文档。
      * 只有确实命中时才收窄：一份都没命中就保留全量，避免因为文档被删/改名而答不出。
      */
-    /**
-     * 追问时把检索结果收窄到上一轮的「主题文档」。
-     * 上一轮引用本身可能混进了字面命中的无关文档，所以不能原样继承整个集合，
-     * 而是按片段数排序：首文档占比过半就只留它，否则留前两份。
-     */
-    private static List<Document> scopeToLastFiles(List<Document> hits, List<String> lastFiles) {
-        if (hits.isEmpty() || lastFiles.isEmpty()) {
-            return hits;
-        }
-        Map<String, Integer> freq = new LinkedHashMap<>();
-        for (Document d : hits) {
-            String name = fileNameOf(d);
-            if (lastFiles.contains(name)) {
-                freq.merge(name, 1, Integer::sum);
-            }
-        }
-        if (freq.isEmpty()) {
-            return hits;
-        }
-        List<String> ranked = freq.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
-                .map(Map.Entry::getKey)
-                .toList();
-        int total = freq.values().stream().mapToInt(Integer::intValue).sum();
-        int keep = ranked.size() > 1 && freq.get(ranked.get(0)) * 2 <= total ? 2 : 1;
-        Set<String> allowed = new LinkedHashSet<>(ranked.subList(0, Math.min(keep, ranked.size())));
-        List<Document> scoped = new ArrayList<>();
-        for (Document d : hits) {
-            if (allowed.contains(fileNameOf(d))) {
-                scoped.add(d);
-            }
-        }
-        return scoped.isEmpty() ? hits : scoped;
-    }
-
-    /**
-     * 取片段所属文档名。
-     */
-    private static String fileNameOf(Document d) {
-        Object name = d.getMetadata() == null ? null : d.getMetadata().get("fileName");
-        return name == null ? "" : String.valueOf(name);
-    }
-
     private ServerSentEvent<String> sse(String event, String data) {
         return ServerSentEvent.builder(data).event(event).build();
     }
