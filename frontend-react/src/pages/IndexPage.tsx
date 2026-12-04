@@ -46,6 +46,17 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
       const tip = nums.map(n => sources[n - 1]?.fileName || '未知').join(' / ')
       return `<span class="cite-tag" data-cite="${nums.join(',')}" title="${tip.replace(/"/g, '&quot;')}">${label}</span>`
     })
+    // 新格式 [1]、[2]、[1][2] → 可点击角标；超出引用列表的序号直接丢弃
+    clean = clean.replace(/(?:\[\d{1,2}\])+/g, m => {
+      const nums = Array.from(new Set((m.match(/\d+/g) || []).map(Number)))
+        .filter(n => n >= 1 && n <= sources.length)
+      if (!nums.length) return ''
+      const tip = nums.map(n => sources[n - 1]?.fileName || '未知').join(' / ')
+      return `<span class="cite-tag" data-cite="${nums.join(',')}" title="${tip.replace(/"/g, '&quot;')}">${nums.join(',')}</span>`
+    })
+  } else {
+    // 没有可对应的引用来源时，裸编号没有意义，直接去掉
+    clean = clean.replace(/(?:\[\d{1,2}\])+/g, '')
   }
   const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
   const safe = DOMPurify.sanitize(markSuggestions(html))
