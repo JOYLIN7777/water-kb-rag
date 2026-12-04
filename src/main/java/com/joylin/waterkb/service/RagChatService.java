@@ -25,6 +25,8 @@ import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -442,18 +444,47 @@ public class RagChatService {
      * 追问时把检索结果收窄到上一轮引用的文档。
      * 只有确实命中时才收窄：一份都没命中就保留全量，避免因为文档被删/改名而答不出。
      */
+    /**
+     * 追问时把检索结果收窄到上一轮的「主题文档」。
+     * 上一轮引用本身可能混进了字面命中的无关文档，所以不能原样继承整个集合，
+     * 而是按片段数排序：首文档占比过半就只留它，否则留前两份。
+     */
     private static List<Document> scopeToLastFiles(List<Document> hits, List<String> lastFiles) {
         if (hits.isEmpty() || lastFiles.isEmpty()) {
             return hits;
         }
+        Map<String, Integer> freq = new LinkedHashMap<>();
+        for (Document d : hits) {
+            String name = fileNameOf(d);
+            if (lastFiles.contains(name)) {
+                freq.merge(name, 1, Integer::sum);
+            }
+        }
+        if (freq.isEmpty()) {
+            return hits;
+        }
+        List<String> ranked = freq.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .map(Map.Entry::getKey)
+                .toList();
+        int total = freq.values().stream().mapToInt(Integer::intValue).sum();
+        int keep = ranked.size() > 1 && freq.get(ranked.get(0)) * 2 <= total ? 2 : 1;
+        Set<String> allowed = new LinkedHashSet<>(ranked.subList(0, Math.min(keep, ranked.size())));
         List<Document> scoped = new ArrayList<>();
         for (Document d : hits) {
-            Object name = d.getMetadata() == null ? null : d.getMetadata().get("fileName");
-            if (name != null && lastFiles.contains(String.valueOf(name))) {
+            if (allowed.contains(fileNameOf(d))) {
                 scoped.add(d);
             }
         }
         return scoped.isEmpty() ? hits : scoped;
+    }
+
+    /**
+     * 取片段所属文档名。
+     */
+    private static String fileNameOf(Document d) {
+        Object name = d.getMetadata() == null ? null : d.getMetadata().get("fileName");
+        return name == null ? "" : String.valueOf(name);
     }
 
     private ServerSentEvent<String> sse(String event, String data) {
