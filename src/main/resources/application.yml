@@ -34,6 +34,11 @@ security:
 
 rag:
   top-k: ${RAG_TOP_K:20}
+  # 语义重排：召回后由 rerank 模型逐条打分，低于阈值的片段不进入上下文与引用
+  rerank:
+    enabled: true
+    model: gte-rerank-v2
+    threshold: 0.3
   similarity-threshold: 0.4
   chunk-max-chars: 600
   chunk-overlap: 100
