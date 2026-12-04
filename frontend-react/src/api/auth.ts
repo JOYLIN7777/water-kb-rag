@@ -58,12 +58,29 @@ export function scope(): string {
 let cachedKey: CryptoKey | null = null
 let cachedFingerprint = ''
 
+/**
+ * 把服务端返回的密钥文本清洗成标准 base64。
+ * 真实踩过的坑：PEM 头尾、换行、URL-safe 的 -/_ 都会让浏览器 atob 直接抛
+ * "The string to be decoded is not correctly encoded"，而报错栈里看不出是密钥格式问题。
+ */
+function normalizeB64(text: string): string {
+  return String(text || '')
+    .replace(/-----[^-]+-----/g, '')
+    .replace(/[\s\r\n]+/g, '')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .replace(/[^A-Za-z0-9+/=]/g, '')
+}
+
 function toBytes(b64: string): Uint8Array {
+  // 先剥掉自带的 padding 再统一补：重复补等号同样会让 atob 报 Invalid character
+  const clean = normalizeB64(b64).replace(/=+$/, '')
+  const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4)
   let raw: string
   try {
-    raw = atob(b64)
+    raw = atob(padded)
   } catch {
-    throw new AppError('加密数据格式异常，请刷新页面后重试')
+    throw new AppError('加密公钥格式异常，请刷新页面后重试')
   }
   const out = new Uint8Array(raw.length)
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i)
