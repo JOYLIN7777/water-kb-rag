@@ -28,12 +28,13 @@ interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?
 function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
   let clean = stripFollowUpBlock(text)
-  // 围栏代码块先摘出来自己渲染：后续的 URL/表格/角标正则会误伤代码内容，
-  // 且部分模型写「```json」后不换行，marked 认不出围栏，统一自行接管更稳。
-  const blocks: string[] = []
+  // 围栏代码块先摘出来：URL/表格/角标正则会在代码内容上误伤。
+  // 处理完再还原成标准围栏交给 marked，由 renderer.code 统一渲染——
+  // 不直接塞 HTML 占位符，避免 marked/DOMPurify 把标签再次转义成可见文本。
+  const blocks: Array<{ lang: string; code: string }> = []
   clean = clean.replace(/```([\w+-]*)[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang: string, code: string) => {
-    blocks.push(renderCodeBlock(lang.trim(), code))
-    return `@@CODE_BLOCK_${blocks.length - 1}@@`
+    blocks.push({ lang: lang.trim(), code })
+    return `%%%CODE${blocks.length - 1}%%%`
   })
   // 模型偶尔输出空的引用括号（【】【】），没有任何指向，直接清掉；
   // 半角 [] 保留——正文里的数组字面量与任务列表都可能合法使用
@@ -68,13 +69,19 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
     // 没有可对应的引用来源时，裸编号没有意义，直接去掉
     clean = clean.replace(/(?:\[\d{1,2}\])+/g, '')
   }
-  const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
+  // 把占位符还原成标准围栏，交给 marked 的 renderer.code 处理
+  const restored = clean.replace(/%%%CODE(\d+)%%%/g, (_m, i: string) => {
+    const block = blocks[Number(i)]
+    if (!block) return ''
+    return '```' + block.lang + '\n' + block.code + '\n```'
+  })
+  const renderer = new marked.Renderer()
+  renderer.code = ({ text, lang }) => renderCodeBlock(lang || 'text', text)
+  const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(restored))),
+    { breaks: true, renderer }) as string
   const safe = DOMPurify.sanitize(markSuggestions(html))
-  // 还原代码块：占位符可能被 marked 包进 <p>，一并替换掉避免出现空段落
-  const withCode = safe.replace(/(?:<p[^>]*>)?@@CODE_BLOCK_(\d+)@@(?:<\/p>)?/g,
-    (_m, i: string) => blocks[Number(i)] || '')
   // 所有链接新标签页打开；rel 防止 opener 被滥用
-  return withCode.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
+  return safe.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
     /target=/i.test(attrs) ? `<a ${attrs}>` : `<a ${attrs} target="_blank" rel="noopener noreferrer">`)
 }
 
@@ -83,6 +90,7 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
  * 自行接管而不是依赖 marked 的 code renderer，保证模型写法不规范时也能正确显示。
  */
 function renderCodeBlock(lang: string, code: string): string {
+  // renderer 拿到的 text 是未转义的原始代码，这里统一转义一次再着色
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const language = (lang || 'text').toLowerCase()
   const lines = code.replace(/\n$/, '').split('\n')
