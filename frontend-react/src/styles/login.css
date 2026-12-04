@@ -1,10 +1,13 @@
   .auth-shell *{box-sizing:border-box}
   /* 布局由 adapt.css 统一管理 */
   .auth-shell{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-       background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;
-       -webkit-font-smoothing:antialiased;min-height:100vh}
+       background:var(--bg);color:var(--ink);display:flex;justify-content:center;
+       -webkit-font-smoothing:antialiased;min-height:100vh;padding:32px 16px;box-sizing:border-box}
+  /* 用 margin:auto 而不是 align-items:center 做垂直居中：
+     卡片高度接近视口高度时，align-items:center 会把顶部顶出可视区且无法回滚，
+     表现为「登录框整体往上贴边」；margin:auto 在溢出时保持上边界可见。 */
   .login-wrap{width:100%;max-width:960px;display:grid;grid-template-columns:1fr 1fr;gap:0;
-       background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(16,28,54,.14);margin:24px}
+       background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(16,28,54,.14);margin:auto}
   /* 左侧品牌区 */
   .login-brand{background:linear-gradient(160deg,var(--navy) 0%,var(--navy-2) 55%,#1d2c4a 100%);
        color:#fff;padding:52px 42px;display:flex;flex-direction:column;position:relative;overflow:hidden}
