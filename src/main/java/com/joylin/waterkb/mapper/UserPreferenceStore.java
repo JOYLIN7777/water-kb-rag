@@ -50,8 +50,8 @@ public class UserPreferenceStore {
      * @param user   用户标识，空值按 anonymous 处理
      * @return 窗口 tokens；未设置返回 null
      */
-    public Integer getContextWindow(String tenant, String user) {
-        String key = key(CONTEXT_WINDOW, tenant, user);
+    public Integer getContextWindow(String tenant, String user, Long modelId) {
+        String key = key(CONTEXT_WINDOW, tenant, user, modelId);
         try {
             if (!redisDown) {
                 String raw = redis.opsForValue().get(key);
@@ -75,8 +75,8 @@ public class UserPreferenceStore {
      * @param user   用户标识
      * @param window 窗口 tokens
      */
-    public void saveContextWindow(String tenant, String user, int window) {
-        String key = key(CONTEXT_WINDOW, tenant, user);
+    public void saveContextWindow(String tenant, String user, Long modelId, int window) {
+        String key = key(CONTEXT_WINDOW, tenant, user, modelId);
         String value = String.valueOf(window);
         try {
             if (!redisDown) {
@@ -100,8 +100,8 @@ public class UserPreferenceStore {
      * @param tenant 租户/部门 key
      * @param user   用户标识
      */
-    public void resetContextWindow(String tenant, String user) {
-        String key = key(CONTEXT_WINDOW, tenant, user);
+    public void resetContextWindow(String tenant, String user, Long modelId) {
+        String key = key(CONTEXT_WINDOW, tenant, user, modelId);
         memoryFallback.remove(key);
         try {
             if (!redisDown) {
@@ -116,23 +116,27 @@ public class UserPreferenceStore {
     /**
      * 读取当前用户偏好。
      */
-    public Integer getContextWindowForCurrentUser() {
+    public Integer getContextWindowForCurrentUser(Long modelId) {
         UserContext.CurrentUser u = UserContext.get();
-        return getContextWindow(u.tenantId(), u.userId());
+        return getContextWindow(u.tenantId(), u.userId(), modelId);
     }
 
     /**
-     * 保存当前用户偏好。
+     * 保存当前用户在指定模型下的偏好。
      */
-    public void saveContextWindowForCurrentUser(int window) {
+    public void saveContextWindowForCurrentUser(Long modelId, int window) {
         UserContext.CurrentUser u = UserContext.get();
-        saveContextWindow(u.tenantId(), u.userId(), window);
+        saveContextWindow(u.tenantId(), u.userId(), modelId, window);
     }
 
-    private String key(String prefix, String tenant, String user) {
+    /**
+     * 偏好键：租户 + 用户 + 模型，三者任一不同互不影响。
+     */
+    private String key(String prefix, String tenant, String user, Long modelId) {
         String t = tenant == null || tenant.isBlank() ? "default" : tenant.trim();
         String u = user == null || user.isBlank() ? "anonymous" : user.trim();
-        return prefix + t + ":" + u;
+        String m = modelId == null ? "active" : String.valueOf(modelId);
+        return prefix + t + ":" + u + ":" + m;
     }
 
     private Integer parse(String raw) {
