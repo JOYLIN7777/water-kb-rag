@@ -504,6 +504,23 @@ export default function IndexPage() {
   // 上下文占用 = 本轮实际送进模型的 promptTokens（不是累计消耗！），取最后一条有 usage 的回答
   const lastUsage = [...msgs].reverse().find(m => m.role === 'assistant' && m.usage)?.usage
   const ctxUsed = Number(lastUsage?.promptTokens || 0)
+  // 某个对话模型允许的窗口档位（来自模型设置里勾选的档位，空数组表示未配置）
+  const windowsOf = (m: { contextWindows?: string } | null | undefined): number[] => {
+    try {
+      const parsed: unknown = JSON.parse(m?.contextWindows || '[]')
+      return Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number' && n > 0) : []
+    } catch {
+      return []
+    }
+  }
+  // 某个模型实际生效的窗口：用户偏好在允许档位内才采用，否则用该模型自己的默认值
+  const effectiveWindowOf = (m: { contextWindow?: number; contextWindows?: string } | null | undefined): number => {
+    const allowed = windowsOf(m)
+    const pref = myCtx?.contextWindow
+    if (pref && pref > 0 && (!allowed.length || allowed.includes(pref))) return pref
+    const own = Number(m?.contextWindow || 0)
+    return own > 0 ? own : 128000
+  }
   const ctxPct = Math.min(100, Math.round(ctxUsed / ctxWindow * 100))
   const ctxBreakdown = (lastUsage?.contextBreakdown || {}) as Record<string, number>
   const hasMessages = msgs.length > 0
@@ -878,8 +895,7 @@ export default function IndexPage() {
 
               {modelOpen && <div className="model-menu" style={detailPos ? { left: detailPos.left, top: detailPos.top } : undefined}>
                 <div className="model-menu-list">
-                  {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000 }, ...chatModels].map(m => {
-                    const shown = m.contextWindow ?? 128000
+                  {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000, contextWindows: activeModel?.contextWindows }, ...chatModels].map(m => {
                     return <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
                       onMouseMove={() => { if (hoverModel?.id !== m.id) { setHoverModel(m); setCtxLevel3(false) } }}
                       onClick={() => {
@@ -888,7 +904,7 @@ export default function IndexPage() {
                         setModelOpen(false)
                       }}>
                       <span className="model-option-name">{m.name}</span>
-                      <span className="model-option-ctx">{formatWindow(shown)}</span>
+                      <span className="model-option-ctx">{formatWindow(effectiveWindowOf(m))}</span>
                     </div>
                   })}
                 </div>
@@ -900,14 +916,15 @@ export default function IndexPage() {
                     <div className="model-detail-row" onMouseEnter={() => { if (hoverModel.id) setCtxLevel3(true) }}>
                       <span>上下文窗口</span>
                       <span className="model-detail-value">
-                        {formatWindow(ctxWindow)}{hoverModel.id ? ' ›' : ''}
+                        {formatWindow(effectiveWindowOf(hoverModel))}{hoverModel.id ? ' ›' : ''}
                       </span>
                     </div>
                     {!hoverModel.id && <div className="model-detail-hint">默认模型跟随当前激活模型，如需调整请直接修改对应模型。</div>}
                     {ctxLevel3
                       ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
-                        {(myCtx?.contextWindows?.length ? myCtx.contextWindows : (() => { try { const p: number[] = JSON.parse(hoverModel.contextWindows || "[]"); return p.length ? p : [ctxWindow] } catch { return [ctxWindow] } })()).map(n =>
-                          <div key={n} className={'model-ctx-option' + (ctxWindow === n ? ' on' : '')}
+                        {(windowsOf(hoverModel).length ? windowsOf(hoverModel)
+                          : (myCtx?.contextWindows?.length ? myCtx.contextWindows : [effectiveWindowOf(hoverModel)])).map(n =>
+                          <div key={n} className={'model-ctx-option' + (effectiveWindowOf(hoverModel) === n ? ' on' : '')}
                             onClick={() => {
                               if (hoverModel.id) {
                                 void chatApi.updateMyContextWindow(n).then(v => {
@@ -919,7 +936,7 @@ export default function IndexPage() {
                               setCtxLevel3(false)
                             }}>
                             {formatWindow(n)}
-                            {ctxWindow === n && <span>✓</span>}
+                            {effectiveWindowOf(hoverModel) === n && <span>✓</span>}
                           </div>)}
                       </div>
                       : null}

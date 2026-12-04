@@ -91,11 +91,32 @@ public class ChatWindowService {
      * 保存当前用户上下文窗口偏好。
      */
     public boolean saveMyContextWindow(int window) {
-        if (!myContextWindow().contextWindows().contains(window)) {
+        if (!isWindowAllowed(window)) {
             return false;
         }
         userPreferenceStore.saveContextWindowForCurrentUser(window);
         return true;
+    }
+
+    /**
+     * 该档位是否被任一可用对话模型支持。
+     * 偏好是全局的一份，不能只按当前激活模型校验——否则先给 256K 模型选好档位，
+     * 切到 128K 模型再改就一律被拒。
+     */
+    private boolean isWindowAllowed(int window) {
+        try {
+            for (ModelConfig config : modelConfigRepository.findAll()) {
+                if (!"CHAT".equalsIgnoreCase(config.getType()) || !config.isActive() || !config.isEnabled()) {
+                    continue;
+                }
+                if (parseWindowOptions(config.getContextWindows()).contains(window)) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读取模型窗口档位失败：{}", e.getMessage());
+        }
+        return false;
     }
 
     /**
