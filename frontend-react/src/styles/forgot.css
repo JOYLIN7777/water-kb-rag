@@ -1,10 +1,11 @@
   .login-page *{box-sizing:border-box}
   /* 布局由 adapt.css 统一管理 */
   .login-page{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-       background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;
-       -webkit-font-smoothing:antialiased;min-height:100vh}
+       background:var(--bg);color:var(--ink);display:flex;justify-content:center;
+       -webkit-font-smoothing:antialiased;min-height:100vh;padding:32px 16px;box-sizing:border-box}
+  /* 同登录页：用 margin:auto 居中，内容接近视口高度时不会把顶部顶出可视区 */
   .login-wrap{width:100%;max-width:960px;display:grid;grid-template-columns:1fr 1fr;gap:0;
-       background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(16,28,54,.14);margin:24px}
+       background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(16,28,54,.14);margin:auto}
   /* 左侧品牌区：与登录页保持同一套视觉，用户不会觉得跳到了另一个系统 */
   .login-brand{background:linear-gradient(160deg,var(--navy) 0%,var(--navy-2) 55%,#1d2c4a 100%);
        color:#fff;padding:52px 42px;display:flex;flex-direction:column;position:relative;overflow:hidden}
