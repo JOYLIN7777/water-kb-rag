@@ -112,10 +112,30 @@ public class RagChatService {
         int windowTokens = windowService.resolveWindowTokens(modelId);
         String history = promptBuilder.historyChainText(sessionId, parentId, windowTokens);
         boolean bareConfirm = ConversationContextResolver.isBareConfirmation(question);
-        String retrievalQuery = bareConfirm ? ConversationContextResolver.rewriteQuery(question, history) : question;
-        if (bareConfirm && !retrievalQuery.equals(question)) {
+        // 省略主语的追问（"怎么对接""有什么用"）同样不能直接检索：
+        // 单拿几个字去跑向量检索会命中语义相近但与上文无关的文档，模型据此作答就完全跑题。
+        boolean elliptical = !bareConfirm && ConversationContextResolver.isEllipticalFollowUp(question);
+        String retrievalQuery;
+        if (bareConfirm) {
+            retrievalQuery = ConversationContextResolver.rewriteQuery(question, history);
+        } else if (elliptical) {
+            retrievalQuery = ConversationContextResolver.augmentQuery(question, history);
+            if (retrievalQuery.equals(question)) {
+                // 历史裁剪可能为空（窗口小/异常），直接取会话树里的上一问兜底
+                String lastQuestion = promptBuilder.lastUserQuestion(sessionId, parentId);
+                if (lastQuestion != null && !lastQuestion.isBlank() && !lastQuestion.contains(question)) {
+                    retrievalQuery = lastQuestion + " " + question;
+                }
+            }
+        } else {
+            retrievalQuery = question;
+        }
+        if (!retrievalQuery.equals(question)) {
             // 用户问题属业务敏感内容：只记长度，不记原文（排障可用 requestId 关联审计）
-            log.info("简短确认问题，检索词改写：原问题{}字 → 上一轮议题{}字", question.length(), retrievalQuery.length());
+            log.warn("[followup] {} 检索词补全：原问题{}字 → 检索词{}字",
+                    bareConfirm ? "confirm" : "elliptical", question.length(), retrievalQuery.length());
+        } else if (elliptical) {
+            log.warn("[followup] elliptical 追问未能补全，按原问题检索：{}字", question.length());
         }
 
         // ===== 阶段 1：相似度检索 =====
@@ -151,6 +171,13 @@ public class RagChatService {
             systemPrompt += "\n\n【多轮确认】用户刚才的「" + question + "」是在确认上一轮的提议，"
                     + "上一轮议题是「" + retrievalQuery + "」。请基于【历史对话】紧接着完成上一轮答应做的事，"
                     + "不要把它当成独立的新问题，也不要回答「知识库中未找到相关内容」。";
+        } else if (elliptical) {
+            String topic = ConversationContextResolver.lastUserTopic(history);
+            systemPrompt += "\n\n【多轮追问】用户当前问题「" + question + "」省略了主语，承接的是上一轮议题"
+                    + (topic == null ? "" : "「" + topic + "」") + "。"
+                    + "必须沿用【历史对话】里已经讨论的同一主题继续作答，"
+                    + "不要切换到其他文档、其他系统或其他业务领域；"
+                    + "检索片段若与上文主题无关，宁可忽略片段也不要据此改变话题。";
         }
 
         // 前置 sources 事件：前端可展示"本次回答引用了哪些片段"

@@ -56,6 +56,26 @@ public class ChatPromptBuilder {
     }
 
     /**
+     * 取祖先链上最后一条用户提问，用于追问补全的兜底（历史裁剪为空时仍能拿到上一问）。
+     */
+    public String lastUserQuestion(String sessionId, String parentId) {
+        try {
+            List<TreeNode> nodes = parentId == null || parentId.isBlank()
+                    ? historyStore.path(sessionId)
+                    : historyStore.pathTo(sessionId, parentId);
+            for (int i = nodes.size() - 1; i >= 0; i--) {
+                TreeNode n = nodes.get(i);
+                if ("user".equals(n.role()) && n.content() != null && !n.content().isBlank()) {
+                    return n.content().trim();
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读取上一问失败：{}", e.getMessage());
+        }
+        return null;
+    }
+
+    /**
      * 取祖先链文本。
      */
     public String historyChainText(String sessionId, String parentId, int windowTokens) {

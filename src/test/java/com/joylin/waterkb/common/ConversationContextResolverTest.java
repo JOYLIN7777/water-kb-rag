@@ -44,4 +44,40 @@ class ConversationContextResolverTest {
         assertEquals("需要", ConversationContextResolver.rewriteQuery("需要", "（无）"));
         assertEquals("需要", ConversationContextResolver.rewriteQuery("需要", null));
     }
+
+    @Test
+    void recognizesEllipticalFollowUps() {
+        assertTrue(ConversationContextResolver.isEllipticalFollowUp("怎么对接？"));
+        assertTrue(ConversationContextResolver.isEllipticalFollowUp("有什么用"));
+        assertTrue(ConversationContextResolver.isEllipticalFollowUp("具体呢"));
+        assertTrue(ConversationContextResolver.isEllipticalFollowUp("如何配置"));
+    }
+
+    @Test
+    void doesNotTreatFullQuestionsAsElliptical() {
+        assertFalse(ConversationContextResolver.isEllipticalFollowUp(
+                "语音服务调用接口文档有什么接口？有什么用？怎么对接？"));
+        assertFalse(ConversationContextResolver.isEllipticalFollowUp("汛限水位是多少"));
+        assertFalse(ConversationContextResolver.isEllipticalFollowUp(null));
+    }
+
+    @Test
+    void augmentsEllipticalQueryWithPreviousTopic() {
+        String history = "用户：语音服务调用接口文档有什么接口？\n助手：包含登录授权与语音识别接口。\n";
+        assertEquals("语音服务调用接口文档有什么接口？ 怎么对接？",
+                ConversationContextResolver.augmentQuery("怎么对接？", history));
+    }
+
+    @Test
+    void augmentKeepsOriginalWhenNoHistory() {
+        assertEquals("怎么对接？", ConversationContextResolver.augmentQuery("怎么对接？", null));
+        assertEquals("怎么对接？", ConversationContextResolver.augmentQuery("怎么对接？", "（无）"));
+    }
+
+    @Test
+    void lastUserTopicReturnsLatestUserLine() {
+        String history = "用户：第一个问题\n助手：回答\n用户：第二个问题\n助手：回答2\n";
+        assertEquals("第二个问题", ConversationContextResolver.lastUserTopic(history));
+        assertNull(ConversationContextResolver.lastUserTopic(null));
+    }
 }
