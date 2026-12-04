@@ -29,7 +29,51 @@ public final class CitationMatcher {
      */
     private static final double THRESHOLD = 0.08;
 
+    /**
+     * 模型在正文里标注的片段序号：[1]、[2]，兼容全角【1】。
+     */
+    private static final java.util.regex.Pattern MARKER =
+            java.util.regex.Pattern.compile("\\[(\\d{1,2})]|【(\\d{1,2})】");
+
     private CitationMatcher() {
+    }
+
+    /**
+     * 解析回答中标注过的片段序号（1 基），去重并按升序返回。
+     */
+    public static List<Integer> markerIndexes(String answer) {
+        if (answer == null || answer.isBlank()) {
+            return List.of();
+        }
+        java.util.TreeSet<Integer> out = new java.util.TreeSet<>();
+        java.util.regex.Matcher m = MARKER.matcher(answer);
+        while (m.find()) {
+            String num = m.group(1) != null ? m.group(1) : m.group(2);
+            out.add(Integer.parseInt(num));
+        }
+        return new ArrayList<>(out);
+    }
+
+    /**
+     * 优先按模型标注的序号取片段；没有任何有效标注时退回内容重合度反推。
+     */
+    public static List<Document> resolve(List<Document> hits, String answer) {
+        if (hits == null || hits.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> indexes = markerIndexes(answer);
+        if (!indexes.isEmpty()) {
+            List<Document> out = new ArrayList<>();
+            for (Integer index : indexes) {
+                if (index != null && index >= 1 && index <= hits.size()) {
+                    out.add(hits.get(index - 1));
+                }
+            }
+            if (!out.isEmpty()) {
+                return out;
+            }
+        }
+        return cited(hits, answer);
     }
 
     /**
