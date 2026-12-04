@@ -10,7 +10,7 @@ import { useAuthStore } from './store/auth'
 import './styles/legacy.css'
 import './styles/adapt.css'
 
-// 401 刷新失败或刷新无效 → 回登录页（对齐旧版 goLogin）
+// 401 刷新失败或刷新无效 → 回登录页。
 installFetchPatch(() => {
   useAuthStore.getState().reset()
   if (!location.pathname.includes('login.html')) location.href = '/login.html'

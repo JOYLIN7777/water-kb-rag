@@ -1,4 +1,4 @@
-/** 认证会话：与旧版 auth.js 完全相同的 sessionStorage key 与语义 */
+/** 认证会话：access / refresh 令牌的存取与解析。 */
 import { AppError, type CurrentUser, type LoginResult } from '@/types'
 import { logger } from '../lib/logger'
 
@@ -48,7 +48,7 @@ export function clearSession(): void {
 
 export function isLoggedIn(): boolean { return !!(getAccess() || getRefresh()) }
 
-/** 账号级命名空间：切账号后 localStorage 数据不串（对齐旧版 WrkAuth.scope） */
+/** 账号级命名空间：切账号后 localStorage 数据不串。 */
 export function scope(): string {
   const u = getUser()
   return u && u.user ? String(u.user) : 'demo'
@@ -143,7 +143,7 @@ function needAuth(url: string): boolean {
   return u.indexOf('/api/') === 0 && u.indexOf('/api/auth/login') < 0 && u.indexOf('/api/auth/refresh') < 0
 }
 
-/** 全局 fetch 补丁：Bearer、401 并发共用一次刷新、刷新后重试——对齐旧版 */
+/** 全局 fetch 补丁：Bearer、401 并发共用一次刷新、刷新后重试。 */
 export function installFetchPatch(onAuthLost: () => void): void {
   const rawFetch = window.fetch.bind(window)
   window.fetch = async function (input: RequestInfo | URL, options?: RequestInit): Promise<Response> {

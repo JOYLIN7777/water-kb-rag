@@ -164,7 +164,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
             }
           }, ac.signal, modelId, images)
           // 流正常结束但没收到 done 事件 = 服务端提前断流（代理超时等），
-          // 旧实现静默当成功，用户看到截断回答却无提示。
+          // 流被静默截断时不能当成功处理：用户会看到残缺回答却无任何提示。
           if (!streamCompleted && !finished && ai.content.length > 0) {
             setError('回答可能不完整（连接提前结束），请检查后重试')
           }

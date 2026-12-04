@@ -1,9 +1,9 @@
-/** 弹框宽度分档：对齐旧版 modal-box 的 460 / 560(md) / 680(wide) / 820(分片预览) */
+/** 弹框宽度分档：460 / 560(md) / 680(wide) / 820(分片预览)。 */
 import { useRef, useState } from 'react'
 import { Modal } from 'antd'
 import type { ModalProps } from 'antd'
 
-/** 旧版四档宽度（px） */
+/** 四档弹框宽度（px）。 */
 export const MODAL_W = { sm: 460, md: 560, wide: 680, chunk: 820 } as const
 export type ModalSize = keyof typeof MODAL_W
 

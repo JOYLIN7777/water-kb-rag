@@ -1,4 +1,4 @@
-/** 检索对比页：DOM/class 与旧版 search.html 1:1，三路检索 + 用户头 + 权限锁定页 */
+/** 检索对比页：三路检索 + 用户头 + 权限锁定页。 */
 import { useRef, useState } from 'react'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/store/auth'
@@ -33,7 +33,7 @@ export default function SearchPage() {
   const abortRef = useRef<AbortController | null>(null)  // 取消上一次请求，防旧响应覆盖新结果
   const reqSeq = useRef(0)  // 递增序号：只接受最后一次响应的结果
 
-  // 页面级权限守卫：与旧版 guardPerm 一致，不跳走而是显示锁定卡片
+  // 页面级权限守卫：不跳走，显示锁定卡片。
   if (auth.loaded && !auth.has('search:use')) {
     return (
       <>

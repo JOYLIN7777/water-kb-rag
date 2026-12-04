@@ -1,4 +1,4 @@
-/** 问答会话状态：多会话消息隔离，对齐旧版 storeOf(id)/cacheMessages */
+/** 问答会话状态：多会话消息隔离。 */
 import { create } from 'zustand'
 import { chatApi } from '@/api'
 import { normalizeTs, shouldKeepCached, finishedAtFrom } from '@/lib/chatText'
@@ -85,7 +85,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   newSession: () => {
-    // 空会话只作为"当前编辑态"，不进历史列表、不落后端——与旧版一致：提问后才生成会话
+    // 空会话只作为"当前编辑态"，不进历史列表、不落后端：提问后才生成会话
     const id = `session-${Date.now()}`
     set({ currentId: id, messages: [] })
     return id
@@ -179,7 +179,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   reset: () => {
     set({ sessions: [], currentId: '', messages: [], bySession: {}, busyIds: new Set(), aborters: {}, sending: false })
-    // 一次性清理旧版会话缓存：服务端已是唯一数据源，本地残留只会造成"诈尸"/串号
+    // 一次性清理历史遗留的本地会话缓存：服务端已是唯一数据源，本地残留会造成"诈尸"/串号
     try {
       const keys = Object.keys(localStorage)
       keys.filter(k => /:sessions$/.test(k) || /:msgs:/.test(k)).forEach(k => localStorage.removeItem(k))

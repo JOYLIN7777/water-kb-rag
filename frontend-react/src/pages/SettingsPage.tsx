@@ -1,4 +1,4 @@
-/** 设置页：DOM/class 与旧版 settings.html 1:1 */
+/** 设置页。 */
 import { safeGet, safeSet } from '@/lib/storage'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'

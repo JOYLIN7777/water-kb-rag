@@ -1,4 +1,4 @@
-/** 问答页：DOM/class 与旧版 index.html 1:1，流式/引用/分支/草稿隔离全功能 */
+/** 问答页：流式输出、引用卡片、分支、草稿隔离。 */
 import { safeGet, safeSet } from '@/lib/storage'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { marked } from 'marked'
@@ -63,12 +63,12 @@ function fullTime(ts?: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
-/** 千分位：与旧版 fmtInt 一致 */
+/** 千分位格式化。 */
 function fmtInt(n?: number): string {
   return Number(n || 0).toLocaleString('en-US')
 }
 
-/** 本次调用的消耗：主显示"合计 token + 耗时"，明细放 title 悬浮提示（对齐旧版 usageInner） */
+/** 本次调用的消耗：主显示"合计 token + 耗时"，明细放 title 悬浮提示。 */
 function usageInner(u: UsageInfo) {
   const sec = (u.durationMs || 0) / 1000
   const d = sec >= 10 ? Math.round(sec) + 's' : sec.toFixed(1) + 's'
@@ -260,7 +260,7 @@ export default function IndexPage() {
   const jumpListRef = useRef<HTMLDivElement>(null)
   const jumpClickLock = useRef(false)  // 点击跳转后短暂锁定，避免滚动重算覆盖高亮
   // 代码主动滚动标记：只在 scrollBottom 等程序滚动时置位，scroll 事件消费一次即清。
-  // 旧实现反过来用 wheel/touch 标记「用户在滚」+160ms 超时，惯性滚动/拖拽滚动条/键盘翻页
+  // 不能用 wheel/touch 标记「用户在滚」+160ms 超时：惯性滚动/拖拽滚动条/键盘翻页
   // 都不发 wheel 或超时后失效，导致横条不跟随——改为默认跟随、只排除代码滚动。
   const programmaticScroll = useRef(false)
   const jumpHovered = useRef(false)  // 侧栏是否展开（展开时主区滚动要同步列表scrollTop）
@@ -524,8 +524,8 @@ export default function IndexPage() {
   const JUMP_CENTER = 7   // 当前项碰边缘时跳回窗口第8位
   // 防御性 clamp：会话切换/消息数减少时，旧的 jumpWindowStart/jumpActive 可能超出范围，
   // 导致加粗项掉出窗口。注意「只在 current 真跑出窗口时才纠正窗口」——
-  // 旧写法把 jumpStart 恒压到 effectiveJump-JUMP_WINDOW+1，
-  // 结果 current 永远钉在窗口最后一条，滚动时加粗横线根本不移动。
+  // 不能把 jumpStart 恒压到 effectiveJump-JUMP_WINDOW+1，
+  // 否则 current 永远钉在窗口最后一条，滚动时加粗横线根本不移动。
   const effectiveJump = jumpActive >= 0 && jumpActive < userMsgs.length ? jumpActive : userMsgs.length - 1
   let jumpStart = Math.max(0, Math.min(jumpWindowStart, Math.max(0, userMsgs.length - JUMP_WINDOW)))
   if (effectiveJump < jumpStart) jumpStart = effectiveJump

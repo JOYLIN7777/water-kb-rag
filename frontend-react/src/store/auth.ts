@@ -1,4 +1,4 @@
-/** 认证与权限状态：单一数据源，对齐旧版 Shell.hasPermission */
+/** 认证与权限状态：单一数据源。 */
 import { create } from 'zustand'
 import { authApi } from '@/api'
 import { http } from '@/api/http'
@@ -16,7 +16,7 @@ interface AuthState {
   loading: boolean
   has: (perm: string | undefined) => boolean
   isAdmin: () => boolean
-  /** 角色码 → 中文名（对齐旧版 gl()：优先服务端角色定义，回落原码） */
+  /** 角色码 → 中文名：优先服务端角色定义，回落原码。 */
   groupLabel: (code: string) => string
   loadPermissions: () => Promise<PermissionsResponse | null>
   landingPage: () => string

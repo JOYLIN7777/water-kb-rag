@@ -1,4 +1,4 @@
-/** 角色权限勾选树：若依风格三级（目录 → 菜单 → 按钮），父子联动 + 折叠，对齐旧版 permEditor */
+/** 角色权限勾选树：三级（目录 → 菜单 → 按钮），父子联动 + 折叠。 */
 import { useMemo, useState } from 'react'
 import '@/styles/admin.css'
 
