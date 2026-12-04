@@ -28,6 +28,16 @@ interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?
 function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
   let clean = stripFollowUpBlock(text)
+  // 围栏代码块先摘出来自己渲染：后续的 URL/表格/角标正则会误伤代码内容，
+  // 且部分模型写「```json」后不换行，marked 认不出围栏，统一自行接管更稳。
+  const blocks: string[] = []
+  clean = clean.replace(/```([\w+-]*)[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang: string, code: string) => {
+    blocks.push(renderCodeBlock(lang.trim(), code))
+    return `@@CODE_BLOCK_${blocks.length - 1}@@`
+  })
+  // 模型偶尔输出空的引用括号（【】【】），没有任何指向，直接清掉；
+  // 半角 [] 保留——正文里的数组字面量与任务列表都可能合法使用
+  clean = clean.replace(/【\s*】/g, '')
   // 模型偶尔在正文裸写「片段1」当主语（如"片段1指出…"），这类内部编号不展示给用户。
   // 用负向后顾/前瞻排除「（片段N）」这种括号形式，留给下面的角标转换处理。
   clean = clean.replace(/片段\d+(?:[、,，]\s*片段\d+)*/g, (m, offset: number, full: string) => {
@@ -59,28 +69,31 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
     clean = clean.replace(/(?:\[\d{1,2}\])+/g, '')
   }
   const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
-  const safe = DOMPurify.sanitize(markSuggestions(decorateCodeBlocks(html)))
+  const safe = DOMPurify.sanitize(markSuggestions(html))
+  // 还原代码块：占位符可能被 marked 包进 <p>，一并替换掉避免出现空段落
+  const withCode = safe.replace(/(?:<p[^>]*>)?@@CODE_BLOCK_(\d+)@@(?:<\/p>)?/g,
+    (_m, i: string) => blocks[Number(i)] || '')
   // 所有链接新标签页打开；rel 防止 opener 被滥用
-  return safe.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
+  return withCode.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
     /target=/i.test(attrs) ? `<a ${attrs}>` : `<a ${attrs} target="_blank" rel="noopener noreferrer">`)
 }
 
 /**
- * 代码块装饰：加语言标签与行号，JSON 额外做字段/字符串/数字/字面量着色。
- * 不引第三方高亮库，避免为中文场景引入几百 KB 依赖；四类 token 足够读 JSON。
+ * 代码块渲染：HTML 转义 + 行号 + JSON 四类 token 着色。
+ * 自行接管而不是依赖 marked 的 code renderer，保证模型写法不规范时也能正确显示。
  */
-function decorateCodeBlocks(html: string): string {
-  return html.replace(
-    /<pre><code class="language-([\w+-]+)">([\s\S]*?)<\/code><\/pre>/g,
-    (_m, lang: string, code: string) => {
-      const lines = code.replace(/\n$/, '').split('\n')
-      const numbered = lines
-        .map(line => `<span class="code-line">${lang === 'json' ? jsonTokens(line) : line}</span>`)
-        .join('')
-      return `<div class="code-block"><div class="code-head"><span>${lang}</span></div>`
-        + `<pre><code class="language-${lang}">${numbered}</code></pre></div>`
-    },
-  )
+function renderCodeBlock(lang: string, code: string): string {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const language = (lang || 'text').toLowerCase()
+  const lines = code.replace(/\n$/, '').split('\n')
+  const body = lines
+    .map(line => {
+      const safeLine = esc(line)
+      return `<span class="code-line">${language === 'json' ? jsonTokens(safeLine) : safeLine}</span>`
+    })
+    .join('')
+  return `<div class="code-block"><div class="code-head"><span>${esc(language)}</span></div>`
+    + `<pre><code class="language-${esc(language)}">${body}</code></pre></div>`
 }
 
 /** JSON 行内着色：键、字符串、数字、true/false/null 四类。 */
