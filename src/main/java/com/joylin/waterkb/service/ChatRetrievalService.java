@@ -58,6 +58,13 @@ public class ChatRetrievalService {
      * @param rerankQuery    用于判分（追问时应是补全后的完整意图，语义更完整）
      */
     public List<Document> retrieve(String retrievalQuery, String rerankQuery) {
+        return retrieve(retrievalQuery, rerankQuery, false);
+    }
+
+    /**
+     * @param wideRecall 列举型问题传 true，重排时放宽阈值并多留片段
+     */
+    public List<Document> retrieve(String retrievalQuery, String rerankQuery, boolean wideRecall) {
         try {
             // 多召回一些候选，交给重排裁剪：召回只负责「不漏」，重排负责「不错」
             List<Document> result = vectorStore.similaritySearch(SearchRequest.builder()
@@ -67,7 +74,7 @@ public class ChatRetrievalService {
                     .build());
             List<Document> recalled = result == null ? List.of() : result;
             if (rerankService.enabled()) {
-                return rerankService.rerank(rerankQuery == null ? retrievalQuery : rerankQuery, recalled);
+                return rerankService.rerank(rerankQuery == null ? retrievalQuery : rerankQuery, recalled, wideRecall);
             }
             return trimWeakHits(recalled);
         } catch (Exception e) {

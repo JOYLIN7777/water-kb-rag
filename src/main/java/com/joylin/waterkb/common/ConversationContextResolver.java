@@ -23,6 +23,25 @@ public final class ConversationContextResolver {
     }
 
     /**
+     * 列举型提问：要求把「有哪些/分别是什么」全部列出来。
+     * 这类问题单看某一片段都能回答一小部分，但 rerank 会认为「只讲一个接口的片段回答不全」
+     * 而给低分，最终只剩一条——必须放宽召回，先把相关片段全拿上来再让模型汇总。
+     */
+    private static final Pattern ENUMERATION = Pattern.compile(
+            "有哪些|有什么|哪些|分别|各自|全部|所有|列出|列举|对应的?(入参|出参|参数|字段|接口)|"
+                    + "几个接口|多少个接口|都是什么|是什么");
+
+    /**
+     * 是否为列举型提问。
+     */
+    public static boolean isEnumerationQuestion(String question) {
+        if (question == null) {
+            return false;
+        }
+        return ENUMERATION.matcher(question).find();
+    }
+
+    /**
      * 该问题是否需要借助上一轮上下文才能理解。
      * 判据是句子的信息量（长度）与句法形式（疑问词开头），不再枚举「需要/继续/展开」等同义词——
      * 任何 6 字以内的句子都缺乏独立主语，任何以疑问词开头的短句都省略了被问对象。

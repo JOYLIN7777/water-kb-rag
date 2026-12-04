@@ -153,7 +153,10 @@ public class RagChatService {
         String rerankQuery = needsCtx && lastQuestion != null && !lastQuestion.isBlank()
                 ? lastQuestion + " " + question
                 : retrievalQuery;
-        final List<Document> hits = retrieval.retrieve(retrievalQuery, rerankQuery);
+        // 列举型问题（「有哪些接口」「分别是什么」）需要宽召回：
+        // 每个片段只讲一个接口，严格重排会把它们全部判为回答不全而丢弃
+        final boolean enumerate = ConversationContextResolver.isEnumerationQuestion(question);
+        final List<Document> hits = retrieval.retrieve(retrievalQuery, rerankQuery, enumerate);
 
         // ===== 阶段 2：拼装知识库上下文 =====
         // "有哪些文档"是元问题：语义检索只会命中少数最相关切片，回答会漏掉大部分文件。
