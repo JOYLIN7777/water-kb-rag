@@ -386,15 +386,15 @@ public class RagChatService {
     /**
      * 当前用户上下文窗口偏好。
      */
-    public ContextWindowVO myContextWindow() {
-        return windowService.myContextWindow();
+    public ContextWindowVO myContextWindow(Long modelId) {
+        return windowService.myContextWindow(modelId);
     }
 
     /**
-     * 保存当前用户上下文窗口偏好。
+     * 保存当前用户在指定模型下的上下文窗口偏好。
      */
-    public boolean saveMyContextWindow(int window) {
-        return windowService.saveMyContextWindow(window);
+    public boolean saveMyContextWindow(Long modelId, int window) {
+        return windowService.saveMyContextWindow(modelId, window);
     }
 
     private ServerSentEvent<String> sse(String event, String data) {

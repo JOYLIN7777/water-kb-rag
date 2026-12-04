@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 上下文窗口偏好服务。
+ * 上下文窗口偏好服务：按「用户 + 模型」隔离，互不影响。
  */
 @Service
 public class ChatWindowService {
@@ -40,83 +40,80 @@ public class ChatWindowService {
     }
 
     /**
-     * 取本次对话生效的上下文窗口。
+     * 取本次对话生效的上下文窗口：该用户在该模型下的偏好，未设置则用模型自身默认值。
      */
     public int resolveWindowTokens(Long modelId) {
-        List<Integer> allowed = List.of();
+        ModelConfig config = resolveConfig(modelId);
+        List<Integer> allowed = allowedOf(config);
         try {
-            ModelConfig config = modelId == null
-                    ? modelConfigRepository.findActive("CHAT")
-                    : modelConfigRepository.findById(modelId);
-            if (config != null) {
-                allowed = parseWindowOptions(config.getContextWindows());
-            }
-        } catch (Exception e) {
-            log.warn("读取模型窗口档位失败：{}", e.getMessage());
-        }
-        try {
-            Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
+            Integer pref = userPreferenceStore.getContextWindowForCurrentUser(modelId);
             if (pref != null && pref > 0 && (allowed.isEmpty() || allowed.contains(pref))) {
                 return pref;
             }
         } catch (Exception e) {
             log.warn("读取窗口偏好失败：{}", e.getMessage());
         }
-        return UserPreferenceStore.DEFAULT_CONTEXT_WINDOW;
+        return defaultOf(config);
     }
 
     /**
-     * 当前用户上下文窗口偏好及可选档位。
+     * 指定模型下当前用户的窗口偏好及可选档位。
      */
-    public ContextWindowVO myContextWindow() {
-        List<Integer> allowed = List.of();
-        try {
-            ModelConfig config = modelConfigRepository.findActive("CHAT");
-            if (config != null) {
-                allowed = parseWindowOptions(config.getContextWindows());
-            }
-        } catch (Exception e) {
-            log.warn("读取模型窗口档位失败：{}", e.getMessage());
-        }
+    public ContextWindowVO myContextWindow(Long modelId) {
+        ModelConfig config = resolveConfig(modelId);
+        List<Integer> allowed = allowedOf(config);
         if (allowed.isEmpty()) {
             allowed = FALLBACK_WINDOWS;
         }
-        Integer pref = userPreferenceStore.getContextWindowForCurrentUser();
+        Integer pref = null;
+        try {
+            pref = userPreferenceStore.getContextWindowForCurrentUser(modelId);
+        } catch (Exception e) {
+            log.warn("读取窗口偏好失败：{}", e.getMessage());
+        }
         boolean hasPref = pref != null && pref > 0 && allowed.contains(pref);
-        return new ContextWindowVO(
-                hasPref ? pref : UserPreferenceStore.DEFAULT_CONTEXT_WINDOW, allowed, !hasPref);
+        return new ContextWindowVO(hasPref ? pref : defaultOf(config), allowed, !hasPref);
     }
 
     /**
-     * 保存当前用户上下文窗口偏好。
+     * 保存当前用户在指定模型下的窗口偏好；档位必须是该模型允许的值。
      */
-    public boolean saveMyContextWindow(int window) {
-        if (!isWindowAllowed(window)) {
+    public boolean saveMyContextWindow(Long modelId, int window) {
+        ModelConfig config = resolveConfig(modelId);
+        if (!allowedOf(config).contains(window)) {
             return false;
         }
-        userPreferenceStore.saveContextWindowForCurrentUser(window);
+        userPreferenceStore.saveContextWindowForCurrentUser(modelId, window);
         return true;
     }
 
     /**
-     * 该档位是否被任一可用对话模型支持。
-     * 偏好是全局的一份，不能只按当前激活模型校验——否则先给 256K 模型选好档位，
-     * 切到 128K 模型再改就一律被拒。
+     * 解析模型配置：null 表示当前激活模型。
      */
-    private boolean isWindowAllowed(int window) {
+    private ModelConfig resolveConfig(Long modelId) {
         try {
-            for (ModelConfig config : modelConfigRepository.findAll()) {
-                if (!"CHAT".equalsIgnoreCase(config.getType()) || !config.isActive() || !config.isEnabled()) {
-                    continue;
-                }
-                if (parseWindowOptions(config.getContextWindows()).contains(window)) {
-                    return true;
-                }
-            }
+            return modelId == null
+                    ? modelConfigRepository.findActive("CHAT")
+                    : modelConfigRepository.findById(modelId);
         } catch (Exception e) {
-            log.warn("读取模型窗口档位失败：{}", e.getMessage());
+            log.warn("读取模型配置失败：{}", e.getMessage());
+            return null;
         }
-        return false;
+    }
+
+    /**
+     * 该模型允许的窗口档位。
+     */
+    private List<Integer> allowedOf(ModelConfig config) {
+        return config == null ? List.of() : parseWindowOptions(config.getContextWindows());
+    }
+
+    /**
+     * 该模型未设置偏好时的默认窗口：优先模型自身配置，缺失才回落到系统默认。
+     */
+    private int defaultOf(ModelConfig config) {
+        int own = config == null || config.getContextWindow() == null ? 0 : config.getContextWindow();
+        return own > 0 ? own : UserPreferenceStore.DEFAULT_CONTEXT_WINDOW;
     }
 
     /**

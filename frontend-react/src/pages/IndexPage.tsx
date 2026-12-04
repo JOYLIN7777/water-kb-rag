@@ -1,6 +1,6 @@
 /** 问答页：流式输出、引用卡片、分支、草稿隔离。 */
 import { safeGet, safeSet } from '@/lib/storage'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { message } from 'antd'
@@ -247,8 +247,24 @@ export default function IndexPage() {
   const imageInput = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [attachImages, setAttachImages] = useState<string[]>([])
-  // 当前用户自己的上下文窗口偏好（per-user，不影响其他用户）
-  const [myCtx, setMyCtx] = useState<{ contextWindow: number; contextWindows: number[] } | null>(null)
+  // 按模型缓存的窗口偏好：key 为模型 id（'active' 表示当前激活模型）
+  const [myCtxByModel, setMyCtxByModel] = useState<
+    Record<string, { contextWindow: number; contextWindows: number[] }>
+  >({})
+  /** 当前模型下该用户的窗口偏好；未拉取到则为 null，由模型默认值兜底 */
+  const myCtx = myCtxByModel[modelId ? String(modelId) : 'active'] ?? null
+  /** 拉取指定模型的窗口偏好并缓存；切换模型或首次悬停时调用 */
+  const loadWindowPref = useCallback((id?: number | null) => {
+    const key = id ? String(id) : 'active'
+    void chatApi.myContextWindow(id)
+      .then(v => setMyCtxByModel(prev => ({
+        ...prev,
+        [key]: { contextWindow: v.contextWindow, contextWindows: v.contextWindows },
+      })))
+      .catch(() => { /* 取不到就用模型默认值，不影响问答 */ })
+  }, [])
+  // 切换模型后重新拉该模型自己的偏好（不同模型互不影响）
+  useEffect(() => { loadWindowPref(modelId) }, [modelId, loadWindowPref])
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
   const [sliderDraft, setSliderDraft] = useState<number | null>(null)
   const sliderCommittingRef = useRef(false)  // 同步防重：三重事件提交只发一次请求
@@ -360,10 +376,7 @@ export default function IndexPage() {
       // 推荐词/模型列表/格式列表都是非关键数据，并行拉取不阻塞首屏渲染。
       await chat.bootstrap()
       void chat.loadSuggestions()
-      // 拉当前用户自己的上下文窗口偏好（per-user），失败就用模型默认
-      void chatApi.myContextWindow()
-        .then(v => setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows }))
-        .catch(() => setMyCtx(null))
+      // 窗口偏好由下面的 modelId 变化 effect 统一加载
       // 所有角色都能拿可选模型列表；可选哪些由管理员在模型设置里配置
       void http.get<Array<{ id: number; name: string; model: string; active?: boolean; isDefault?: boolean; contextWindow?: number; contextWindows?: string }>>('/api/chat/models')
         .then(list => setChatModels((Array.isArray(list) ? list : [])
@@ -513,10 +526,10 @@ export default function IndexPage() {
       return []
     }
   }
-  // 某个模型实际生效的窗口：用户偏好在允许档位内才采用，否则用该模型自己的默认值
-  const effectiveWindowOf = (m: { contextWindow?: number; contextWindows?: string } | null | undefined): number => {
+  // 某个模型实际生效的窗口：该模型的用户偏好在允许档位内才采用，否则用该模型自己的默认值
+  const effectiveWindowOf = (m: { id?: number; contextWindow?: number; contextWindows?: string } | null | undefined): number => {
     const allowed = windowsOf(m)
-    const pref = myCtx?.contextWindow
+    const pref = myCtxByModel[m?.id ? String(m.id) : 'active']?.contextWindow
     if (pref && pref > 0 && (!allowed.length || allowed.includes(pref))) return pref
     const own = Number(m?.contextWindow || 0)
     return own > 0 ? own : 128000
@@ -861,8 +874,11 @@ export default function IndexPage() {
                       const target = steps[sliderDraft]
                       setSliderDraft(null)
                       if (target === ctxWindow) { sliderCommittingRef.current = false; return }
-                      void chatApi.updateMyContextWindow(target).then(v => {
-                        setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows })
+                      void chatApi.updateMyContextWindow(target, m.id).then(v => {
+                        setMyCtxByModel(prev => ({
+                          ...prev,
+                          [String(m.id)]: { contextWindow: v.contextWindow, contextWindows: v.contextWindows },
+                        }))
                         message.success('已设为 ' + formatWindow(target))
                       }).catch((err: unknown) => message.error('调整失败：' + errMsg(err)))
                         .finally(() => { sliderCommittingRef.current = false })
@@ -897,7 +913,14 @@ export default function IndexPage() {
                 <div className="model-menu-list">
                   {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000, contextWindows: activeModel?.contextWindows }, ...chatModels].map(m => {
                     return <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
-                      onMouseMove={() => { if (hoverModel?.id !== m.id) { setHoverModel(m); setCtxLevel3(false) } }}
+                      onMouseMove={() => {
+                        if (hoverModel?.id !== m.id) {
+                          setHoverModel(m)
+                          setCtxLevel3(false)
+                          // 悬停即预取该模型的偏好，卡片与档位才不会显示成别的模型的值
+                          if (m.id) loadWindowPref(m.id)
+                        }
+                      }}
                       onClick={() => {
                         setModelId(m.id || null)
                         safeSet('wrk_chat_model', m.id ? String(m.id) : '')
@@ -926,12 +949,16 @@ export default function IndexPage() {
                           : (myCtx?.contextWindows?.length ? myCtx.contextWindows : [effectiveWindowOf(hoverModel)])).map(n =>
                           <div key={n} className={'model-ctx-option' + (effectiveWindowOf(hoverModel) === n ? ' on' : '')}
                             onClick={() => {
-                              if (hoverModel.id) {
-                                void chatApi.updateMyContextWindow(n).then(v => {
-                                  setMyCtx({ contextWindow: v.contextWindow, contextWindows: v.contextWindows })
+                              const mid = hoverModel.id
+                              if (mid) {
+                                void chatApi.updateMyContextWindow(n, mid).then(v => {
+                                  setMyCtxByModel(prev => ({
+                                    ...prev,
+                                    [String(mid)]: { contextWindow: v.contextWindow, contextWindows: v.contextWindows },
+                                  }))
                                   setHoverModel(prev => prev ? { ...prev, contextWindow: n } : prev)
                                   message.success('上下文窗口已更新')
-                                }).catch((e: unknown) => message.error('更新失败：' + errMsg(e)))
+                                }).catch((err: unknown) => message.error('更新失败：' + errMsg(err)))
                               }
                               setCtxLevel3(false)
                             }}>
