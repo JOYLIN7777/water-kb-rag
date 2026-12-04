@@ -86,6 +86,14 @@ public class RagRerankService {
      * @return 相关片段，按得分降序；任何异常都退回原顺序，不影响主流程
      */
     public List<Document> rerank(String query, List<Document> hits) {
+        return rerank(query, hits, false);
+    }
+
+    /**
+     * @param wideRecall 列举型问题传 true：放宽阈值并多留片段，
+     *                   否则「只讲一个接口的片段」会被判为回答不全而全部丢弃
+     */
+    public List<Document> rerank(String query, List<Document> hits, boolean wideRecall) {
         if (!enabled || hits == null || hits.size() <= 1 || apiKey == null || apiKey.isBlank()) {
             return hits == null ? List.of() : hits;
         }
@@ -103,7 +111,7 @@ public class RagRerankService {
                 log.warn("重排接口返回 {}，沿用召回顺序：{}", response.statusCode(), abbreviate(response.body()));
                 return hits;
             }
-            return applyScores(response.body(), hits);
+            return applyScores(response.body(), hits, wideRecall);
         } catch (Exception e) {
             log.warn("重排失败，沿用召回顺序：{}", e.getMessage());
             return hits;
@@ -135,7 +143,7 @@ public class RagRerankService {
     /**
      * 解析打分结果并裁剪。
      */
-    private List<Document> applyScores(String body, List<Document> hits) throws Exception {
+    private List<Document> applyScores(String body, List<Document> hits, boolean wideRecall) throws Exception {
         JsonNode results = objectMapper.readTree(body).path("output").path("results");
         if (!results.isArray() || results.isEmpty()) {
             log.warn("重排结果为空，沿用召回顺序");
@@ -157,7 +165,7 @@ public class RagRerankService {
         // 双阈值：绝对阈值挡整体无关，相对阈值挡「沾边的陪跑项」
         // （同一问题下，只出现通用词的文档常拿到首条一半左右的分数，靠相对线才能挡掉）
         double topScore = scored.get(0).getValue();
-        double floor = Math.max(threshold, topScore * RELATIVE_FLOOR);
+        double floor = wideRecall ? Math.min(threshold, 0.02) : Math.max(threshold, topScore * RELATIVE_FLOOR);
         List<Document> out = new ArrayList<>();
         for (Map.Entry<Document, Double> entry : scored) {
             if (entry.getValue() < floor) {
@@ -169,7 +177,7 @@ public class RagRerankService {
                 continue;
             }
             out.add(candidate);
-            if (out.size() >= props.getTopK()) {
+            if (out.size() >= (wideRecall ? Math.max(props.getTopK(), 15) : props.getTopK())) {
                 break;
             }
         }
