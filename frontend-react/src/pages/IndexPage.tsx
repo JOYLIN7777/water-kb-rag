@@ -28,18 +28,19 @@ interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?
 function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
   let clean = stripFollowUpBlock(text)
-  // 围栏代码块先摘出来：URL/表格/角标正则会在代码内容上误伤。
-  // 处理完再还原成标准围栏交给 marked，由 renderer.code 统一渲染——
-  // 不直接塞 HTML 占位符，避免 marked/DOMPurify 把标签再次转义成可见文本。
-  const blocks: Array<{ lang: string; code: string }> = []
+  // 围栏代码块先摘出来，直接生成最终 HTML 存起来，正文只留纯字母占位符。
+  // 三个原因：① 避免 URL/表格/角标正则误伤代码内容；
+  //          ② 占位符必须纯字母——带 @ % _ 的写法会被 markdown/净化器改写；
+  //          ③ 代码块 HTML 在净化之后插入，不经过 marked 与 DOMPurify 的二次加工。
+  const blocks: string[] = []
   clean = clean.replace(/```([\w+-]*)[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang: string, code: string) => {
-    blocks.push({ lang: lang.trim(), code })
-    return `%%%CODE${blocks.length - 1}%%%`
+    blocks.push(renderCodeBlock(lang.trim(), code))
+    return 'CODEBLOCKPLACEHOLDER' + (blocks.length - 1) + 'END'
   })
   // 模型偶尔输出空的引用括号（【】【】），没有任何指向，直接清掉；
   // 半角 [] 保留——正文里的数组字面量与任务列表都可能合法使用。
   // 括号里可能夹全角空格/零宽字符，\\s 覆盖不到零宽，单独列出来。
-  clean = clean.replace(/【[\s\u3000\u200b\u200c\u200d\ufeff]*】/g, '')
+  clean = clean.replace(/【[\s\u3000\u2000-\u200F\uFEFF]*】/g, '')
   // 模型偶尔在正文裸写「片段1」当主语（如"片段1指出…"），这类内部编号不展示给用户。
   // 用负向后顾/前瞻排除「（片段N）」这种括号形式，留给下面的角标转换处理。
   clean = clean.replace(/片段\d+(?:[、,，]\s*片段\d+)*/g, (m, offset: number, full: string) => {
@@ -70,22 +71,16 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
     // 没有可对应的引用来源时，裸编号没有意义，直接去掉
     clean = clean.replace(/(?:\[\d{1,2}\])+/g, '')
   }
-  // 把占位符还原成标准围栏，交给 marked 的 renderer.code 处理
-  const restored = clean.replace(/%%%CODE(\d+)%%%/g, (_m, i: string) => {
-    const block = blocks[Number(i)]
-    if (!block) return ''
-    return '```' + block.lang + '\n' + block.code + '\n```'
-  })
-  const renderer = new marked.Renderer()
-  renderer.code = ({ text, lang }) => renderCodeBlock(lang || 'text', text)
-  const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(restored))),
-    { breaks: true, renderer }) as string
+  const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
   const safe = DOMPurify.sanitize(markSuggestions(html))
+    // 净化后把代码块 HTML 插回来：内容已自行转义，不会引入外部脚本
+    .replace(/(?:<p[^>]*>)?CODEBLOCKPLACEHOLDER(\d+)END(?:<\/p>)?/g,
+      (_m, i: string) => blocks[Number(i)] || '')
   // 所有链接新标签页打开；rel 防止 opener 被滥用
   return safe.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
     /target=/i.test(attrs) ? `<a ${attrs}>` : `<a ${attrs} target="_blank" rel="noopener noreferrer">`)
     // 最终输出再兜底清一次空括号：模型可能把括号写在标点或加粗边界上，前面那轮未必覆盖
-    .replace(/【[\s\u3000\u200b\u200c\u200d\ufeff]*】/g, '')
+    .replace(/【[\s\u3000\u2000-\u200F\uFEFF]*】/g, '')
 }
 
 /**
@@ -98,26 +93,39 @@ function renderCodeBlock(lang: string, code: string): string {
   const language = (lang || 'text').toLowerCase()
   const lines = code.replace(/\n$/, '').split('\n')
   const body = lines
-    .map(line => {
+    .map((line, i) => {
       const safeLine = esc(line)
-      return `<span class="code-line">${language === 'json' ? jsonTokens(safeLine) : safeLine}</span>`
+      const colored = language === 'json' ? jsonTokens(safeLine) : safeLine
+      // 行号用内联样式固定宽度，避免依赖 counter 与外部 CSS
+      return `<span style="display:block;white-space:pre;padding-left:2.6em;position:relative">`
+        + `<span style="position:absolute;left:0;width:1.8em;text-align:right;color:#42536f;user-select:none">${i + 1}</span>`
+        + colored + `</span>`
     })
     .join('')
-  return `<div class="code-block"><div class="code-head"><span>${esc(language)}</span></div>`
-    + `<pre><code class="language-${esc(language)}">${body}</code></pre></div>`
+  return `<div style="border:1px solid #1f2a44;border-radius:9px;overflow:hidden;margin:11px 0;background:#111c33">`
+    + `<div style="padding:6px 12px;background:#16233d;border-bottom:1px solid #1f2a44;`
+    + `font-size:11px;color:#8fa3c8;letter-spacing:.4px">${esc(language)}</div>`
+    + `<pre style="margin:0;padding:11px 14px 13px;color:#dbe4f5;overflow-x:auto;`
+    + `font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.65">`
+    + body + `</pre></div>`
 }
 
-/** JSON 行内着色：键、字符串、数字、true/false/null 四类。 */
+/** JSON 行内着色：键、字符串、数字、true/false/null 四类。
+ *  全部用内联颜色而不是 class：净化器或样式作用域一旦变化，class 方案会退化成
+ *  纯文本甚至把标签当内容显示，内联样式最稳。 */
+const J_KEY = 'color:#7dc4ff'
+const J_STR = 'color:#a5e8a0'
+const J_NUM = 'color:#ffc46b'
+const J_LIT = 'color:#ff8fa3'
+
 function jsonTokens(line: string): string {
   return line
-    // key：引号包裹且后面跟冒号
-    .replace(/"([^"]*)"(\s*:)/g, '<i class="j-key">"$1"</i>$2')
-    // 字符串值：冒号后的引号内容
-    .replace(/:\s*"([^"]*)"/g, (_m, v: string) => `: <i class="j-str">"${v}"</i>`)
-    // 数组/裸字符串里的引号内容（未被上面匹配的）
-    .replace(/(?<!<i class="j-str">)"([^"<>]*)"(?!<\/i>)/g, '<i class="j-str">"$1"</i>')
-    .replace(/\b(true|false|null)\b/g, '<i class="j-lit">$1</i>')
-    .replace(/(:\s*)(-?\d+(?:\.\d+)?)\b/g, '$1<i class="j-num">$2</i>')
+    .replace(/"([^"]*)"(\s*:)/g, `<span style="${J_KEY}">"$1"</span>$2`)
+    .replace(/:\s*"([^"]*)"/g, (_m, v: string) => `: <span style="${J_STR}">"${v}"</span>`)
+    .replace(/(?<!<span style="color:#a5e8a0">)"([^"<>]*)"(?!<\/span>)/g,
+      `<span style="${J_STR}">"$1"</span>`)
+    .replace(/\b(true|false|null)\b/g, `<span style="${J_LIT}">$1</span>`)
+    .replace(/(:\s*)(-?\d+(?:\.\d+)?)\b/g, `$1<span style="${J_NUM}">$2</span>`)
 }
 
 /** 问答时间统一显示完整年月日时分秒：提问在气泡上方、回答在卡片头部，层级分明 */
