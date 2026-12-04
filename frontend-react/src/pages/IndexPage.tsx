@@ -32,8 +32,10 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 三个原因：① 避免 URL/表格/角标正则误伤代码内容；
   //          ② 占位符必须纯字母——带 @ % _ 的写法会被 markdown/净化器改写；
   //          ③ 代码块 HTML 在净化之后插入，不经过 marked 与 DOMPurify 的二次加工。
+  // 结尾允许是 ``` 或文本末尾：流式输出时围栏还没闭合，也要先把代码块框架渲染出来，
+  // 让内容逐字填进编辑器，而不是等整段结束才突然变成一个块。
   const blocks: string[] = []
-  clean = clean.replace(/```([\w+-]*)[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang: string, code: string) => {
+  clean = clean.replace(/```([\w+-]*)[ \t]*\r?\n?([\s\S]*?)(?:```|$)/g, (_m, lang: string, code: string) => {
     blocks.push(renderCodeBlock(lang.trim(), code))
     return 'CODEBLOCKPLACEHOLDER' + (blocks.length - 1) + 'END'
   })
