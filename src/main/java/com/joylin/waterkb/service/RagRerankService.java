@@ -36,7 +36,7 @@ public class RagRerankService {
     /**
      * 相对分数下限：低于首条该比例的片段视为陪跑项。
      */
-    private static final double RELATIVE_FLOOR = 0.55;
+    private static final double RELATIVE_FLOOR = 0.35;
 
     private final ObjectMapper objectMapper;
     private final RagProperties props;
@@ -173,9 +173,11 @@ public class RagRerankService {
                 break;
             }
         }
-        if (out.isEmpty()) {
-            // 全部低于阈值：宁可返回空让上层拒答，也不要把弱相关片段塞给模型
-            log.info("重排后无片段达到阈值 {}，本次不带知识库上下文", threshold);
+        if (out.isEmpty() && !scored.isEmpty()) {
+            // 全部低于阈值时保留最高分的一条：完全不给上下文会直接触发拒答，
+            // 而「有片段但可能不够全」至少在回答里能把话说清楚，再由引用归因决定展示哪些
+            out.add(scored.get(0).getKey());
+            log.info("重排后无片段达到阈值 {}，保留最高分片段兜底", threshold);
         }
         return out;
     }

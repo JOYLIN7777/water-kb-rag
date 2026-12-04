@@ -52,10 +52,24 @@ public class EsHybridSearchService {
     }
 
     public List<Document> search(String question, Mode mode) {
+        return search(question, mode, props.getTopK());
+    }
+
+    /**
+     * 指定返回条数的检索。
+     * 上层（RAG 问答）会按自己的召回规模传 topK，不能一律用 EsProperties 的默认值，
+     * 否则「文档被切成十几片、问题要跨多片回答」的场景永远只能拿到寥寥几条。
+     */
+    public List<Document> search(String question, int topK) {
+        return search(question, Mode.HYBRID, topK);
+    }
+
+    public List<Document> search(String question, Mode mode, int topK) {
         try {
             String filter = buildPermissionFilter();
             // RRF 的候选窗口要比最终 Top-K 大，否则融合后可选范围不足
-            int window = Math.max(props.getTopK() * 4, 20);
+            int limit = topK > 0 ? topK : props.getTopK();
+            int window = Math.max(limit * 4, 20);
             switch (mode) {
                 case BM25 -> {
                     return parseHits(es.search(props.getIndex(), buildBm25Dsl(question, filter, window)));
@@ -68,7 +82,7 @@ public class EsHybridSearchService {
                     float[] vector = embeddingModel.embed(question);
                     List<Document> bm25 = parseHits(es.search(props.getIndex(), buildBm25Dsl(question, filter, window)));
                     List<Document> knn = parseHits(es.search(props.getIndex(), buildKnnDsl(vector, filter, window)));
-                    return rrfFuse(bm25, knn);
+                    return rrfFuse(bm25, knn, limit);
                 }
                 default -> throw BizException.badRequest("未知检索模式：" + mode);
             }
@@ -101,9 +115,12 @@ public class EsHybridSearchService {
      * 纯向量 DSL：ES 8.13 的 knn 是顶层字段，不能塞进 query。
      */
     String buildKnnDsl(float[] vector, String filter, int window) {
+        // ES 要求 num_candidates >= k，否则整个请求 400。
+        // 上层传大 topK 时窗口会被放大到几百，这里必须跟着抬，不能用固定默认值。
+        int candidates = Math.max(props.getKnnCandidates(), window);
         return "{\"size\":" + window + ",\"knn\":{\"field\":\"embedding\",\"query_vector\":["
                 + joinVector(vector) + "],\"k\":" + window + ",\"num_candidates\":"
-                + props.getKnnCandidates() + ",\"filter\":[" + filter + "]}}";
+                + candidates + ",\"filter\":[" + filter + "]}}";
     }
 
     /**
@@ -111,13 +128,17 @@ public class EsHybridSearchService {
      * 与 ES 8.15 retriever 的 rrf 算法一致，但跨版本可用且结果可解释。
      */
     List<Document> rrfFuse(List<Document> bm25, List<Document> knn) {
+        return rrfFuse(bm25, knn, props.getTopK());
+    }
+
+    List<Document> rrfFuse(List<Document> bm25, List<Document> knn, int limit) {
         int k = props.getRrfRankConstant();
         Map<String, Fused> fused = new LinkedHashMap<>();
         accumulate(fused, bm25, k);
         accumulate(fused, knn, k);
         return fused.values().stream()
                 .sorted(Comparator.comparingDouble(Fused::score).reversed())
-                .limit(props.getTopK())
+                .limit(limit > 0 ? limit : props.getTopK())
                 .map(f -> {
                     Document d = f.doc();
                     // 展示给前端的 score 必须是 RRF 融合分，否则实验页会把 BM25 原始分
