@@ -7,7 +7,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.Map;
 import java.util.List;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -53,6 +57,37 @@ public class ChatPromptBuilder {
                     + "不要暴露工具名、权限码等技术细节，不要声称已经查到数据。";
         }
         return systemPrompt + "\n\n" + directive;
+    }
+
+    /**
+     * 取祖先链上最近一次回答所引用的文档名。
+     * 追问时用文档名做检索主题，比整句拼接更容易命中同一份文档。
+     */
+    public List<String> lastCitedFiles(String sessionId, String parentId) {
+        try {
+            List<TreeNode> nodes = parentId == null || parentId.isBlank()
+                    ? historyStore.path(sessionId)
+                    : historyStore.pathTo(sessionId, parentId);
+            for (int i = nodes.size() - 1; i >= 0; i--) {
+                TreeNode n = nodes.get(i);
+                if (!"assistant".equals(n.role()) || n.sources() == null || n.sources().isEmpty()) {
+                    continue;
+                }
+                Set<String> names = new LinkedHashSet<>();
+                for (Map<String, Object> source : n.sources()) {
+                    Object name = source.get("fileName");
+                    if (name != null && !String.valueOf(name).isBlank()) {
+                        names.add(String.valueOf(name));
+                    }
+                }
+                if (!names.isEmpty()) {
+                    return new ArrayList<>(names);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读取上一轮引用文档失败：{}", e.getMessage());
+        }
+        return List.of();
     }
 
     /**

@@ -9,19 +9,19 @@ class ConversationContextResolverTest {
 
     @Test
     void recognizesBareConfirmations() {
-        assertTrue(ConversationContextResolver.isBareConfirmation("需要"));
-        assertTrue(ConversationContextResolver.isBareConfirmation("好的！"));
-        assertTrue(ConversationContextResolver.isBareConfirmation("继续"));
-        assertTrue(ConversationContextResolver.isBareConfirmation("展开"));
-        assertTrue(ConversationContextResolver.isBareConfirmation("OK"));
+        assertTrue(ConversationContextResolver.needsContext("需要"));
+        assertTrue(ConversationContextResolver.needsContext("好的！"));
+        assertTrue(ConversationContextResolver.needsContext("继续"));
+        assertTrue(ConversationContextResolver.needsContext("展开"));
+        assertTrue(ConversationContextResolver.needsContext("OK"));
     }
 
     @Test
     void doesNotTreatRealQuestionsAsConfirmation() {
-        assertFalse(ConversationContextResolver.isBareConfirmation("汛限水位是多少？"));
-        assertFalse(ConversationContextResolver.isBareConfirmation("需要查询哪些文档"));
-        assertFalse(ConversationContextResolver.isBareConfirmation(""));
-        assertFalse(ConversationContextResolver.isBareConfirmation(null));
+        assertFalse(ConversationContextResolver.needsContext("汛限水位是多少？"));
+        assertFalse(ConversationContextResolver.needsContext("需要查询哪些文档"));
+        assertFalse(ConversationContextResolver.needsContext(""));
+        assertFalse(ConversationContextResolver.needsContext(null));
     }
 
     @Test
