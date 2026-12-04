@@ -33,6 +33,11 @@ public class RagRerankService {
 
     private static final Logger log = LoggerFactory.getLogger(RagRerankService.class);
 
+    /**
+     * 相对分数下限：低于首条该比例的片段视为陪跑项。
+     */
+    private static final double RELATIVE_FLOOR = 0.55;
+
     private final ObjectMapper objectMapper;
     private final RagProperties props;
     private final HttpClient http = HttpClient.newBuilder()
@@ -149,9 +154,13 @@ public class RagRerankService {
             }
         }
         scored.sort(Comparator.comparingDouble((Map.Entry<Document, Double> e) -> e.getValue()).reversed());
+        // 双阈值：绝对阈值挡整体无关，相对阈值挡「沾边的陪跑项」
+        // （同一问题下，只出现通用词的文档常拿到首条一半左右的分数，靠相对线才能挡掉）
+        double topScore = scored.get(0).getValue();
+        double floor = Math.max(threshold, topScore * RELATIVE_FLOOR);
         List<Document> out = new ArrayList<>();
         for (Map.Entry<Document, Double> entry : scored) {
-            if (entry.getValue() < threshold) {
+            if (entry.getValue() < floor) {
                 continue;
             }
             // MMR 式去重：与已选片段高度重叠的跳过，避免同一段落切出来的几片占满上下文

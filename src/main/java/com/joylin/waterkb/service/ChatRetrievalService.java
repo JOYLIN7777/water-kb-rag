@@ -182,6 +182,12 @@ public class ChatRetrievalService {
                     .append(meta.getOrDefault("fileName", "未知文件")).append("】\n")
                     .append(d.getText()).append("\n\n");
         }
+        // 明确告诉模型可用序号范围：否则它偶尔会凭空写出 [86] 这类不存在的编号
+        int total = i - 1;
+        if (total > 0) {
+            sb.append("【以上共 ").append(total).append(" 个片段，可用序号 1-").append(total)
+                    .append("；引用时不得超出该范围】");
+        }
         return sb.toString();
     }
 
