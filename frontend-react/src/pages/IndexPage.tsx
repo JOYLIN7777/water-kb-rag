@@ -59,10 +59,41 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
     clean = clean.replace(/(?:\[\d{1,2}\])+/g, '')
   }
   const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
-  const safe = DOMPurify.sanitize(markSuggestions(html))
+  const safe = DOMPurify.sanitize(markSuggestions(decorateCodeBlocks(html)))
   // 所有链接新标签页打开；rel 防止 opener 被滥用
   return safe.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
     /target=/i.test(attrs) ? `<a ${attrs}>` : `<a ${attrs} target="_blank" rel="noopener noreferrer">`)
+}
+
+/**
+ * 代码块装饰：加语言标签与行号，JSON 额外做字段/字符串/数字/字面量着色。
+ * 不引第三方高亮库，避免为中文场景引入几百 KB 依赖；四类 token 足够读 JSON。
+ */
+function decorateCodeBlocks(html: string): string {
+  return html.replace(
+    /<pre><code class="language-([\w+-]+)">([\s\S]*?)<\/code><\/pre>/g,
+    (_m, lang: string, code: string) => {
+      const lines = code.replace(/\n$/, '').split('\n')
+      const numbered = lines
+        .map(line => `<span class="code-line">${lang === 'json' ? jsonTokens(line) : line}</span>`)
+        .join('')
+      return `<div class="code-block"><div class="code-head"><span>${lang}</span></div>`
+        + `<pre><code class="language-${lang}">${numbered}</code></pre></div>`
+    },
+  )
+}
+
+/** JSON 行内着色：键、字符串、数字、true/false/null 四类。 */
+function jsonTokens(line: string): string {
+  return line
+    // key：引号包裹且后面跟冒号
+    .replace(/"([^"]*)"(\s*:)/g, '<i class="j-key">"$1"</i>$2')
+    // 字符串值：冒号后的引号内容
+    .replace(/:\s*"([^"]*)"/g, (_m, v: string) => `: <i class="j-str">"${v}"</i>`)
+    // 数组/裸字符串里的引号内容（未被上面匹配的）
+    .replace(/(?<!<i class="j-str">)"([^"<>]*)"(?!<\/i>)/g, '<i class="j-str">"$1"</i>')
+    .replace(/\b(true|false|null)\b/g, '<i class="j-lit">$1</i>')
+    .replace(/(:\s*)(-?\d+(?:\.\d+)?)\b/g, '$1<i class="j-num">$2</i>')
 }
 
 /** 问答时间统一显示完整年月日时分秒：提问在气泡上方、回答在卡片头部，层级分明 */
