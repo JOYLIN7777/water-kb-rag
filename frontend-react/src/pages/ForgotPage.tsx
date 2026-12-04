@@ -1,4 +1,4 @@
-/** 找回密码：两步式流程，DOM/class 与旧版 forgot.html 1:1 */
+/** 找回密码：两步式流程。 */
 import { useState } from 'react'
 import { http } from '@/api/http'
 import { encryptPassword } from '@/api/auth'

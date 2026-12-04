@@ -1,5 +1,5 @@
 /**
- * 批量上传清单：对齐旧版 static 页 openUploadPicker 的交互。
+ * 批量上传清单：多选、移除、批量提交。
  * 选完文件先列清单让人逐个核对，默认全选，格式不支持/超限的自动排除并标注原因。
  */
 import { useEffect, useMemo, useState } from 'react'

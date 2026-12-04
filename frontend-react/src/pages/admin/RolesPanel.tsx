@@ -1,4 +1,4 @@
-/** 后台-角色定义：DOM/class 与旧版 admin.html roles 面板 1:1（含若依风格权限勾选树） */
+/** 后台-角色定义：含权限勾选树。 */
 import { useEffect, useMemo, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'

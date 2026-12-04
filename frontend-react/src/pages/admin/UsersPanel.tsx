@@ -1,4 +1,4 @@
-/** 后台-用户管理：DOM/class 与旧版 admin.html users 面板 1:1（左树筛选 + 表格 + 账号表单） */
+/** 后台-用户管理：左树筛选 + 表格 + 账号表单。 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message, TreeSelect } from 'antd'
 import WbModal from '@/components/WbModal'
@@ -327,7 +327,7 @@ export default function UsersPanel() {
         </div>
       </div>
 
-      {/* 新增 / 编辑账号：字段与旧版 userForm 一致 */}
+      {/* 新增 / 编辑账号 */}
       <WbModal size="md" title={isNew ? (form.tenant && form.tenant !== 'default' ? `新增账号 · ${byKey(form.tenant)?.name || ''}` : '新增账号') : `编辑账号 · ${editing?.username || ''}`}
         open={!!editing} okText={isNew ? '创建' : '保存'} cancelText="取消"
         onOk={() => void save()} onCancel={() => setEditing(null)}>

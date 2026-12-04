@@ -1,4 +1,4 @@
-/** 后台-日志：登录日志 / 操作日志，DOM/class 与旧版 admin.html 1:1（中文列 + 分页 15 + 导出） */
+/** 后台-日志：登录日志 / 操作日志，中文列 + 分页 15 + 导出。 */
 import { useEffect, useState } from 'react'
 import { message } from 'antd'
 import Pager from '@/components/Pager'

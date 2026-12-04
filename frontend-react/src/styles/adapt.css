@@ -1,4 +1,4 @@
-/* React + Ant Design 适配层：视觉以旧版 legacy.css 为准，这里只做桥接 */
+/* React + Ant Design 适配层：统一视觉细节。 */
 html, body, #root { height: 100%; min-height: 100%; }
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 
@@ -6,7 +6,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC'
 .layout { height: 100vh; overflow: hidden; }
 .main { height: 100vh; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 
-/* AntD 与旧版设计 token 对齐 */
+/* AntD 设计 token 统一 */
 .ant-btn { font-size: 12.5px; }
 .ant-table { font-size: 12.5px; }
 .ant-table-thead > tr > th { font-weight: 600 !important; color: var(--ink-2) !important; background: #f8fafd !important; }
@@ -14,11 +14,11 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC'
 .ant-modal-title { font-weight: 650 !important; }
 .ant-input, .ant-input-textarea, .ant-select-selector { font-size: 12.5px !important; }
 
-/* 侧栏图标：AntD 图标对齐旧版 nav-icon */
+/* 侧栏图标尺寸统一 */
 .sidebar .nav-item .anticon { width: 16px; height: 16px; font-size: 14px; opacity: .85; }
 .sidebar .nav-item.active .anticon { opacity: 1; }
 
-/* AntD Modal 居中对齐（旧版自绘弹框是 flex 居中，AntD 默认 top） */
+/* AntD Modal 居中显示（默认贴顶） */
 .ant-modal-wrap { display: flex; align-items: center; justify-content: center; }
 .ant-modal { top: 0 !important; padding: 0 !important; margin: auto !important; }
 .ant-modal-confirm .ant-modal-body { padding: 24px !important; }
@@ -36,11 +36,11 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC'
   margin-top:20px !important;padding-top:14px;border-top:1px solid var(--line)}
 .ant-modal-confirm .ant-modal-confirm-btns .ant-btn{min-width:94px;height:34px !important;border-radius:7px !important;font-size:12.5px !important}
 
-/* 顶栏导航：有面包屑时隐藏重复标题（对齐旧版 renderTopbarNav） */
+/* 顶栏导航：有面包屑时隐藏重复标题 */
 .topbar-left:has(.topbar-nav-left) .topbar-title,
 .topbar-left:has(.topbar-nav-left) .topbar-sub { display: none; }
 
-/* ===== 弹框样式对齐旧版自绘 modal（legacy.css 的 .modal-box 视觉） ===== */
+/* ===== 弹框样式 ===== */
 /* 宽度分四档，由 WbModal 的 size 通过 --wb-modal-w 传入：
    默认 460（表单/提示）、md 560（列表类）、wide 680（权限矩阵/树预览）、chunk 820（分片预览）。
    之前一刀切 460，导致宽内容被挤成一条竖排文字。 */
@@ -90,13 +90,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC'
   border-radius: 0 !important;
 }
 .ant-modal-footer .ant-btn { border-radius: 8px !important; height: 34px !important; font-size: 12.5px !important; }
-/* 确认弹框：旧版是标题粗体 + 副提示灰色，AntD 默认文字偏小 */
+/* 确认弹框：标题加粗 + 副提示灰色，避免 AntD 默认文字偏小 */
 .ant-modal-confirm .ant-modal-confirm-title { font-size: 15px !important; font-weight: 680 !important; color: var(--ink) !important; }
 .ant-modal-confirm .ant-modal-confirm-content { font-size: 13px !important; color: var(--ink-2) !important; margin-left: 0 !important; }
 .ant-modal-confirm-body .ant-modal-confirm-title { display: block !important; }
 .ant-modal-confirm-body > .anticon { font-size: 20px !important; margin-right: 12px !important; }
 
-/* 内容区可滚动（旧版 .page 自带，React 里被页面级 CSS 覆盖过） */
+/* 内容区可滚动 */
 .main > .page {
   flex: 1 1 auto !important;
   min-height: 0 !important;

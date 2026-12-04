@@ -1,4 +1,4 @@
-/** 全站侧栏：DOM/class 与旧版 renderSidebar 1:1 对齐 */
+/** 全站侧栏。 */
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Modal } from 'antd'
@@ -11,7 +11,7 @@ import { Icon } from '@/components/Icon'
 import { Avatar } from '@/components/Avatar'
 import { fmtTime } from '@/lib/time'
 
-/** 后台页路径：命中即切后台侧栏（与旧版 renderAdminEntry 的 inAdmin 判定一致） */
+/** 后台页路径：命中即切后台侧栏。 */
 const ADMIN_PATHS = /admin\.html|admin-profile\.html|users\.html|org\.html|roles\.html|perms\.html|docs\.html|models\.html|sql-tools\.html|usage\.html|loginlogs\.html|audit\.html/
 /** 工作台图标：服务端下发的是字符图标，映射到本地 Icon 组件名；未命中的用默认 */
 const WORKBENCH_ICONS: Record<string, string> = {
@@ -59,7 +59,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const tenant = user?.tenant || 'default'
   const [orgLabels, setOrgLabels] = useState<Record<string, string>>({})
   const [displayOverride, setDisplayOverride] = useState('')
-  /** 右下角服务状态胶囊：旧版就有，React 版漏了；点击可重新探测 */
+  /** 右下角服务状态胶囊：显示健康状态，点击可重新探测。 */
   const [svcOk, setSvcOk] = useState<boolean | null>(null)
   function checkService() {
     if (!isLoggedIn()) return
@@ -142,7 +142,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const sessions = chat.sessions.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
   const activeKey = location.pathname.replace(/^\//, '').replace('.html', '')
 
-  /** 后台侧栏：console.* 分组，菜单图标/名称/权限全来自服务端（与旧版 renderAdminSidebar 一致） */
+  /** 后台侧栏：菜单图标、名称、权限全部来自服务端。 */
   // 工作台菜单：服务端 workbench:root 分组驱动；权限未加载时退回最小兜底，避免侧栏空白
   // 检索对比/会话结构属于「设置」里的工具入口，不在左栏重复露出
   const TOOL_PAGES = ['/search.html']

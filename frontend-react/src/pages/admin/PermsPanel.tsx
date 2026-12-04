@@ -1,4 +1,4 @@
-/** 后台-菜单权限：DOM/class 与旧版 admin.html perms 面板 1:1（三级树 + 增删改） */
+/** 后台-菜单权限：三级树 + 增删改。 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
@@ -65,7 +65,7 @@ export default function PermsPanel() {
     return [x.name, x.code, x.description, x.routePath].some(v => String(v || '').toLowerCase().includes(k))
   }, [kw])
 
-  /** 展平树（折叠的父节点不展开），旧版按 parentCode 组树 + 父节点不存在也提到根层 */
+  /** 展平树：折叠的父节点不展开；父节点不存在的节点提到根层。 */
   const tree = useMemo(() => {
     const out: Array<{ node: PermNode; depth: number; kids: number }> = []
     const roots: PermNode[] = []

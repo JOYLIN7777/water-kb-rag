@@ -1,4 +1,4 @@
-/** 后台-文档管理：DOM/class 与旧版 admin.html docs 面板 1:1（独立面板，不复用问答侧整页） */
+/** 后台-文档管理：独立面板，不复用问答侧整页。 */
 import { useEffect, useRef, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
@@ -46,7 +46,7 @@ export default function DocsPanel() {
   const total = docs.length
   const rows = docs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
-  /** 选完文件先确认可见范围（与旧版 Shell.askVisibility 一致） */
+  /** 选完文件先确认可见范围。 */
   function askVisibility(files: File[]) {
     setSubtree(false)
     setPicked(files)

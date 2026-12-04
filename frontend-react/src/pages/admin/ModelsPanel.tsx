@@ -1,4 +1,4 @@
-/** 后台-模型设置：DOM/class 与旧版 admin.html models 面板 1:1（新增表单 + 当前生效 + 列表三块） */
+/** 后台-模型设置：新增表单 + 当前生效 + 列表三块。 */
 import { CONTEXT_WINDOW_OPTIONS, formatWindow } from '@/lib/contextWindow'
 import { useEffect, useState } from 'react'
 import { message } from 'antd'

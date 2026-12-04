@@ -228,7 +228,7 @@
     .quick-list{grid-template-columns:1fr}
   }
 
-/* React 适配：错误条默认隐藏，有 .show 才显示（旧版靠 JS 设 display:none） */
+/* 错误条默认隐藏，有 .show 才显示 */
 .error-bar{display:none}
 .error-bar.show{display:block}
   /* 待发送问题队列：显示在输入框上方 */

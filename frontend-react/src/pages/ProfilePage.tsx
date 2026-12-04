@@ -1,4 +1,4 @@
-/** 个人中心：DOM/class 与旧版 profile.html 1:1，JWT 有效期/修改密码逻辑完整 */
+/** 个人中心：JWT 有效期、修改密码。 */
 import { safeGet, safeSet, safeRemove } from '@/lib/storage'
 import { useEffect, useRef, useState } from 'react'
 import { Modal, message } from 'antd'

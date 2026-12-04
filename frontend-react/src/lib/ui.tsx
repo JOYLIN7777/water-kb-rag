@@ -29,7 +29,7 @@ export function confirmDialog(opts: {
   })
 }
 
-/** 只有提示、没有取消按钮的信息弹框（对齐旧版 Shell.modal 的 cancelText:''） */
+/** 只有提示、没有取消按钮的信息弹框。 */
 export function infoDialog(opts: { title: string; content?: ReactNode; okText?: string }): void {
   Modal.info({
     className: 'wb-confirm',
@@ -39,7 +39,7 @@ export function infoDialog(opts: { title: string; content?: ReactNode; okText?: 
   })
 }
 
-/** 后端时间戳统一转本地时间显示：MM-DD HH:mm:ss（与旧版 tsLocal 一致） */
+/** 后端时间戳转本地时间显示：MM-DD HH:mm:ss。 */
 export function tsLocal(ts?: string | number | null): string {
   if (!ts) return '—'
   const d = new Date(ts)

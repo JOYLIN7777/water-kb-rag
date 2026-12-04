@@ -1,11 +1,11 @@
-/** 后端接口封装：与旧版 app.js / admin.html 用的接口一一对应 */
+/** 后端接口封装：按业务域分组的方法集合。 */
 import { http } from './http'
 import { getAccess, ensureFresh } from './auth'
 import { AppError } from '@/types'
 
 export interface StreamEvent { event: string; data: string }
 
-/** SSE 流式问答：fetch + ReadableStream 解析（对齐旧版 sendOrStop）。
+/** SSE 流式问答：fetch + ReadableStream 解析。
  *  modelId 可选：传入则本次回答用指定模型，不传用服务端默认模型。 */
 export async function streamChat(
   sessionId: string,
@@ -67,7 +67,7 @@ export async function streamChat(
   return sawDone
 }
 
-/** 上传（XHR 进度），includeSubtree 对齐旧版可见范围 */
+/** 上传（XHR 进度），includeSubtree 决定是否下发子树。 */
 export function uploadDocument(
   file: File,
   onProgress?: (percent: number) => void,

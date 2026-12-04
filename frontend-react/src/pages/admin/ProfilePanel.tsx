@@ -1,4 +1,4 @@
-/** 后台-个人中心：与旧版 admin.html 的 data-panel="profile" 1:1（后台相对独立，不跳问答系统的个人中心） */
+/** 后台-个人中心：后台相对独立，不跳问答系统的个人中心。 */
 import { useEffect, useState } from 'react'
 import { Modal } from 'antd'
 import { http } from '@/api/http'

@@ -1,4 +1,4 @@
-/** 顶栏返回键 + 层级面包屑：与旧版 renderTopbarNav 1:1 */
+/** 顶栏返回键 + 层级面包屑。 */
 import { useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/store/auth'
 

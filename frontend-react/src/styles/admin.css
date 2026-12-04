@@ -82,7 +82,7 @@
   .tree-node .cnt{font-size:10px;color:var(--muted);background:#eef2f8;padding:1px 6px;border-radius:8px;flex:0 0 auto}
   .tree-node.active .cnt{background:#fff}
   /* 用户管理组织树：层级靠缩进 + 层级徽标 + 逐层变浅的字色表达，
-     旧实现所有节点同色同级，展开后看不出父子关系 */
+     节点同色同级时，展开后看不出父子关系 */
   .tree-node.tree-lv1 .tn{font-weight:650;color:var(--ink)}
   .tree-node.tree-lv2 .tn{color:#3b6ef5}
   .tree-node.tree-lv3 .tn{color:#6b7a99}
@@ -293,7 +293,7 @@
   .perm-ops{display:inline-flex;align-items:center;gap:9px;flex-wrap:nowrap;white-space:nowrap}
   .perm-ops .op-btn{padding:2px 3px;flex:0 0 auto}
   /* 分页器 */
-  /* 分页条必须跟在表格后面参与正常文档流。旧版用 sticky bottom 吸附，
+  /* 分页条必须跟在表格后面参与正常文档流，不能用 sticky bottom：
      表格一滚动就压在最后几行上，看起来像"分页混进列表/行被遮住"。 */
   .pager{display:flex;align-items:center;gap:12px;padding:12px 16px 14px;font-size:12.5px;color:var(--muted);
     border-top:1px solid var(--line);flex-wrap:wrap;background:#fff;
@@ -334,7 +334,7 @@
     font-size:10px;font-weight:700;padding:1px 6px;line-height:1.5}
 
   /* ===== 个人中心（企业级：左侧身份卡 + 右侧分组信息，两栏栅格） =====
-     旧版是两张并排表格，信息密度低、视觉重心散，"账号信息"和"权限"各占半屏。
+     两张并排表格信息密度低、视觉重心散，"账号信息"和"权限"各占半屏；改为下面的两栏栅格：
      企业后台的通行做法是：身份固定在最左（头像/姓名/角色/状态/退出），
      右侧按"账号信息 → 安全 → 权限"纵向分组，每张卡只讲一件事。 */
   .pf-grid{display:grid;grid-template-columns:312px minmax(0,1fr);gap:16px;align-items:start}
@@ -431,7 +431,7 @@
     background:var(--primary);color:#fff;font-size:10px;font-weight:600}
   .upload-file-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .upload-file-size{flex:0 0 auto;color:var(--muted);font-size:11px}
-  /* 批量上传清单：对齐旧版 openUploadPicker */
+  /* 批量上传清单 */
   .pick-summary{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;
     padding-bottom:9px;border-bottom:1px solid var(--line);font-size:12px;color:var(--ink-2)}
   .pick-all{display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;color:var(--ink)}

@@ -1,4 +1,4 @@
-/** 头像：按账号名稳定哈希取色，与旧版 app.js avatar() 一致 */
+/** 头像：按账号名稳定哈希取色。 */
 import type { CSSProperties } from 'react'
 
 const AV_PALETTE: Array<[string, string]> = [

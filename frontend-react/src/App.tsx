@@ -1,4 +1,4 @@
-/** 路由：与旧版 .html 路径一一对应；逐页移植，未移植页回退 static（全程不中断） */
+/** 路由：路径与页面一一对应。 */
 import { useEffect } from 'react'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import LoginPage from './pages/LoginPage'

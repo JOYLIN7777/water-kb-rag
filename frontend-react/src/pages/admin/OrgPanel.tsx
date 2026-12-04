@@ -1,4 +1,4 @@
-/** 后台-组织架构：DOM/class 与旧版 admin.html org 面板 1:1（单表树形 + 三档弹框） */
+/** 后台-组织架构：单表树形 + 三档弹框。 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message, TreeSelect } from 'antd'
 import WbModal from '@/components/WbModal'
