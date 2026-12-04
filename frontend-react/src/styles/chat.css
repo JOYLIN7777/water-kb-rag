@@ -204,6 +204,23 @@
   .md-body hr{border:0;border-top:1px solid var(--line);margin:13px 0}
   .md-body pre{background:#111c33;color:#dbe4f5;padding:13px 15px;border-radius:9px;overflow-x:auto}
   .md-body pre code{background:transparent;padding:0;color:inherit}
+  /* 代码块：模拟编辑器（顶部语言标签 + 左侧行号列 + 等宽字体） */
+  .md-body .code-block{border:1px solid #1f2a44;border-radius:9px;overflow:hidden;margin:11px 0;background:#111c33}
+  .md-body .code-head{display:flex;align-items:center;padding:6px 12px;background:#16233d;
+    border-bottom:1px solid #1f2a44;font-size:11px;color:#8fa3c8;letter-spacing:.4px;text-transform:lowercase}
+  .md-body .code-block pre{margin:0;border-radius:0;padding:11px 14px 13px;background:transparent;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.65}
+  .md-body .code-block .code-line{display:block;white-space:pre;position:relative;padding-left:2.4em;
+    counter-increment:code-ln}
+  .md-body .code-block code{counter-reset:code-ln}
+  .md-body .code-block .code-line::before{content:counter(code-ln);position:absolute;left:0;width:1.7em;
+    text-align:right;color:#42536f;user-select:none}
+  /* JSON 着色：键/字符串/数字/字面量四类，够读不需要完整词法分析 */
+  .md-body .code-block i{font-style:normal}
+  .md-body .code-block .j-key{color:#7dc4ff}
+  .md-body .code-block .j-str{color:#a5e8a0}
+  .md-body .code-block .j-num{color:#ffc46b}
+  .md-body .code-block .j-lit{color:#ff8fa3}
 
   /* Toast 通知 */
   /* 右下角提示条：浅色卡片 + 左侧状态色条 + 状态圆点，跟主题同族，
