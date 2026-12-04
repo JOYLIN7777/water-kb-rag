@@ -251,15 +251,22 @@ describe('escapeBareUrls', () => {
     const out = escapeBareUrls(
       '登录地址（https://qsz.digitwater.com:8090/qsz/matrix/#login）属于平台接入系统，因此遵循相同双因子认证规则。'
     )
-    expect(out).toContain('[https://qsz.digitwater.com:8090/qsz/matrix/#login](https://qsz.digitwater.com:8090/qsz/matrix/#login)')
+    expect(out).toContain('<https://qsz.digitwater.com:8090/qsz/matrix/#login>')
     expect(out).toContain('）属于平台接入系统')  // 中文和全角括号留在链接外
-    expect(out).not.toMatch(/\]\([^)]*属于/)      // 链接目标里不能含中文
+    expect(out).not.toMatch(/<[^>]*属于/)        // 链接目标里不能含中文
   })
 
-  it('裸域名转显式链接，不让marked吞并后面中文', () => {
+  it('裸域名转自动链接，不让marked吞并后面中文', () => {
     const out = escapeBareUrls('官网（www.mwr.gov.cn）、广西（slt.gxzf.gov.cn）或其他公告')
-    expect(out).toContain('[www.mwr.gov.cn](http://www.mwr.gov.cn)')
-    expect(out).toContain('[slt.gxzf.gov.cn](http://slt.gxzf.gov.cn)')
+    expect(out).toContain('<http://www.mwr.gov.cn>')
+    expect(out).toContain('<http://slt.gxzf.gov.cn>')
+  })
+
+  it('重复处理不会把链接再包一层', () => {
+    const once = escapeBareUrls('调用地址：POST https://10.78.134.129/sf/login（政务外网）')
+    const twice = escapeBareUrls(once)
+    expect(twice).toBe(once)
+    expect(twice).not.toContain('[[')
   })
 
   it('不误伤版本号、日期、数值', () => {
