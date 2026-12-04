@@ -87,8 +87,10 @@ public class EsVectorStoreAdapter implements VectorStore {
 
     @Override
     public List<Document> similaritySearch(SearchRequest request) {
-        // 委托混合检索：BM25+kNN+RRF，权限过滤在服务内部强制注入
-        return hybridSearch.search(request.getQuery());
+        // 委托混合检索：BM25+kNN+RRF，权限过滤在服务内部强制注入。
+        // topK 必须透传：RAG 侧按召回规模传 20，若在这里丢掉，就只剩 EsProperties 默认的 5 条，
+        // 长文档被切成十几片时永远凑不齐回答需要的那几片。
+        return hybridSearch.search(request.getQuery(), request.getTopK());
     }
 
     @Override

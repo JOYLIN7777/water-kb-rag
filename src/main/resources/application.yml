@@ -38,8 +38,8 @@ rag:
   rerank:
     enabled: true
     model: gte-rerank-v2
-    threshold: 0.2
-  similarity-threshold: 0.4
+    threshold: 0.1
+  similarity-threshold: 0.25
   chunk-max-chars: 600
   chunk-overlap: 100
   history-max-turns: 6
