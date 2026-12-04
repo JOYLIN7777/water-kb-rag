@@ -37,8 +37,9 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
     return `%%%CODE${blocks.length - 1}%%%`
   })
   // 模型偶尔输出空的引用括号（【】【】），没有任何指向，直接清掉；
-  // 半角 [] 保留——正文里的数组字面量与任务列表都可能合法使用
-  clean = clean.replace(/【\s*】/g, '')
+  // 半角 [] 保留——正文里的数组字面量与任务列表都可能合法使用。
+  // 括号里可能夹全角空格/零宽字符，\\s 覆盖不到零宽，单独列出来。
+  clean = clean.replace(/【[\s\u3000\u200b\u200c\u200d\ufeff]*】/g, '')
   // 模型偶尔在正文裸写「片段1」当主语（如"片段1指出…"），这类内部编号不展示给用户。
   // 用负向后顾/前瞻排除「（片段N）」这种括号形式，留给下面的角标转换处理。
   clean = clean.replace(/片段\d+(?:[、,，]\s*片段\d+)*/g, (m, offset: number, full: string) => {
@@ -83,6 +84,8 @@ function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 所有链接新标签页打开；rel 防止 opener 被滥用
   return safe.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
     /target=/i.test(attrs) ? `<a ${attrs}>` : `<a ${attrs} target="_blank" rel="noopener noreferrer">`)
+    // 最终输出再兜底清一次空括号：模型可能把括号写在标点或加粗边界上，前面那轮未必覆盖
+    .replace(/【[\s\u3000\u200b\u200c\u200d\ufeff]*】/g, '')
 }
 
 /**
