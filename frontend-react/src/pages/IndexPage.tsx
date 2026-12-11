@@ -1,6 +1,10 @@
 /** 问答页：流式输出、引用卡片、分支、草稿隔离。 */
 import { safeGet, safeSet } from '@/lib/storage'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEditor, EditorContent } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import Placeholder from '@tiptap/extension-placeholder'
+import { ImageChip } from '@/components/ImageChipNode'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { message } from 'antd'
@@ -394,8 +398,8 @@ export default function IndexPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const [attachImages, setAttachImages] = useState<AttachImage[]>([])
-  // 已用图片名集合（ref）：同步维护，避免连续快速选图时读到 attachImages 旧快照导致序号重复
+  // 图片列表由 TipTap 文档树管理（currentImageUrls 读取），不再用独立 state
+  // 已用图片名集合（ref）：同步维护，避免连续快速选图时序号重复
   const usedImageNames = useRef<Set<string>>(new Set())
   // 我的记忆：问答中让助手记住的要求，可查看/删除
   const [memories, setMemories] = useState<UserMemory[]>([])
@@ -449,6 +453,44 @@ export default function IndexPage() {
   // 图片悬浮预览浮层（挂 body，避免被输入框 overflow 裁剪）
   const previewPop = useRef<HTMLDivElement | null>(null)
   const previewHideTimer = useRef<number | null>(null)
+
+  // TipTap 编辑器：行内图片 chip 由文档树管理，光标/退格/Ctrl+Z 全部原生正确
+  const editorRef = useRef<ReturnType<typeof useEditor>>(null)
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ heading: false, bulletList: false, orderedList: false, blockquote: false, codeBlock: false, horizontalRule: false }),
+      Placeholder.configure({ placeholder: '输入你的问题，Enter 发送，Shift+Enter 换行' }),
+      ImageChip.configure({
+        onRemove: (url, name) => {
+          usedImageNames.current.delete(name)
+          syncFromEditor(editorRef.current)
+        },
+        onPreview: (el, url, name) => showImagePreview(el, { url, name }, currentImageUrls()),
+        hidePreview: () => hideImagePreview()
+      })
+    ],
+    content: '',
+    editorProps: {
+      handleKeyDown: (_view, event) => {
+        // Enter(非Shift、非输入法)发送；其余交给 TipTap 原生处理（退格/Ctrl+Z 等）
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+          submitFromEditor()
+          return true
+        }
+        return false
+      },
+      handlePaste: (_view, event) => {
+        const items = Array.from(event.clipboardData?.items || [])
+        const imageFiles = items.filter(it => it.kind === 'file' && it.type.startsWith('image/'))
+          .map(it => it.getAsFile()).filter((f): f is File => !!f)
+        if (!imageFiles.length) return false   // 文字粘贴走 TipTap 默认
+        pickImages(imageFiles)
+        return true
+      }
+    },
+    onUpdate: ({ editor: e }) => syncFromEditor(e)
+  })
+  editorRef.current = editor
   const [force, setForce] = useState(0)   // 触发重渲染（流式增量）
   const [initializing, setInitializing] = useState(true)  // 刷新时先不渲染欢迎页，避免闪一下
 
@@ -590,21 +632,12 @@ export default function IndexPage() {
     if (chat.currentId !== old) {
       let next = ''
       try { next = localStorage.getItem(`draft:${scope()}:${chat.currentId}`) || '' } catch { /* 同上 */ }
-      setAttachImages([])   // 图片不进草稿：切会话时连同 DOM 一起清掉
-      usedImageNames.current.clear()
+      usedImageNames.current.clear()   // 图片不进草稿：setEditorText 会覆盖内容，chip 一并清掉
       setEditorText(next)
       prevSid.current = chat.currentId
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.currentId])
-
-  // 草稿载入 / 会话切换后立刻按内容定高，避免首屏先渲染 1 行再变高导致按钮跳动
-  useLayoutEffect(() => {
-    const el = inputRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
-  }, [q, chat.currentId])
 
   /** 拉取我的记忆列表；打开弹窗或写入成功时刷新 */
   const loadMemories = useCallback(() => {
@@ -737,98 +770,74 @@ export default function IndexPage() {
   // 排队只针对当前会话：过滤出本会话的条目，带上全局下标供删除
   const myQueued = queuedForSession(queuedList, chat.currentId)
   // ===== 输入框（contenteditable）辅助：文字与图片 chip 混排，图片可插在文字任意位置 =====
-  /** 自动高度：与旧 textarea 一致，最多约 8 行 */
-  function autoHeight() {
-    const el = inputRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
-  }
-  /**
-   * 从 DOM 提取文字同步到 q。图片 chip 在文字中的位置用私用区占位符 \uE000 标记，
-   * 聊天框渲染时按占位符把图片 chip 放回原位置，与输入框显示一致。
-   * \u200b 是光标锚点零宽空格，需过滤掉。
-   */
-  function syncQFromDom() {
-    const el = inputRef.current
-    if (!el) return
-    let text = ''
-    el.childNodes.forEach(node => {
-      if (node.nodeType === Node.TEXT_NODE) text += (node.textContent || '').replace(/\u200b/g, '')
-      else if (node.nodeType === Node.ELEMENT_NODE) {
-        if ((node as HTMLElement).hasAttribute('data-img-url')) {
-          text += '\uE000'   // 图片位置占位符
-        } else {
-          // 回车产生的 <div>/<p>/<br> 都按换行处理，避免多行文字被拼成一行
-          const tag = (node as HTMLElement).tagName
-          text += (tag === 'BR' ? '\n' : '')
-          text += (node as HTMLElement).textContent || ''
-          if (tag === 'DIV' || tag === 'P') text += '\n'
-        }
-      }
+  /** 从 TipTap 文档树提取当前所有图片 url（供悬浮预览点击放大） */
+  function currentImageUrls(): string[] {
+    const e = editorRef.current
+    if (!e) return []
+    const urls: string[] = []
+    e.state.doc.descendants(node => {
+      if (node.type.name === 'imageChip') urls.push(node.attrs.url as string)
     })
-    setQ(text.slice(0, 2000))
-    autoHeight()
-  }
-  /** 清空输入框（文字 + 图片 chip） */
-  function clearEditor() {
-    const el = inputRef.current
-    if (el) el.textContent = ''
-    setQ('')
-    setAttachImages([])
-    usedImageNames.current.clear()
-    autoHeight()
-  }
-  /** 仅设置文字（推荐问题、草稿恢复），不动图片 */
-  function setEditorText(text: string) {
-    // 草稿/推荐问题不含图片，过滤掉可能残留的图片位置占位符
-    const clean = text.replace(/\uE000/g, '')
-    const el = inputRef.current
-    if (el) el.textContent = clean
-    setQ(clean)
-    autoHeight()
-  }
-  /** 在光标处插入图片 chip（contenteditable=false，不参与文字编辑） */
-  function insertImageChip(att: AttachImage) {
-    const el = inputRef.current
-    if (!el) return
-    el.focus()
-    const sel = window.getSelection()
-    let range = sel && sel.rangeCount ? sel.getRangeAt(0) : null
-    if (!range || !el.contains(range.startContainer)) {
-      range = document.createRange()
-      range.selectNodeContents(el)
-      range.collapse(false)
-    }
-    const chip = buildImageChip(att)
-    range.insertNode(chip)
-    // 光标锚点：零宽空格紧贴 chip，光标放它之后。直接 setStartAfter(chip) 在末尾时
-    // 浏览器会把光标落到 contenteditable 末尾（离 chip 一段距离），看着"位置不对"。
-    const anchor = document.createTextNode('\u200b')
-    chip.after(anchor)
-    const after = document.createRange()
-    after.setStart(anchor, anchor.length)
-    after.collapse(true)
-    sel?.removeAllRanges()
-    sel?.addRange(after)
-    autoHeight()
-  }
-  /** 从 DOM 按位置顺序重排图片列表（删除 chip 后保持一致） */
-  function syncImagesFromDom() {
-    const el = inputRef.current
-    if (!el) return
-    const urls = Array.from(el.querySelectorAll('[data-img-url]'))
-      .map(n => n.getAttribute('data-img-url') || '')
-    setAttachImages(prev => urls.map(u => prev.find(a => a.url === u)).filter((a): a is AttachImage => !!a))
+    return urls
   }
 
-  /** 选图：压缩到最长边 1280px、JPEG 0.8，转 data URL，插到输入框光标处，最多 16 张
-   *  @param caretRange 粘贴时捕获的光标位置；不传则插到末尾 */
-  function pickImages(files: FileList | File[] | null, caretRange?: Range | null) {
+  /**
+   * 从 TipTap 文档树同步文字与图片到 state。
+   * 图片位置用 \uE000 占位符标记，聊天框据此把图片 chip 放回文字原位置。
+   */
+  /** 从 TipTap 文档树提取文本：文本节点取内容，图片节点记 \uE000 占位符 */
+  function editorTextWithSlots(e: NonNullable<typeof editor>): string {
+    let full = ''
+    e.state.doc.descendants(node => {
+      if (node.type.name === 'imageChip') full += '\uE000'
+      else if (node.isText) full += node.text || ''
+      else if (node.type.name === 'paragraph' && node.childCount === 0) full += '\n'
+    })
+    return full
+  }
+  function syncFromEditor(e: typeof editor) {
+    if (!e) return
+    setQ(editorTextWithSlots(e).slice(0, 2000))
+  }
+
+  /** 清空编辑器（文字 + 图片 chip） */
+  function clearEditor() {
+    editorRef.current?.commands.clearContent(true)
+    setQ('')
+    usedImageNames.current.clear()
+  }
+
+  /** 仅设置文字（推荐问题、草稿恢复），不动图片 */
+  function setEditorText(text: string) {
+    const clean = text.replace(/\uE000/g, '')
+    editorRef.current?.commands.setContent(clean)
+    setQ(clean)
+  }
+
+  /** 从编辑器取当前文字与图片并发送（Enter 与发送按钮共用） */
+  function submitFromEditor() {
+    const e = editorRef.current
+    const hasText = !!(e?.getText().trim())
+    const hasImg = !!e && currentImageUrls().length > 0
+    if (!hasText && !hasImg) { hideImagePreview(); return }
+    // 传带 \uE000 占位符的文本：聊天框据此把图片 chip 放回文字原位置；
+    // send 内部会把占位符去掉再发给模型/检索，纯图时自动补引导语。
+    if (busy) {
+      if (hasText) { enqueue(e!.getText().trim()); clearEditor(); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) }
+      return
+    }
+    void send(editorTextWithSlots(e!), hasImg ? currentImageUrls() : undefined)
+    clearEditor()
+  }
+
+  /** 选图：压缩到最长边 1280px、JPEG 0.8，插入 TipTap 文档光标处，最多 16 张 */
+  function pickImages(files: FileList | File[] | null) {
     if (!files?.length) return
     const list = Array.from(files).filter(f => f.type.startsWith('image/'))
     if (!list.length) { message.warning('请选择图片文件'); return }
-    const room = MAX_IMAGES - attachImages.length
+    const e = editorRef.current
+    if (!e) return
+    const room = MAX_IMAGES - currentImageUrls().length
     if (room <= 0) { message.warning(`最多附带 ${MAX_IMAGES} 张图片`); return }
     Promise.all(list.slice(0, room).map(f => new Promise<AttachImage>((resolve, reject) => {
       const reader = new FileReader()
@@ -842,17 +851,16 @@ export default function IndexPage() {
           canvas.width = Math.round(img.width * scale)
           canvas.height = Math.round(img.height * scale)
           canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
-          const name = f.name || '截图.png'   // 剪贴板粘贴的图可能没有文件名
+          const name = f.name || '截图.png'
           resolve({ url: canvas.toDataURL('image/jpeg', 0.8), name })
         }
         img.src = String(reader.result || '')
       }
       reader.readAsDataURL(f)
     }))).then(rawEncoded => {
-      // 同名图片加序号后缀（image.png → image(2).png → image(3).png…）。
-      // 用 ref 而非 attachImages 快照：连续快速选图时 state 更新异步，快照是旧的会导致序号重复。
-      const encoded = rawEncoded.map(att => {
-        const used = usedImageNames.current
+      const used = usedImageNames.current
+      const chain = e.chain().focus()
+      rawEncoded.forEach(att => {
         let name = att.name || '截图.png'
         if (used.has(name)) {
           const dot = name.lastIndexOf('.')
@@ -863,66 +871,12 @@ export default function IndexPage() {
           name = `${base}(${n})${ext}`
         }
         used.add(name)
-        return { ...att, name }
+        // TipTap 原生插入 inline atom node：光标、退格、Ctrl+Z 全由文档树管理
+        chain.insertContent({ type: 'imageChip', attrs: { url: att.url, name } })
       })
-      // 图片加进 state：syncImagesFromDom 按 DOM 顺序重排时要能从 prev 里找到它们
-      setAttachImages(prev => [...prev, ...encoded].slice(0, MAX_IMAGES))
-      // 逐张插到 DOM：粘贴到光标处，按钮选图插末尾
-      encoded.forEach(att => {
-        if (caretRange) {
-          const el = inputRef.current
-          if (el && caretRange.startContainer && el.contains(caretRange.startContainer)) {
-            const chip = buildImageChip(att)
-            caretRange.insertNode(chip)
-            // 零宽空格锚点紧贴 chip，光标放其后（见 insertImageChip 的说明）
-            const anchor = document.createTextNode('\u200b')
-            chip.after(anchor)
-            const after = document.createRange()
-            after.setStart(anchor, anchor.length)
-            after.collapse(true)
-            const sel = window.getSelection()
-            sel?.removeAllRanges()
-            sel?.addRange(after)
-          } else insertImageChip(att)
-        } else insertImageChip(att)
-      })
-      syncImagesFromDom()
-      syncQFromDom()
-    }).catch(e => message.error('图片处理失败：' + (e instanceof Error ? e.message : '')))
-  }
-
-  /** 构造图片 chip 元素（供插入 DOM 用） */
-  function buildImageChip(att: AttachImage): HTMLElement {
-    const chip = document.createElement('span')
-    chip.className = 'inline-img-chip'
-    chip.setAttribute('contenteditable', 'false')
-    chip.setAttribute('data-img-url', att.url)
-    chip.setAttribute('data-img-name', att.name)
-    const icon = document.createElement('span')
-    icon.className = 'attach-chip-icon'
-    icon.textContent = '▧'
-    const name = document.createElement('span')
-    name.className = 'attach-chip-name'
-    name.textContent = att.name
-    const del = document.createElement('button')
-    del.type = 'button'
-    del.className = 'attach-chip-remove'
-    del.textContent = '×'
-    del.title = '移除'
-    del.onclick = (e) => {
-      e.stopPropagation()
-      chip.remove()
-      usedImageNames.current.delete(att.name)   // 释放名字，允许后续重用该序号
-      syncImagesFromDom()
-    }
-    const label = document.createElement('span')
-    label.className = 'attach-chip-label'
-    label.append(icon, name, del)
-    chip.appendChild(label)
-    // 悬浮预览：浮层挂到 document.body 并用 fixed 定位，避免被输入框的 overflow 裁剪只剩阴影
-    chip.onmouseenter = () => showImagePreview(chip, att)
-    chip.onmouseleave = hideImagePreview
-    return chip
+      chain.run()
+      syncFromEditor(e)
+    }).catch(err => message.error('图片处理失败：' + (err instanceof Error ? err.message : '')))
   }
 
   /** 显示图片预览浮层：fixed 定位到 chip 正上方 */
@@ -937,9 +891,8 @@ export default function IndexPage() {
     img.alt = att.name
     img.onclick = (e) => {
       e.stopPropagation()
-      // 聊天框图片传 previewList；输入框图片从 DOM 读
-      const urls = previewList || Array.from(inputRef.current?.querySelectorAll('[data-img-url]') || [])
-        .map(n => n.getAttribute('data-img-url') || '')
+      // 聊天框图片传 previewList；输入框图片从 TipTap 文档树读
+      const urls = previewList || currentImageUrls()
       setLightbox({ list: urls, index: Math.max(0, urls.indexOf(att.url)) })
     }
     pop.appendChild(img)
@@ -1016,7 +969,7 @@ export default function IndexPage() {
   function fillQuestion(q: string) {
     if (!q) return
     setEditorText(q)   // 只替换文字；用户已插入的图片 chip 保留
-    inputRef.current?.focus()
+    editorRef.current?.commands.focus()
     message.info('已填入输入框，确认后即可发送')
   }
   void force  // 流式重渲染触发器
@@ -1170,7 +1123,7 @@ export default function IndexPage() {
                 onClick={() => {
                   setEditorText(item.text)
                   dequeueAt(i)
-                  setTimeout(() => inputRef.current?.focus(), 50)
+                  setTimeout(() => editorRef.current?.commands.focus(), 50)
                 }}>
                 <span className="queue-no">{idx + 1}</span>
                 <span className="queue-text">{item.text}</span>
@@ -1180,75 +1133,12 @@ export default function IndexPage() {
             </span>)}
           </div>}
           <div className="input-box">
-          <div id="question" className="editor-input" ref={inputRef}
-            contentEditable suppressContentEditableWarning
-            data-placeholder="输入你的问题，Enter 发送，Shift+Enter 换行"
-            onPaste={e => {
-              const items = Array.from(e.clipboardData?.items || [])
-              const imageFiles = items
-                .filter(it => it.kind === 'file' && it.type.startsWith('image/'))
-                .map(it => it.getAsFile())
-                .filter((f): f is File => !!f)
-              if (!imageFiles.length) return            // 没图片交给浏览器默认粘贴文本
-              e.preventDefault()
-              const pastedText = e.clipboardData.getData('text/plain')
-              if (pastedText) document.execCommand('insertText', false, pastedText)
-              // 文字插入后重新取光标：图片插在粘贴文字之后，顺序自然
-              const sel = window.getSelection()
-              const caretRange = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null
-              pickImages(imageFiles, caretRange)
-            }}
-            onInput={() => { syncQFromDom(); syncImagesFromDom() }}
-            onKeyDown={e => {
-              // Backspace/Delete 删除图片 chip（contenteditable=false 的 chip 浏览器默认删不掉）。
-              // 覆盖两种场景：①Ctrl+A 全选后删除——删掉选区覆盖的所有 chip；②光标紧邻 chip——删单个。
-              if (e.key === 'Backspace' || e.key === 'Delete') {
-                const el = inputRef.current
-                const sel = window.getSelection()
-                if (el && sel && sel.rangeCount) {
-                  const range = sel.getRangeAt(0)
-                  const removeChip = (chip: Element) => {
-                    usedImageNames.current.delete(chip.getAttribute('data-img-name') || '')
-                    chip.remove()
-                  }
-                  if (!sel.isCollapsed) {
-                    // 有选区（Ctrl+A 全选）：直接清空整个编辑器，避免删 DOM 后选区失效导致文字/chip 残留
-                    const chips = Array.from(el.querySelectorAll('[data-img-url]'))
-                      .filter(chip => range.intersectsNode(chip))
-                    if (chips.length) {
-                      e.preventDefault()
-                      clearEditor()
-                    }
-                  } else {
-                    // 无选区：删光标紧邻的那个 chip
-                    const node = range.startContainer
-                    const chip = (e.key === 'Backspace' ? node.previousSibling : node.nextSibling) as HTMLElement | null
-                    if (chip && chip.nodeType === Node.ELEMENT_NODE && chip.hasAttribute?.('data-img-url')) {
-                      e.preventDefault()
-                      removeChip(chip)
-                      syncImagesFromDom()
-                      syncQFromDom()
-                    }
-                  }
-                }
-              }
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                // 纯占位符/零宽字符不算内容：无文字无图片时不发送
-                const hasText = !!q.replace(/[\uE000\u200b]/g, '').trim()
-                const hasImg = attachImages.length > 0
-                if (!hasText && !hasImg) { e.preventDefault(); return }
-                e.preventDefault()
-                if (busy) {
-                  if (hasText) { enqueue(q.replace(/\uE000/g, '')); clearEditor(); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) }
-                } else {
-                  void send(q, hasImg ? attachImages.map(a => a.url) : undefined)
-                  clearEditor()
-                }
-              }
-            }} />
-          {/* 接近上限才出现的字数计数：灰色→橙色→红色，不打扰短文本 */}
-          {q.length > 1600 && <span className={'char-count' + (q.length > 2000 ? ' over' : q.length > 1900 ? ' warn' : '')}>
-            {q.length}/2000
+          <div className="editor-input" ref={inputRef}>
+            <EditorContent editor={editor} />
+          </div>
+          {/* 接近上限才出现的字数计数：灰色→橙色→红色，不打扰短文本（占位符不计入） */}
+          {q.replace(/\uE000/g, '').length > 1600 && <span className={'char-count' + (q.length > 2000 ? ' over' : q.length > 1900 ? ' warn' : '')}>
+            {q.replace(/\uE000/g, '').length}/2000
           </span>}
           </div>{/* /input-box */}
           <div className="composer-bar">
@@ -1415,20 +1305,7 @@ export default function IndexPage() {
             </span>
             {busy && <button className="stop-btn" onClick={() => chat.aborters[chat.currentId]?.abort()}
               title="停止当前回答">■ 停止</button>}
-            <button className="send-btn" onClick={() => {
-              const hasText = !!q.replace(/[\uE000\u200b]/g, '').trim()
-              const hasImg = attachImages.length > 0
-              if (!hasText && !hasImg) return   // 空输入不发送（清空后按发送不应发出去）
-              if (busy) {
-                if (!hasText) { message.info('当前正在回答，输入问题后可排队发送'); return }
-                enqueue(q.replace(/\uE000/g, ''))
-                clearEditor()
-                message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`)
-                return
-              }
-              // onBeforeSend 会 clearEditor，这里只发；图片数据已在参数里
-              void send(q, hasImg ? attachImages.map(a => a.url) : undefined)
-            }}>{busy ? '排队' : <>发送 <span style={{ opacity: .75 }}>↵</span></>}</button>
+            <button className="send-btn" onClick={submitFromEditor}>{busy ? '排队' : <>发送 <span style={{ opacity: .75 }}>↵</span></>}</button>
           </div>
         </div>
         <div className="composer-tip">回答基于知识库生成，关键数据请以正式规程为准</div>
