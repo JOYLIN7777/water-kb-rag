@@ -405,6 +405,7 @@ export default function IndexPage() {
   const [memoryOpen, setMemoryOpen] = useState(false)
   const [memoryEditId, setMemoryEditId] = useState<number | null>(null)
   const [memoryEditText, setMemoryEditText] = useState('')
+  const [memoryError, setMemoryError] = useState('')
   // 按模型缓存的窗口偏好：key 为模型 id（'active' 表示当前激活模型）
   const [myCtxByModel, setMyCtxByModel] = useState<
     Record<string, { contextWindow: number; contextWindows: number[] }>
@@ -642,7 +643,8 @@ export default function IndexPage() {
 
   /** 拉取我的记忆列表；打开弹窗或写入成功时刷新 */
   const loadMemories = useCallback(() => {
-    void memoryApi.list().then(setMemories).catch(() => { /* 记忆读不到不影响问答 */ })
+    void memoryApi.list().then(list => { setMemories(list || []); setMemoryError('') })
+      .catch(e => { setMemoryError('读取失败：' + (e instanceof Error ? e.message : String(e))) })
   }, [])
   useEffect(() => { loadMemories() }, [loadMemories])
   // 卸载时清理可能残留的图片悬浮预览浮层
@@ -834,7 +836,11 @@ export default function IndexPage() {
     // 传带 \uE000 占位符的文本：聊天框据此把图片 chip 放回文字原位置；
     // send 内部会把占位符去掉再发给模型/检索，纯图时自动补引导语。
     if (busy) {
-      if (hasText) { enqueue(e!.getText().trim()); clearEditor(); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) }
+      // busy 时只要有内容就排队（含纯图片）。排队项记录图片，回答结束后原样发送。
+      const queueText = hasText ? editorTextWithSlots(e!) : ''
+      enqueue(queueText, hasImg ? currentImageUrls() : undefined, hasImg ? currentImageNames() : undefined)
+      clearEditor()
+      message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`)
       return
     }
     void send(editorTextWithSlots(e!), hasImg ? currentImageUrls() : undefined, hasImg ? currentImageNames() : undefined)
@@ -1134,11 +1140,20 @@ export default function IndexPage() {
               <span className="queue-main" title="点击撤回这条问题到输入框重新编辑"
                 onClick={() => {
                   setEditorText(item.text)
+                  // 恢复排队时附带的图片到编辑器（setEditorText 已清空内容）
+                  if (item.images?.length) {
+                    const chain = editorRef.current?.chain().focus()
+                    item.images.forEach((url, k) => chain?.insertContent({
+                      type: 'imageChip',
+                      attrs: { url, name: item.imageNames?.[k] || ('图片' + (k + 1)) }
+                    }))
+                    chain?.run()
+                  }
                   dequeueAt(i)
                   setTimeout(() => editorRef.current?.commands.focus(), 50)
                 }}>
                 <span className="queue-no">{idx + 1}</span>
-                <span className="queue-text">{item.text}</span>
+                <span className="queue-text">{item.text || (item.images?.length ? `图片提问（${item.images.length}张）` : '')}</span>
                 <span className="queue-undo">↩</span>
               </span>
               <button className="queue-del" title="直接删除这条排队" onClick={() => dequeueAt(i)}>×</button>
@@ -1355,7 +1370,10 @@ export default function IndexPage() {
         onOk={() => { setMemoryOpen(false); setMemoryEditId(null) }}
         onCancel={() => { setMemoryOpen(false); setMemoryEditId(null) }}>
         <div className="memory-modal">
-          <div className="memory-tip">在问答里说「记住：……」助手会自动写入；也可以在这里手动添加或删除。记忆只对你生效，跨会话保留。</div>
+          <div className="memory-tip">在问答里说「记住：……」助手会自动写入；也可以在这里手动添加或修改。记忆只对你生效，跨会话保留。
+            <button className="memory-refresh" title="重新加载" onClick={loadMemories}>↻ 刷新</button>
+          </div>
+          {memoryError && <div className="memory-error">{memoryError}</div>}
           <div className="memory-add">
             <input id="memory-new" placeholder="输入要让助手记住的要求，回车添加" />
             <button className="btn btn-sm primary-btn" onClick={() => {

@@ -12,7 +12,13 @@ import { scope } from '@/api/auth'
 import { useChatStore, type ChatMessageExt } from '@/store/chat'
 import { stripFollowUpBlock } from '@/lib/chatText'
 
-export interface QueuedQuestion { text: string; sid: string }
+export interface QueuedQuestion {
+  text: string
+  sid: string
+  /** 排队时附带的图片 data URL 与文件名（纯文字排队时为空） */
+  images?: string[]
+  imageNames?: string[]
+}
 
 export interface UseChatStreamOptions {
   /** 本次回答选用的模型 id，null 表示服务端默认 */
@@ -56,8 +62,10 @@ export function useChatStream(opts: UseChatStreamOptions) {
     useChatStore.setState({ busyIds: ids, sending: ids.has(s.currentId) })
   }
 
-  function enqueue(text: string) {
-    queuedRef.current = [...queuedRef.current, { text, sid: useChatStore.getState().currentId }]
+  function enqueue(text: string, images?: string[], imageNames?: string[]) {
+    queuedRef.current = [...queuedRef.current, {
+      text, sid: useChatStore.getState().currentId, images, imageNames
+    }]
     setQueuedList([...queuedRef.current])
   }
 
@@ -245,7 +253,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
           if (queued.sid && useChatStore.getState().currentId !== queued.sid) {
             await useChatStore.getState().switchSession(queued.sid)
           }
-          await send(queued.text)
+          await send(queued.text, queued.images, queued.imageNames)
         }, 200)
       }
     }
