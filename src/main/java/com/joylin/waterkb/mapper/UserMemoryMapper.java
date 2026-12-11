@@ -27,6 +27,12 @@ public interface UserMemoryMapper {
     int insert(@Param("tenant") String tenant, @Param("user") String user, @Param("content") String content);
 
     /**
+     * 修改指定用户的一条记忆内容（按租户+用户+id 隔离，防止越权改别人的）。
+     */
+    int update(@Param("tenant") String tenant, @Param("user") String user, @Param("id") long id,
+               @Param("content") String content);
+
+    /**
      * 删除指定用户的某条记忆。
      */
     int delete(@Param("tenant") String tenant, @Param("user") String user, @Param("id") long id);

@@ -72,6 +72,24 @@ public class UserMemoryService {
     }
 
     /**
+     * 修改当前用户的一条记忆内容。返回是否成功（含非法内容与越权 id 校验）。
+     */
+    public boolean update(long id, String content) {
+        if (content == null || content.isBlank()) return false;
+        String text = content.trim();
+        if (text.length() > MAX_CONTENT_CHARS) text = text.substring(0, MAX_CONTENT_CHARS);
+        UserContext.CurrentUser u = UserContext.get();
+        try {
+            int n = mapper.update(u.tenantId(), u.userId(), id, text);
+            if (n > 0) log.info("用户记忆已修改：user={} id={}", u.userId(), id);
+            return n > 0;
+        } catch (Exception e) {
+            log.warn("修改用户记忆失败：{}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * 删除当前用户的一条记忆。
      */
     public boolean delete(long id) {

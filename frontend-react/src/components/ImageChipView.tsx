@@ -13,7 +13,7 @@ export default function ImageChipView(props: NodeViewProps & ChipOptions) {
   const name = node.attrs.name as string
   return (
     // as="span"：inline atom node 必须是行内元素，光标才会落在 chip 外部而非内部
-    <NodeViewWrapper className="image-chip-node" as="span">
+    <NodeViewWrapper className="image-chip-node" as="span" contentEditable={false}>
       <span className="inline-img-chip"
         onMouseEnter={e => onPreview?.(e.currentTarget, url, name)}
         onMouseLeave={() => hidePreview?.()}>

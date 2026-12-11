@@ -396,7 +396,6 @@ export default function IndexPage() {
     }
   }
   const fileInput = useRef<HTMLInputElement>(null)
-  const imageInput = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // 图片列表由 TipTap 文档树管理（currentImageUrls 读取），不再用独立 state
   // 已用图片名集合（ref）：同步维护，避免连续快速选图时序号重复
@@ -404,6 +403,8 @@ export default function IndexPage() {
   // 我的记忆：问答中让助手记住的要求，可查看/删除
   const [memories, setMemories] = useState<UserMemory[]>([])
   const [memoryOpen, setMemoryOpen] = useState(false)
+  const [memoryEditId, setMemoryEditId] = useState<number | null>(null)
+  const [memoryEditText, setMemoryEditText] = useState('')
   // 按模型缓存的窗口偏好：key 为模型 id（'active' 表示当前激活模型）
   const [myCtxByModel, setMyCtxByModel] = useState<
     Record<string, { contextWindow: number; contextWindows: number[] }>
@@ -780,6 +781,16 @@ export default function IndexPage() {
     })
     return urls
   }
+  /** 图片文件名：按文档顺序，与 currentImageUrls 一一对应 */
+  function currentImageNames(): string[] {
+    const e = editorRef.current
+    if (!e) return []
+    const names: string[] = []
+    e.state.doc.descendants(node => {
+      if (node.type.name === 'imageChip') names.push(node.attrs.name as string || '')
+    })
+    return names
+  }
 
   /**
    * 从 TipTap 文档树同步文字与图片到 state。
@@ -826,7 +837,7 @@ export default function IndexPage() {
       if (hasText) { enqueue(e!.getText().trim()); clearEditor(); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) }
       return
     }
-    void send(editorTextWithSlots(e!), hasImg ? currentImageUrls() : undefined)
+    void send(editorTextWithSlots(e!), hasImg ? currentImageUrls() : undefined, hasImg ? currentImageNames() : undefined)
     clearEditor()
   }
 
@@ -921,9 +932,10 @@ export default function IndexPage() {
    * 聊天框用户气泡内容：按图片位置占位符 \uE000 把图片 chip 插回文字原位置，
    * 与输入框显示保持一致。老消息没有占位符时，图片仍堆在文字末尾（向后兼容）。
    */
-  function renderUserContent(content: string, images?: string[]) {
+  function renderUserContent(content: string, images?: string[], imageNames?: string[]) {
     const chips = (url: string, idx: number, name?: string) => {
-      const imgName = name || '图片' + (idx + 1)
+      // 优先用发送时存入的真实文件名，与输入框一致；历史消息无文件名则显示"图片N"
+      const imgName = name || imageNames?.[idx] || '图片' + (idx + 1)
       return <span className="inline-img-chip" key={'chip-' + idx}
         onMouseEnter={e => showImagePreview(e.currentTarget, { url, name: imgName }, images)}
         onMouseLeave={hideImagePreview}>
@@ -1002,7 +1014,7 @@ export default function IndexPage() {
               <div className="msg-group user" key={i}>
                 {m.branchSeal && <div className="branch-seal"><span>↳ 接着这一轮换了个问法 · 以下为新分支（上面的原对话保留）</span></div>}
                 <div className="user-ask">
-                  <div className="user-bubble">{renderUserContent(m.content, m.images)}
+                  <div className="user-bubble">{renderUserContent(m.content, m.images, m.imageNames)}
                 </div>
                   <div className="ask-meta">
                     <span className="ask-time">{fullTime(m.ts)}</span>
@@ -1143,9 +1155,6 @@ export default function IndexPage() {
           </div>{/* /input-box */}
           <div className="composer-bar">
             <span className="composer-tool" title="基于知识库检索作答"><span style={{ color: 'var(--primary)' }}>◈</span> 知识库问答</span>
-            <button className="composer-tool" onClick={() => imageInput.current?.click()} title={`附带图片一起提问（最多${MAX_IMAGES}张）`}>▧ 附图</button>
-            <input ref={imageInput} type="file" accept="image/*" multiple hidden
-              onChange={e => { pickImages(e.target.files); e.target.value = '' }} />
             <button className="composer-tool" onClick={() => { setMemoryOpen(true); loadMemories() }}
               title="查看我让助手记住的要求">◈ 我的记忆{memories.length ? ` · ${memories.length}` : ''}</button>
             {auth.has('doc:write_chat') && <>
@@ -1343,7 +1352,8 @@ export default function IndexPage() {
       </WbModal>
       <WbModal size="chunk" title="我的记忆 · 让助手长期记住的要求"
         open={memoryOpen} okText="关闭" cancelText={null}
-        onOk={() => setMemoryOpen(false)} onCancel={() => setMemoryOpen(false)}>
+        onOk={() => { setMemoryOpen(false); setMemoryEditId(null) }}
+        onCancel={() => { setMemoryOpen(false); setMemoryEditId(null) }}>
         <div className="memory-modal">
           <div className="memory-tip">在问答里说「记住：……」助手会自动写入；也可以在这里手动添加或删除。记忆只对你生效，跨会话保留。</div>
           <div className="memory-add">
@@ -1362,11 +1372,35 @@ export default function IndexPage() {
           {memories.length === 0
             ? <div className="memory-empty">还没有记住任何要求。在问答里说「记住：以后回答都要……」试试。</div>
             : <div className="memory-list">{memories.map(m => <div className="memory-item" key={m.id}>
-              <span className="memory-text">{m.content}</span>
-              <button className="memory-del" title="删除这条记忆" onClick={() => {
-                void memoryApi.remove(m.id).then(() => { message.success('已删除'); loadMemories() })
-                  .catch(e => message.error('删除失败：' + errMsg(e)))
-              }}>×</button>
+              {memoryEditId === m.id ? <>
+                <input className="memory-edit-input" value={memoryEditText}
+                  onChange={e => setMemoryEditText(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      const text = memoryEditText.trim()
+                      if (!text) { message.warning('内容不能为空'); return }
+                      void memoryApi.update(m.id, text).then(r => {
+                        if (r.success) { message.success('已修改'); setMemoryEditId(null); loadMemories() }
+                        else message.error('修改失败')
+                      }).catch(e => message.error('修改失败：' + errMsg(e)))
+                    } else if (e.key === 'Escape') setMemoryEditId(null)
+                  }} />
+                <button className="memory-edit-save" title="保存(Enter)" onClick={() => {
+                  const text = memoryEditText.trim()
+                  if (!text) { message.warning('内容不能为空'); return }
+                  void memoryApi.update(m.id, text).then(r => {
+                    if (r.success) { message.success('已修改'); setMemoryEditId(null); loadMemories() }
+                    else message.error('修改失败')
+                  }).catch(e => message.error('修改失败：' + errMsg(e)))
+                }}>保存</button>
+              </> : <>
+                <span className="memory-text">{m.content}</span>
+                <button className="memory-edit" title="编辑" onClick={() => { setMemoryEditId(m.id); setMemoryEditText(m.content) }}>✎</button>
+                <button className="memory-del" title="删除这条记忆" onClick={() => {
+                  void memoryApi.remove(m.id).then(() => { message.success('已删除'); loadMemories() })
+                    .catch(e => message.error('删除失败：' + errMsg(e)))
+                }}>×</button>
+              </>}
             </div>)}</div>}
         </div>
       </WbModal>

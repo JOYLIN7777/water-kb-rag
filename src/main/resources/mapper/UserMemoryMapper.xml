@@ -16,6 +16,11 @@
         VALUES (#{tenant}, #{user}, #{content}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         ON CONFLICT (tenant_id, user_id, content) DO NOTHING
     </insert>
+    <update id="update">
+        UPDATE user_memory
+        SET content = #{content}, updated_at = CURRENT_TIMESTAMP
+        WHERE tenant_id = #{tenant} AND user_id = #{user} AND id = #{id}
+    </update>
     <delete id="delete">
         DELETE FROM user_memory
         WHERE tenant_id = #{tenant} AND user_id = #{user} AND id = #{id}
