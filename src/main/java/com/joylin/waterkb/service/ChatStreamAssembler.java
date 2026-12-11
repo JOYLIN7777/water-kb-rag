@@ -61,6 +61,16 @@ public class ChatStreamAssembler {
                                     Long modelId, ModelConfig healthy, List<String> images) {
         ChatClient chatClient;
         ModelConfig chosen = healthy;
+        // 附图诊断：用户带了图但当前模型不支持视觉时，直接给明确提示。
+        // 否则纯文本模型会静默丢图，再说出「我无法识别图片」这种含糊回答，用户以为是系统坏了。
+        // 放在构建 ChatClient 之前，省掉无用的工具注册与模型构建；degraded 标记使本轮不计用量、不计熔断成功。
+        if (hasImageData(images) && !isVisionModel(chosen)) {
+            String tip = "当前所选对话模型不支持识别图片。请在输入框上方的模型选择里切换到支持识图的模型"
+                    + "（例如 qwen3-vl-plus），再重新发送这张图片；或联系管理员在「模型设置」中启用视觉模型。";
+            degraded[0] = true;
+            answerBuf.append(tip);
+            return Flux.just(tip);
+        }
         try {
             if (chosen == null || !chosen.isEnabled()) {
                 throw BizException.badRequest("所选 CHAT 模型不可用");
@@ -108,10 +118,15 @@ public class ChatStreamAssembler {
         }
         final UserContext.CurrentUser principal = UserContext.get();
         List<Media> media = imageMedia(images);
+        // 附图时在正文前加一句引导：明确这 N 张是「用户本轮附图」，不是知识库里的切片，
+        // 让模型愿意先看图再作答（否则纯文字约束会把模型催眠成「我无法识别图片」）。
+        final String userText = media.isEmpty() ? question
+                : "【本轮附图】用户随问题附带了 " + media.size() + " 张图片，请先识别图片中可见的内容，"
+                        + "再结合下面的问题与知识库上下文作答。\n" + question;
         return chatClient.prompt()
                 .system(systemPrompt)
                 .user(u -> {
-                    u.text(question);
+                    u.text(userText);
                     if (!media.isEmpty()) {
                         u.media(media.toArray(new Media[0]));
                     }
@@ -156,6 +171,34 @@ public class ChatStreamAssembler {
      */
     public String modelErrorMessage(String message) {
         return "【模型异常】" + message;
+    }
+
+    /**
+     * 是否带了有效的图片 data URL（用于附图诊断，避免无图时误判）。
+     */
+    private static boolean hasImageData(List<String> images) {
+        if (images == null || images.isEmpty()) {
+            return false;
+        }
+        return images.stream().anyMatch(s -> s != null && s.startsWith("data:image/"));
+    }
+
+    /**
+     * 当前模型是否支持视觉：模型名小写后命中任一配置关键字即视为支持。
+     * 关键字可在 application.yml 的 rag.vision-model-keywords 增删，无需改代码。
+     */
+    private boolean isVisionModel(ModelConfig config) {
+        if (config == null || config.getModel() == null) {
+            return false;
+        }
+        String name = config.getModel().toLowerCase(java.util.Locale.ROOT);
+        for (String keyword : props.getVisionModelKeywords()) {
+            if (keyword != null && !keyword.isBlank()
+                    && name.contains(keyword.toLowerCase(java.util.Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
