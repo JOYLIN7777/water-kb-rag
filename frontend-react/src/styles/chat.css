@@ -415,7 +415,9 @@
   border-radius:8px;box-shadow:0 8px 24px rgba(20,30,50,.18)}
 .img-hover-preview img{display:block;max-width:300px;max-height:220px;object-fit:contain;border-radius:4px;cursor:zoom-in}
 .user-images{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.user-images img{max-width:180px;max-height:130px;border-radius:6px;border:1px solid rgba(255,255,255,.4)}
+/* 聊天框里的图片也用文件名 chip（与输入框一致），悬浮才弹预览，无删除按钮 */
+.user-images .inline-img-chip{margin:0}
+.user-images .attach-chip-label{background:#fff;border-color:#cddcff;cursor:zoom-in}
 
 .model-pick{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:var(--ink-2);
   font-size:12px;cursor:pointer;padding:4px 6px;border-radius:6px}
@@ -423,8 +425,7 @@
 .model-pick:disabled{opacity:.5;cursor:not-allowed}
 .model-pick-caret{font-size:11px;color:var(--muted)}
 
-/* 图片点击放大 */
-.user-images img{cursor:zoom-in}
+/* 图片点击放大：由 .user-images .attach-chip-label 上的 cursor:zoom-in 承担 */
 .img-lightbox{position:fixed;inset:0;z-index:3000;background:rgba(15,22,38,.82);
   display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;cursor:zoom-out}
 .img-lightbox img{max-width:88vw;max-height:84vh;object-fit:contain;border-radius:8px;
