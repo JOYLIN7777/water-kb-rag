@@ -74,8 +74,11 @@ export function useChatStream(opts: UseChatStreamOptions) {
     // 只附图不写字也允许发送：补一句默认引导语给模型，但聊天框显示保持空（只显示图片 chip），
     // 避免输入框没写字、聊天框却冒出"请描述这张图片的内容"造成不一致。
     const hasImages = !!images?.length
+    // 图片位置占位符 \uE000 只用于聊天框显示（在文字原位置插回图片 chip），
+    // 发给模型/检索的 question 必须去掉，否则污染检索词和提示词。
     const displayQuery = (text ?? '').trim()
-    const query = displayQuery || (hasImages ? '请描述这张图片的内容' : '')
+    const cleanQuery = displayQuery.replace(/\uE000/g, '')
+    const query = cleanQuery || (hasImages ? '请描述这张图片的内容' : '')
     const state = useChatStore.getState()
     const ownerId = state.currentId || state.newSession()
     if (!query || useChatStore.getState().busyIds.has(ownerId)) return
@@ -89,8 +92,8 @@ export function useChatStream(opts: UseChatStreamOptions) {
     try { localStorage.removeItem(`draft:${scope()}:${ownerId}`) } catch { /* 隐私模式 */ }
 
     const chat = useChatStore.getState()
-    const title = displayQuery || (hasImages ? '图片提问' : '新会话')
-    chat.touchSession(ownerId, title.length > 18 ? title.slice(0, 18) + '…' : title, displayQuery || query)
+    const title = cleanQuery || (hasImages ? '图片提问' : '新会话')
+    chat.touchSession(ownerId, title.length > 18 ? title.slice(0, 18) + '…' : title, cleanQuery || query)
     const ac = new AbortController()
     chat.setAborter(ownerId, ac)
     setBusy(ownerId, true)
