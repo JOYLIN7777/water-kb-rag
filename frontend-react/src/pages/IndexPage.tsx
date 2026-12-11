@@ -1198,23 +1198,37 @@ export default function IndexPage() {
               const caretRange = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null
               pickImages(imageFiles, caretRange)
             }}
-            onInput={syncQFromDom}
+            onInput={() => { syncQFromDom(); syncImagesFromDom() }}
             onKeyDown={e => {
-              // Backspace/Delete 删除光标紧邻的图片 chip（contenteditable=false 的 chip 键盘默认删不掉）
+              // Backspace/Delete 删除图片 chip（contenteditable=false 的 chip 浏览器默认删不掉）。
+              // 覆盖两种场景：①Ctrl+A 全选后删除——删掉选区覆盖的所有 chip；②光标紧邻 chip——删单个。
               if (e.key === 'Backspace' || e.key === 'Delete') {
                 const el = inputRef.current
                 const sel = window.getSelection()
-                if (el && sel && sel.isCollapsed && sel.rangeCount) {
-                  const node = sel.getRangeAt(0).startContainer
-                  const chip = (e.key === 'Backspace' ? node.previousSibling : node.nextSibling) as HTMLElement | null
-                  if (chip && chip.nodeType === Node.ELEMENT_NODE && chip.hasAttribute?.('data-img-url')) {
-                    e.preventDefault()
-                    const name = chip.getAttribute('data-img-name') || ''
+                if (el && sel && sel.rangeCount) {
+                  const range = sel.getRangeAt(0)
+                  const removeChip = (chip: Element) => {
+                    usedImageNames.current.delete(chip.getAttribute('data-img-name') || '')
                     chip.remove()
-                    usedImageNames.current.delete(name)
-                    syncImagesFromDom()
-                    syncQFromDom()
-                    return
+                  }
+                  if (!sel.isCollapsed) {
+                    // 有选区（Ctrl+A 全选）：直接清空整个编辑器，避免删 DOM 后选区失效导致文字/chip 残留
+                    const chips = Array.from(el.querySelectorAll('[data-img-url]'))
+                      .filter(chip => range.intersectsNode(chip))
+                    if (chips.length) {
+                      e.preventDefault()
+                      clearEditor()
+                    }
+                  } else {
+                    // 无选区：删光标紧邻的那个 chip
+                    const node = range.startContainer
+                    const chip = (e.key === 'Backspace' ? node.previousSibling : node.nextSibling) as HTMLElement | null
+                    if (chip && chip.nodeType === Node.ELEMENT_NODE && chip.hasAttribute?.('data-img-url')) {
+                      e.preventDefault()
+                      removeChip(chip)
+                      syncImagesFromDom()
+                      syncQFromDom()
+                    }
                   }
                 }
               }
@@ -1242,8 +1256,6 @@ export default function IndexPage() {
             <button className="composer-tool" onClick={() => imageInput.current?.click()} title={`附带图片一起提问（最多${MAX_IMAGES}张）`}>▧ 附图</button>
             <input ref={imageInput} type="file" accept="image/*" multiple hidden
               onChange={e => { pickImages(e.target.files); e.target.value = '' }} />
-            {(q || attachImages.length > 0) && <button className="composer-tool" onClick={() => { clearEditor(); inputRef.current?.focus() }}
-              title="清空输入内容和所有附图">✕ 清空</button>}
             <button className="composer-tool" onClick={() => { setMemoryOpen(true); loadMemories() }}
               title="查看我让助手记住的要求">◈ 我的记忆{memories.length ? ` · ${memories.length}` : ''}</button>
             {auth.has('doc:write_chat') && <>
