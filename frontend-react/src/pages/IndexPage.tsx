@@ -422,6 +422,9 @@ export default function IndexPage() {
     return () => document.removeEventListener('mousedown', onDown)
   }, [modelOpen])
   const inputRef = useRef<HTMLDivElement>(null)
+  // 图片悬浮预览浮层（挂 body，避免被输入框 overflow 裁剪）
+  const previewPop = useRef<HTMLDivElement | null>(null)
+  const previewHideTimer = useRef<number | null>(null)
   const [force, setForce] = useState(0)   // 触发重渲染（流式增量）
   const [initializing, setInitializing] = useState(true)  // 刷新时先不渲染欢迎页，避免闪一下
 
@@ -583,6 +586,12 @@ export default function IndexPage() {
     void memoryApi.list().then(setMemories).catch(() => { /* 记忆读不到不影响问答 */ })
   }, [])
   useEffect(() => { loadMemories() }, [loadMemories])
+  // 卸载时清理可能残留的图片悬浮预览浮层
+  useEffect(() => () => {
+    if (previewHideTimer.current != null) clearTimeout(previewHideTimer.current)
+    previewPop.current?.remove()
+    previewPop.current = null
+  }, [])
 
   // 流式发送全流程交给 hook：发送/重试/排队/错误。UI 副作用用回调交还组件。
   const { send, enqueue, dequeueAt, queuedList, error } = useChatStream({
@@ -828,7 +837,6 @@ export default function IndexPage() {
     chip.setAttribute('contenteditable', 'false')
     chip.setAttribute('data-img-url', att.url)
     chip.setAttribute('data-img-name', att.name)
-    chip.title = '悬浮预览图片'
     const icon = document.createElement('span')
     icon.className = 'attach-chip-icon'
     icon.textContent = '▧'
@@ -848,21 +856,49 @@ export default function IndexPage() {
     const label = document.createElement('span')
     label.className = 'attach-chip-label'
     label.append(icon, name, del)
-    // 悬浮预览：与旧版一致，浮在 chip 上方
-    const pop = document.createElement('span')
-    pop.className = 'attach-chip-pop'
-    const preview = document.createElement('img')
-    preview.src = att.url
-    preview.alt = att.name
-    preview.onclick = (e) => {
+    chip.appendChild(label)
+    // 悬浮预览：浮层挂到 document.body 并用 fixed 定位，避免被输入框的 overflow 裁剪只剩阴影
+    chip.onmouseenter = () => showImagePreview(chip, att)
+    chip.onmouseleave = hideImagePreview
+    return chip
+  }
+
+  /** 显示图片预览浮层：fixed 定位到 chip 正上方 */
+  function showImagePreview(chip: HTMLElement, att: AttachImage) {
+    if (previewHideTimer.current != null) { clearTimeout(previewHideTimer.current); previewHideTimer.current = null }
+    if (previewPop.current) previewPop.current.remove()
+    const rect = chip.getBoundingClientRect()
+    const pop = document.createElement('div')
+    pop.className = 'img-hover-preview'
+    const img = document.createElement('img')
+    img.src = att.url
+    img.alt = att.name
+    img.onclick = (e) => {
       e.stopPropagation()
       const urls = Array.from(inputRef.current?.querySelectorAll('[data-img-url]') || [])
         .map(n => n.getAttribute('data-img-url') || '')
       setLightbox({ list: urls, index: Math.max(0, urls.indexOf(att.url)) })
     }
-    pop.appendChild(preview)
-    chip.append(label, pop)
-    return chip
+    pop.appendChild(img)
+    // 浮层允许鼠标移入（移过去点放大），移入取消隐藏、移出再隐藏
+    pop.onmouseenter = () => { if (previewHideTimer.current != null) { clearTimeout(previewHideTimer.current); previewHideTimer.current = null } }
+    pop.onmouseleave = hideImagePreview
+    document.body.appendChild(pop)
+    // 先挂上再量高度，定位在 chip 上方 8px；空间不够则翻到下方
+    const h = pop.offsetHeight
+    const top = rect.top - h - 8 >= 8 ? rect.top - h - 8 : rect.bottom + 8
+    pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'
+    pop.style.top = top + 'px'
+    previewPop.current = pop
+  }
+  /** 隐藏预览浮层（延迟，允许鼠标从 chip 移到浮层） */
+  function hideImagePreview() {
+    if (previewHideTimer.current != null) clearTimeout(previewHideTimer.current)
+    previewHideTimer.current = window.setTimeout(() => {
+      previewPop.current?.remove()
+      previewPop.current = null
+      previewHideTimer.current = null
+    }, 120)
   }
 
   function fillQuestion(q: string) {
