@@ -421,7 +421,7 @@ export default function IndexPage() {
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [modelOpen])
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const inputRef = useRef<HTMLDivElement>(null)
   const [force, setForce] = useState(0)   // 触发重渲染（流式增量）
   const [initializing, setInitializing] = useState(true)  // 刷新时先不渲染欢迎页，避免闪一下
 
@@ -563,7 +563,8 @@ export default function IndexPage() {
     if (chat.currentId !== old) {
       let next = ''
       try { next = localStorage.getItem(`draft:${scope()}:${chat.currentId}`) || '' } catch { /* 同上 */ }
-      setQ(next)
+      setAttachImages([])   // 图片不进草稿：切会话时连同 DOM 一起清掉
+      setEditorText(next)
       prevSid.current = chat.currentId
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -587,8 +588,7 @@ export default function IndexPage() {
   const { send, enqueue, dequeueAt, queuedList, error } = useChatStream({
     modelId,
     onBeforeSend: () => {
-      setQ('')
-      if (inputRef.current) inputRef.current.style.height = '38px'
+      clearEditor()
     },
     onUpdate: () => setForce(x => x + 1),
     onScroll: scrollBottom,
@@ -702,9 +702,80 @@ export default function IndexPage() {
   const busy = chat.busyIds.has(chat.currentId)
   // 排队只针对当前会话：过滤出本会话的条目，带上全局下标供删除
   const myQueued = queuedForSession(queuedList, chat.currentId)
-  /** 点推荐问题：填入输入框并聚焦，不直接发送（用户可先修改） */
-  /** 选图：压缩到最长边 1280px、JPEG 0.8，转 data URL，最多 4 张 */
-  function pickImages(files: FileList | File[] | null) {
+  // ===== 输入框（contenteditable）辅助：文字与图片 chip 混排，图片可插在文字任意位置 =====
+  /** 自动高度：与旧 textarea 一致，最多约 8 行 */
+  function autoHeight() {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
+  }
+  /** 从 DOM 提取纯文字（跳过图片 chip），同步到 q 状态 */
+  function syncQFromDom() {
+    const el = inputRef.current
+    if (!el) return
+    let text = ''
+    el.childNodes.forEach(node => {
+      if (node.nodeType === Node.TEXT_NODE) text += node.textContent || ''
+      else if (node.nodeType === Node.ELEMENT_NODE && !(node as HTMLElement).hasAttribute('data-img-url')) {
+        // 回车产生的 <div>/<p>/<br> 都按换行处理，避免多行文字被拼成一行
+        const tag = (node as HTMLElement).tagName
+        text += (tag === 'BR' ? '\n' : '')
+        text += (node as HTMLElement).textContent || ''
+        if (tag === 'DIV' || tag === 'P') text += '\n'
+      }
+    })
+    setQ(text.slice(0, 2000))
+    autoHeight()
+  }
+  /** 清空输入框（文字 + 图片 chip） */
+  function clearEditor() {
+    const el = inputRef.current
+    if (el) el.textContent = ''
+    setQ('')
+    setAttachImages([])
+    autoHeight()
+  }
+  /** 仅设置文字（推荐问题、草稿恢复），不动图片 */
+  function setEditorText(text: string) {
+    const el = inputRef.current
+    if (el) el.textContent = text
+    setQ(text)
+    autoHeight()
+  }
+  /** 在光标处插入图片 chip（contenteditable=false，不参与文字编辑） */
+  function insertImageChip(att: AttachImage) {
+    const el = inputRef.current
+    if (!el) return
+    el.focus()
+    const sel = window.getSelection()
+    let range = sel && sel.rangeCount ? sel.getRangeAt(0) : null
+    if (!range || !el.contains(range.startContainer)) {
+      range = document.createRange()
+      range.selectNodeContents(el)
+      range.collapse(false)
+    }
+    const chip = buildImageChip(att)
+    range.insertNode(chip)
+    // 光标移到 chip 之后，方便继续输入文字
+    range.setStartAfter(chip)
+    range.collapse(true)
+    sel?.removeAllRanges()
+    sel?.addRange(range)
+    autoHeight()
+  }
+  /** 从 DOM 按位置顺序重排图片列表（删除 chip 后保持一致） */
+  function syncImagesFromDom() {
+    const el = inputRef.current
+    if (!el) return
+    const urls = Array.from(el.querySelectorAll('[data-img-url]'))
+      .map(n => n.getAttribute('data-img-url') || '')
+    setAttachImages(prev => urls.map(u => prev.find(a => a.url === u)).filter((a): a is AttachImage => !!a))
+  }
+
+  /** 选图：压缩到最长边 1280px、JPEG 0.8，转 data URL，插到输入框光标处，最多 4 张
+   *  @param caretRange 粘贴时捕获的光标位置；不传则插到末尾 */
+  function pickImages(files: FileList | File[] | null, caretRange?: Range | null) {
     if (!files?.length) return
     const list = Array.from(files).filter(f => f.type.startsWith('image/'))
     if (!list.length) { message.warning('请选择图片文件'); return }
@@ -729,19 +800,71 @@ export default function IndexPage() {
       }
       reader.readAsDataURL(f)
     }))).then(encoded => {
-      setAttachImages(prev => [...prev, ...encoded].slice(0, 4))
+      // 逐张插到 DOM：粘贴到光标处，按钮选图插末尾
+      encoded.forEach(att => {
+        if (caretRange) {
+          const el = inputRef.current
+          if (el && caretRange.startContainer && el.contains(caretRange.startContainer)) {
+            const chip = buildImageChip(att)
+            caretRange.insertNode(chip)
+            caretRange.setStartAfter(chip)
+            caretRange.collapse(true)
+          } else insertImageChip(att)
+        } else insertImageChip(att)
+      })
+      syncImagesFromDom()
+      syncQFromDom()
     }).catch(e => message.error('图片处理失败：' + (e instanceof Error ? e.message : '')))
+  }
+
+  /** 构造图片 chip 元素（供插入 DOM 用） */
+  function buildImageChip(att: AttachImage): HTMLElement {
+    const chip = document.createElement('span')
+    chip.className = 'inline-img-chip'
+    chip.setAttribute('contenteditable', 'false')
+    chip.setAttribute('data-img-url', att.url)
+    chip.setAttribute('data-img-name', att.name)
+    chip.title = '悬浮预览图片'
+    const icon = document.createElement('span')
+    icon.className = 'attach-chip-icon'
+    icon.textContent = '▧'
+    const name = document.createElement('span')
+    name.className = 'attach-chip-name'
+    name.textContent = att.name
+    const del = document.createElement('button')
+    del.type = 'button'
+    del.className = 'attach-chip-remove'
+    del.textContent = '×'
+    del.title = '移除'
+    del.onclick = (e) => {
+      e.stopPropagation()
+      chip.remove()
+      syncImagesFromDom()
+    }
+    const label = document.createElement('span')
+    label.className = 'attach-chip-label'
+    label.append(icon, name, del)
+    // 悬浮预览：与旧版一致，浮在 chip 上方
+    const pop = document.createElement('span')
+    pop.className = 'attach-chip-pop'
+    const preview = document.createElement('img')
+    preview.src = att.url
+    preview.alt = att.name
+    preview.onclick = (e) => {
+      e.stopPropagation()
+      const urls = Array.from(inputRef.current?.querySelectorAll('[data-img-url]') || [])
+        .map(n => n.getAttribute('data-img-url') || '')
+      setLightbox({ list: urls, index: Math.max(0, urls.indexOf(att.url)) })
+    }
+    pop.appendChild(preview)
+    chip.append(label, pop)
+    return chip
   }
 
   function fillQuestion(q: string) {
     if (!q) return
-    setQ(q)
-    const el = inputRef.current
-    if (el) {
-      el.focus()
-      el.style.height = 'auto'
-      el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
-    }
+    setEditorText(q)   // 只替换文字；用户已插入的图片 chip 保留
+    inputRef.current?.focus()
     message.info('已填入输入框，确认后即可发送')
   }
   void force  // 流式重渲染触发器
@@ -896,7 +1019,7 @@ export default function IndexPage() {
             {myQueued.map(({ item, i }, idx) => <span className="queue-chip" key={i}>
               <span className="queue-main" title="点击撤回这条问题到输入框重新编辑"
                 onClick={() => {
-                  setQ(item.text)
+                  setEditorText(item.text)
                   dequeueAt(i)
                   setTimeout(() => inputRef.current?.focus(), 50)
                 }}>
@@ -908,55 +1031,37 @@ export default function IndexPage() {
             </span>)}
           </div>}
           <div className="input-box">
-          <textarea id="question" rows={1} placeholder="输入你的问题，Enter 发送，Shift+Enter 换行"
-            value={q} ref={inputRef}
+          <div id="question" className="editor-input" ref={inputRef}
+            contentEditable suppressContentEditableWarning
+            data-placeholder="输入你的问题，Enter 发送，Shift+Enter 换行"
             onPaste={e => {
-              // textarea 原生只粘文本；剪贴板里有图片时主动取出，走和「附图」相同的压缩流程
               const items = Array.from(e.clipboardData?.items || [])
               const imageFiles = items
                 .filter(it => it.kind === 'file' && it.type.startsWith('image/'))
                 .map(it => it.getAsFile())
                 .filter((f): f is File => !!f)
-              if (!imageFiles.length) return            // 没图片就交给浏览器默认粘贴文本
-              e.preventDefault()                        // 有图片时阻止默认，避免把 [image] 之类文本塞进输入框
+              if (!imageFiles.length) return            // 没图片交给浏览器默认粘贴文本
+              e.preventDefault()
               const pastedText = e.clipboardData.getData('text/plain')
-              if (pastedText) setQ(v => (v + pastedText).slice(0, 2000))
-              pickImages(imageFiles)
+              if (pastedText) document.execCommand('insertText', false, pastedText)
+              // 文字插入后重新取光标：图片插在粘贴文字之后，顺序自然
+              const sel = window.getSelection()
+              const caretRange = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null
+              pickImages(imageFiles, caretRange)
             }}
-            onChange={e => {
-              // 超2000字主动截断，用户无需手动删
-              setQ(e.target.value.slice(0, 2000))
-              // 按内容高度自适应，长问题完整显示（最多约 8 行）
-              const el = e.target
-              el.style.height = 'auto'
-              el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
-            }}
+            onInput={syncQFromDom}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                if (busy) { const text = q.trim(); if (text) { enqueue(text); setQ(''); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) } }
-                else void send(q, attachImages.length ? attachImages.map(a => a.url) : undefined)
-                setAttachImages([])
+                const text = q.trim()
+                if (busy) { if (text) { enqueue(text); clearEditor(); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) } }
+                else { void send(q, attachImages.length ? attachImages.map(a => a.url) : undefined); clearEditor() }
               }
             }} />
           {/* 接近上限才出现的字数计数：灰色→橙色→红色，不打扰短文本 */}
           {q.length > 1600 && <span className={'char-count' + (q.length > 2000 ? ' over' : q.length > 1900 ? ' warn' : '')}>
             {q.length}/2000
           </span>}
-          {attachImages.length > 0 && <div className="attach-preview">
-            {attachImages.map((att, i) => <span className="attach-chip" key={i}>
-              <span className="attach-chip-label" title="悬浮预览图片">
-                <span className="attach-chip-icon">▧</span>
-                <span className="attach-chip-name">{att.name}</span>
-                <button className="attach-chip-remove"
-                  onClick={() => setAttachImages(prev => prev.filter((_, j) => j !== i))} title="移除">×</button>
-              </span>
-              <span className="attach-chip-pop">
-                <img src={att.url} alt={att.name}
-                  onClick={() => setLightbox({ list: attachImages.map(a => a.url), index: i })} />
-              </span>
-            </span>)}
-          </div>}
           </div>{/* /input-box */}
           <div className="composer-bar">
             <span className="composer-tool" title="基于知识库检索作答"><span style={{ color: 'var(--primary)' }}>◈</span> 知识库问答</span>
@@ -1127,12 +1232,12 @@ export default function IndexPage() {
                 const text = q.trim()
                 if (!text) { message.info('当前正在回答，输入问题后可排队发送'); return }
                 enqueue(text)
-                setQ('')
+                clearEditor()
                 message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`)
                 return
               }
+              // onBeforeSend 会 clearEditor，这里只发；图片数据已在参数里
               void send(q, attachImages.length ? attachImages.map(a => a.url) : undefined)
-                setAttachImages([])
             }}>{busy ? '排队' : <>发送 <span style={{ opacity: .75 }}>↵</span></>}</button>
           </div>
         </div>
