@@ -1139,7 +1139,8 @@ export default function IndexPage() {
             {myQueued.map(({ item, i }, idx) => <span className="queue-chip" key={i}>
               <span className="queue-main" title="点击撤回这条问题到输入框重新编辑"
                 onClick={() => {
-                  setEditorText(item.text)
+                  // \uE000 是图片位置占位符（私用区字符），不能在界面显示/编辑时带进去
+                  setEditorText(item.text.replace(/\uE000/g, ''))
                   // 恢复排队时附带的图片到编辑器（setEditorText 已清空内容）
                   if (item.images?.length) {
                     const chain = editorRef.current?.chain().focus()
@@ -1153,7 +1154,7 @@ export default function IndexPage() {
                   setTimeout(() => editorRef.current?.commands.focus(), 50)
                 }}>
                 <span className="queue-no">{idx + 1}</span>
-                <span className="queue-text">{item.text || (item.images?.length ? `图片提问（${item.images.length}张）` : '')}</span>
+                <span className="queue-text">{(item.text || '').replace(/\uE000/g, '') || (item.images?.length ? `图片提问（${item.images.length}张）` : '')}</span>
                 <span className="queue-undo">↩</span>
               </span>
               <button className="queue-del" title="直接删除这条排队" onClick={() => dequeueAt(i)}>×</button>
