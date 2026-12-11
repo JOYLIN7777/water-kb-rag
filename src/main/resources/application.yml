@@ -50,6 +50,21 @@ rag:
   breaker-open-seconds: 30
   rag-system-prompt: classpath:prompts/rag-system.st
   embedding-batch-size: 10
+  # 支持识图的模型名关键字（匹配模型名小写后的包含关系）。用户附图时按当前模型是否命中来判定能否识图。
+  # 换/加视觉模型时在这里补关键字即可，无需改代码。当前账号实测 qwen3-vl-plus 可用。
+  vision-model-keywords:
+    - qwen-vl
+    - qwen2-vl
+    - qwen2.5-vl
+    - qwen3-vl
+    - qvq
+    - gpt-4o
+    - gpt-4.1
+    - gpt-4.5
+    - claude
+    - gemini
+    - glm-4v
+    - internvl
 
 management:
   server:

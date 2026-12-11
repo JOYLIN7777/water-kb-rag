@@ -72,6 +72,29 @@ public class RagProperties {
     private int embeddingBatchSize = 10;
 
     /**
+     * 支持视觉（识图）的模型标识关键字列表。用户附图时，按当前模型名是否命中任一关键字判断能否识图：
+     * 命中则把图片送入模型，未命中则直接返回「当前模型不支持识图」的明确提示，避免纯文本模型静默丢弃图片、
+     * 或说出「我无法识别图片」这类含糊回答。关键字匹配模型名下转小写后的包含关系，可按实际接入模型在 yml 里增删。
+     */
+    private java.util.List<String> visionModelKeywords = java.util.List.of(
+            "qwen-vl", "qwen2-vl", "qwen2.5-vl", "qwen3-vl", "qvq",
+            "gpt-4o", "gpt-4.1", "gpt-4.5", "claude", "gemini", "glm-4v", "internvl");
+
+    /**
+     * 获取支持视觉的模型标识关键字列表。
+     */
+    public java.util.List<String> getVisionModelKeywords() {
+        return visionModelKeywords;
+    }
+
+    /**
+     * 设置支持视觉的模型标识关键字列表。
+     */
+    public void setVisionModelKeywords(java.util.List<String> visionModelKeywords) {
+        this.visionModelKeywords = visionModelKeywords;
+    }
+
+    /**
      * 获取TopK。
      */
     public int getTopK() {
