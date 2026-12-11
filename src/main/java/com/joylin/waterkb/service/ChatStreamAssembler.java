@@ -41,15 +41,17 @@ public class ChatStreamAssembler {
     private final FixedSqlToolService fixedSqlToolService;
     private final LlmCircuitBreaker breaker;
     private final RagProperties props;
+    private final UserMemoryService userMemoryService;
 
     public ChatStreamAssembler(ModelRegistry modelRegistry, Text2SqlTool text2SqlTool,
                                FixedSqlToolService fixedSqlToolService, LlmCircuitBreaker breaker,
-                               RagProperties props) {
+                               RagProperties props, UserMemoryService userMemoryService) {
         this.modelRegistry = modelRegistry;
         this.text2SqlTool = text2SqlTool;
         this.fixedSqlToolService = fixedSqlToolService;
         this.breaker = breaker;
         this.props = props;
+        this.userMemoryService = userMemoryService;
     }
 
     /**
@@ -58,7 +60,8 @@ public class ChatStreamAssembler {
     public Flux<String> buildTokens(String question, String systemPrompt, StringBuilder answerBuf,
                                     boolean[] degraded, List<Document> hits, AtomicReference<Usage> usageRef,
                                     AtomicReference<int[]> ctxCharsRef, AtomicReference<Boolean> usedToolRef,
-                                    Long modelId, ModelConfig healthy, List<String> images) {
+                                    Long modelId, ModelConfig healthy, List<String> images,
+                                    java.util.concurrent.atomic.AtomicReference<String> memorySavedRef) {
         ChatClient chatClient;
         ModelConfig chosen = healthy;
         // 附图诊断：用户带了图但当前模型不支持视觉时，直接给明确提示。
@@ -90,7 +93,28 @@ public class ChatStreamAssembler {
                     .inputSchema("{\"type\":\"object\",\"properties\":{\"question\":{\"type\":\"string\","
                             + "\"description\":\"用户的原始问题\"}},\"required\":[\"question\"]}")
                     .build();
-            ToolCallback[] wrapped = {wrappedSql};
+            // save_memory：用户明确要求「记住/以后都这样」时调用。
+            // 写入由后端确定性落库，不靠模型口头承诺；结果写入 memorySavedRef 由 done 事件带回前端刷新。
+            // 注意：不设置 usedToolRef——记忆与知识库引用无关，不能触发前端隐藏引用片段。
+            ToolCallback saveMemory = FunctionToolCallback.builder("save_memory",
+                    (Function<Map<String, Object>, String>) args ->
+                            UserContext.callWith(principal, () -> {
+                                String content = String.valueOf(args.getOrDefault("content", ""));
+                                UserMemoryService.SaveResult result = userMemoryService.save(content);
+                                if (result.ok()) {
+                                    memorySavedRef.set(result.message());
+                                }
+                                return result.message();
+                            }))
+                    .description("把用户要求记住的内容存入个人记忆，跨会话长期生效。"
+                            + "仅当用户明确说「记住」「记一下」「以后都这样」「写入记忆」这类要求时调用；"
+                            + "把要记住的规则原文放进 content。不要在没有这类明确要求时调用。"
+                            + "调用后如实告诉用户结果，不要声称已写入但实际未调用本工具。")
+                    .inputType(Map.class)
+                    .inputSchema("{\"type\":\"object\",\"properties\":{\"content\":{\"type\":\"string\","
+                            + "\"description\":\"要记住的要求原文，50-500字\"}},\"required\":[\"content\"]}")
+                    .build();
+            ToolCallback[] wrapped = {wrappedSql, saveMemory};
             ToolCallback[] all = Stream.concat(Arrays.stream(wrapped),
                     Arrays.stream(fixedCallbacks)).toArray(ToolCallback[]::new);
             int toolsChars = 0;

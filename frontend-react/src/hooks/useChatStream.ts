@@ -25,12 +25,14 @@ export interface UseChatStreamOptions {
   onScroll: (force?: boolean) => void
   /** 新提问发出时由组件解除"用户上滚锁定" */
   onResetScrollLock: () => void
+  /** 本轮通过 save_memory 工具写入了记忆：组件据此刷新记忆列表 */
+  onMemorySaved?: () => void
 }
 
 const MAX_RETRY = 3
 
 export function useChatStream(opts: UseChatStreamOptions) {
-  const { modelId, onBeforeSend, onUpdate, onScroll, onResetScrollLock } = opts
+  const { modelId, onBeforeSend, onUpdate, onScroll, onResetScrollLock, onMemorySaved } = opts
   const [error, setError] = useState('')
   const [queuedList, setQueuedList] = useState<QueuedQuestion[]>([])
   const queuedRef = useRef<QueuedQuestion[]>([])
@@ -144,6 +146,8 @@ export function useChatStream(opts: UseChatStreamOptions) {
                     usage?: Record<string, unknown>
                     nodes?: { questionId: string; answerId: string }
                     suggestions?: string[]
+                    /** 本轮 save_memory 工具写入成功的提示文案 */
+                    memorySaved?: string
                     /** 引用归因结果：只含回答真正用到的片段 */
                     sources?: Array<{ fileName: string; chunkIndex: string; preview: string }>
                   }
@@ -153,6 +157,11 @@ export function useChatStream(opts: UseChatStreamOptions) {
                   // 后端回传了归因结果就以它为准，覆盖前置 sources，只展示真正被用到的片段
                   else if (Array.isArray(d?.sources)) ai.sources = d.sources as unknown as typeof ai.sources
                   if (d?.usage) ai.usage = { durationMs: d.durationMs || 0, ...d.usage }
+                  // 记忆写入成功：通知组件刷新列表并给用户一个明确反馈
+                  if (d?.memorySaved) {
+                    message.success(d.memorySaved)
+                    onMemorySaved?.()
+                  }
                   // 推荐追问：用模型专用标记块的内容，剥掉正文里的标记文字避免显示原文标记
                   if (Array.isArray(d?.suggestions) && d.suggestions.length) {
                     ai.suggestions = d.suggestions
