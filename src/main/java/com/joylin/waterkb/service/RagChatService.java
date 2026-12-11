@@ -57,6 +57,7 @@ public class RagChatService {
 
     private final ChatStreamAssembler assembler;
     private final MetricsRecorder metrics;
+    private final UserMemoryService userMemoryService;
 
     public RagChatService(ModelRegistry modelRegistry,
                           ChatPromptBuilder promptBuilder,
@@ -69,8 +70,10 @@ public class RagChatService {
                           ChatRetrievalService retrieval,
                           ChatWindowService windowService,
                           ChatSuggestionService suggestionService,
-                          ChatStreamAssembler assembler, MetricsRecorder metrics) {
+                          ChatStreamAssembler assembler, MetricsRecorder metrics,
+                          UserMemoryService userMemoryService) {
         this.metrics = metrics;
+        this.userMemoryService = userMemoryService;
         this.suggestionService = suggestionService;
         this.promptBuilder = promptBuilder;
         this.modelRegistry = modelRegistry;
@@ -107,6 +110,8 @@ public class RagChatService {
         final AtomicReference<int[]> ctxCharsRef = new AtomicReference<>(new int[5]);
         // 本轮是否调用了真实数据工具：用了工具就等于答案来自数据库，不该再显示知识库引用片段
         final AtomicReference<Boolean> usedToolRef = new AtomicReference<>(Boolean.FALSE);
+        // 本轮是否通过 save_memory 工具写入了记忆：done 事件带回，前端据此刷新记忆列表
+        final AtomicReference<String> memorySavedRef = new AtomicReference<>();
 
         // ===== 阶段 0：先取历史，用于消解「需要/继续/展开」这类简短确认 =====
         // 用户答「需要」时若直接拿这两个字去检索，知识库必然检索不到，模型便答非所问。
@@ -179,6 +184,13 @@ public class RagChatService {
         // 用户答「需要」确认上一轮的工具提议：模型不会自动把这种短句关联到工具调用，
         // 这里显式注入一条强指令，并在后端确定性执行工具——模型是否"听话"不再影响查询结果。
         systemPrompt = promptBuilder.applyToolConfirmation(systemPrompt, question, history);
+        // 注入当前用户跨会话记住的个人规则。此时 Controller 已在 boundedElastic 线程里
+        // resumeForAsync 还原真实身份，service 内部按 ThreadLocal 的用户+租户查询即可。
+        // 片段里已声明「优先级低于系统安全规则」，防止用户用记忆覆盖防越权/防编造约束。
+        String memoryFragment = userMemoryService.promptFragment();
+        if (memoryFragment != null && !memoryFragment.isEmpty()) {
+            systemPrompt += memoryFragment;
+        }
         // 需要借助上文的问题（确认、省略主语的追问）：补一条通用指令，
         // 让模型接着上一轮议题回答，而不是把它当成独立的新问题重新检索。
         if (needsCtx && !retrievalQuery.equals(question)) {
@@ -221,7 +233,7 @@ public class RagChatService {
         } else {
             // 每次调用动态取当前激活的 Chat 模型（含 Tool Calling 工具注册）
             tokens = assembler.buildTokens(question, systemPrompt, answerBuf, degraded, hits, usageRef,
-                    ctxCharsRef, usedToolRef, modelId, healthy, images);
+                    ctxCharsRef, usedToolRef, modelId, healthy, images, memorySavedRef);
         }
 
         // 统一收尾：先落库（同步、可观测），再发 done。所有分支（正常/熔断/降级）都经过这里。
@@ -339,6 +351,11 @@ public class RagChatService {
                 done.put("degraded", true);
             } else if (usage != null) {
                 done.put("usage", usage);
+            }
+            // 本轮通过 save_memory 工具真正写入了记忆：带回提示文案，前端据此刷新列表并轻提示
+            String memorySaved = memorySavedRef.get();
+            if (memorySaved != null) {
+                done.put("memorySaved", memorySaved);
             }
             try {
                 return objectMapper.writeValueAsString(done);

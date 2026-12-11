@@ -179,6 +179,14 @@ export const promptApi = {
   reset: () => http.put('/api/prompts/reset', { key: 'rag' })
 }
 
+/** 用户个人记忆：问答中让助手记住的要求 */
+export interface UserMemory { id: number; content: string; createdAt: string }
+export const memoryApi = {
+  list: () => http.get<UserMemory[]>('/api/chat/memory'),
+  add: (content: string) => http.post<{ success: boolean; message: string }>('/api/chat/memory', { content }),
+  remove: (id: number) => http.delete<{ success: boolean }>(`/api/chat/memory/${id}`)
+}
+
 export const adminApi = {
   users: (params?: string) => http.get<Array<Record<string, unknown>>>('/api/admin/users' + (params || '')),
   createUser: (body: unknown) => http.post('/api/admin/users', body),

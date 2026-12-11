@@ -12,7 +12,7 @@ import { tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import { scope } from '@/api/auth'
 import WbModal from '@/components/WbModal'
-import { uploadDocument, chatApi } from '@/api'
+import { uploadDocument, chatApi, memoryApi, type UserMemory } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
 import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps, escapeBareUrls } from '@/lib/chatText'
 import { mapWithConcurrency } from '@/lib/concurrent'
@@ -373,6 +373,9 @@ export default function IndexPage() {
   const imageInput = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [attachImages, setAttachImages] = useState<AttachImage[]>([])
+  // 我的记忆：问答中让助手记住的要求，可查看/删除
+  const [memories, setMemories] = useState<UserMemory[]>([])
+  const [memoryOpen, setMemoryOpen] = useState(false)
   // 按模型缓存的窗口偏好：key 为模型 id（'active' 表示当前激活模型）
   const [myCtxByModel, setMyCtxByModel] = useState<
     Record<string, { contextWindow: number; contextWindows: number[] }>
@@ -574,6 +577,12 @@ export default function IndexPage() {
     el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
   }, [q, chat.currentId])
 
+  /** 拉取我的记忆列表；打开弹窗或写入成功时刷新 */
+  const loadMemories = useCallback(() => {
+    void memoryApi.list().then(setMemories).catch(() => { /* 记忆读不到不影响问答 */ })
+  }, [])
+  useEffect(() => { loadMemories() }, [loadMemories])
+
   // 流式发送全流程交给 hook：发送/重试/排队/错误。UI 副作用用回调交还组件。
   const { send, enqueue, dequeueAt, queuedList, error } = useChatStream({
     modelId,
@@ -583,7 +592,8 @@ export default function IndexPage() {
     },
     onUpdate: () => setForce(x => x + 1),
     onScroll: scrollBottom,
-    onResetScrollLock: () => { userScrolledUp.current = false }
+    onResetScrollLock: () => { userScrolledUp.current = false },
+    onMemorySaved: loadMemories
   })
 
   function uploadFiles(files: FileList | File[] | null) {
@@ -951,6 +961,8 @@ export default function IndexPage() {
             <button className="composer-tool" onClick={() => imageInput.current?.click()} title="附带图片一起提问（最多4张）">▧ 附图</button>
             <input ref={imageInput} type="file" accept="image/*" multiple hidden
               onChange={e => { pickImages(e.target.files); e.target.value = '' }} />
+            <button className="composer-tool" onClick={() => { setMemoryOpen(true); loadMemories() }}
+              title="查看我让助手记住的要求">◈ 我的记忆{memories.length ? ` · ${memories.length}` : ''}</button>
             {auth.has('doc:write_chat') && <>
               <button className="composer-tool" onClick={() => fileInput.current?.click()} title="上传文档到知识库">⇪ 上传文档</button>
               <input ref={fileInput} type="file" multiple hidden onChange={e => { void uploadFiles(e.target.files); e.target.value = '' }} />
@@ -1154,6 +1166,35 @@ export default function IndexPage() {
         open={!!chunkDetail} okText="关闭" cancelText={null}
         onOk={() => setChunkDetail(null)} onCancel={() => setChunkDetail(null)}>
         <div className="chunk-detail-text">{chunkDetail?.content || '正在读取原文…'}</div>
+      </WbModal>
+      <WbModal size="chunk" title="我的记忆 · 让助手长期记住的要求"
+        open={memoryOpen} okText="关闭" cancelText={null}
+        onOk={() => setMemoryOpen(false)} onCancel={() => setMemoryOpen(false)}>
+        <div className="memory-modal">
+          <div className="memory-tip">在问答里说「记住：……」助手会自动写入；也可以在这里手动添加或删除。记忆只对你生效，跨会话保留。</div>
+          <div className="memory-add">
+            <input id="memory-new" placeholder="输入要让助手记住的要求，回车添加" />
+            <button className="btn btn-sm primary-btn" onClick={() => {
+              const el = document.getElementById('memory-new') as HTMLInputElement | null
+              const text = el?.value.trim() || ''
+              if (!text) { message.warning('请先输入内容'); return }
+              void memoryApi.add(text).then(r => {
+                message.success(r.message)
+                if (el) el.value = ''
+                loadMemories()
+              }).catch(e => message.error('添加失败：' + errMsg(e)))
+            }}>添加</button>
+          </div>
+          {memories.length === 0
+            ? <div className="memory-empty">还没有记住任何要求。在问答里说「记住：以后回答都要……」试试。</div>
+            : <div className="memory-list">{memories.map(m => <div className="memory-item" key={m.id}>
+              <span className="memory-text">{m.content}</span>
+              <button className="memory-del" title="删除这条记忆" onClick={() => {
+                void memoryApi.remove(m.id).then(() => { message.success('已删除'); loadMemories() })
+                  .catch(e => message.error('删除失败：' + errMsg(e)))
+              }}>×</button>
+            </div>)}</div>}
+        </div>
       </WbModal>
       {lightbox && <div className="img-lightbox" onClick={() => setLightbox(null)}>
         {lightbox.list.length > 1 && <button className="img-lightbox-nav prev" onClick={e => {
