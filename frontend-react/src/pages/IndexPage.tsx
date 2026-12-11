@@ -809,6 +809,8 @@ export default function IndexPage() {
       }
       reader.readAsDataURL(f)
     }))).then(encoded => {
+      // 先把图片加进 state：syncImagesFromDom 按 DOM 顺序重排时要能从 prev 里找到它们
+      setAttachImages(prev => [...prev, ...encoded].slice(0, 4))
       // 逐张插到 DOM：粘贴到光标处，按钮选图插末尾
       encoded.forEach(att => {
         if (caretRange) {
