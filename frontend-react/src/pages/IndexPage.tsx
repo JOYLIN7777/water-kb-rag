@@ -957,7 +957,7 @@ export default function IndexPage() {
                   <span className="ctx-used-line">已使用 {(ctxUsed / 1000).toFixed(1)}K / {(ctxWindow / 1000).toFixed(1)}K</span>
                   <div className="ctx-bar" title="本轮请求各部分占比">
                     {([
-                      ['system', '系统提示词', '#6366f1'],
+                      ['system', '回答规则', '#6366f1'],
                       ['tools', '工具及子智能体', '#10b981'],
                       ['history', '对话消息', '#f59e0b'],
                       ['retrieval', '检索片段', '#a855f7'],
@@ -969,7 +969,7 @@ export default function IndexPage() {
                   </div>
                   <div className="ctx-legend">
                     {([
-                      ['system', '系统提示词', '#6366f1'],
+                      ['system', '回答规则', '#6366f1'],
                       ['tools', '工具及子智能体', '#10b981'],
                       ['history', '对话消息', '#f59e0b'],
                       ['retrieval', '检索片段', '#a855f7'],
