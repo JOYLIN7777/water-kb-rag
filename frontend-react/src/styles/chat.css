@@ -396,10 +396,16 @@
   background:#fff;color:var(--primary);font-size:11.5px;cursor:pointer}
 .retry-btn:hover{background:var(--primary-soft);border-color:var(--primary)}
 
-/* 输入框（contenteditable）：文字与图片 chip 同行混排，图片可插在任意位置 */
+/* 输入框（TipTap/ProseMirror）：文字与图片 chip 同行混排，图片可插在任意位置 */
 .editor-input{width:100%;min-height:38px;max-height:200px;overflow-y:auto;outline:0;
   font-size:15px;line-height:1.9;color:var(--ink);word-break:break-word}
-.editor-input:empty:before{content:attr(data-placeholder);color:#9aa7bd;pointer-events:none}
+.editor-input .tiptap{outline:0;min-height:38px}
+.editor-input .tiptap p{margin:0}
+/* TipTap Placeholder 扩展的占位提示 */
+.editor-input .tiptap p.is-editor-empty:first-child::before{content:attr(data-placeholder);
+  float:left;color:#9aa7bd;pointer-events:none;height:0}
+/* TipTap 图片 chip 的 NodeView 容器：inline 不换行 */
+.image-chip-node{display:inline;line-height:1}
 /* 图片 chip：inline-flex 嵌在文字流里，垂直居中同行 */
 .inline-img-chip{position:relative;display:inline-flex;align-items:center;vertical-align:middle;
   margin:0 7px;line-height:1}
