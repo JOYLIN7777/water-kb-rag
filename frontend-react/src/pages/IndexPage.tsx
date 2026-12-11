@@ -734,7 +734,7 @@ export default function IndexPage() {
         if (tag === 'DIV' || tag === 'P') text += '\n'
       }
     })
-    setQ(text.slice(0, 2000))
+    setQ(text.replace(/\u200b/g, '').slice(0, 2000))   // 过滤光标锚点零宽空格
     autoHeight()
   }
   /** 清空输入框（文字 + 图片 chip） */
@@ -766,11 +766,15 @@ export default function IndexPage() {
     }
     const chip = buildImageChip(att)
     range.insertNode(chip)
-    // 光标移到 chip 之后，方便继续输入文字
-    range.setStartAfter(chip)
-    range.collapse(true)
+    // 光标锚点：零宽空格紧贴 chip，光标放它之后。直接 setStartAfter(chip) 在末尾时
+    // 浏览器会把光标落到 contenteditable 末尾（离 chip 一段距离），看着"位置不对"。
+    const anchor = document.createTextNode('\u200b')
+    chip.after(anchor)
+    const after = document.createRange()
+    after.setStart(anchor, anchor.length)
+    after.collapse(true)
     sel?.removeAllRanges()
-    sel?.addRange(range)
+    sel?.addRange(after)
     autoHeight()
   }
   /** 从 DOM 按位置顺序重排图片列表（删除 chip 后保持一致） */
@@ -818,12 +822,15 @@ export default function IndexPage() {
           if (el && caretRange.startContainer && el.contains(caretRange.startContainer)) {
             const chip = buildImageChip(att)
             caretRange.insertNode(chip)
-            caretRange.setStartAfter(chip)
-            caretRange.collapse(true)
-            // 必须把更新后的 range 写回 selection，否则浏览器光标仍停在 chip 前面
+            // 零宽空格锚点紧贴 chip，光标放其后（见 insertImageChip 的说明）
+            const anchor = document.createTextNode('\u200b')
+            chip.after(anchor)
+            const after = document.createRange()
+            after.setStart(anchor, anchor.length)
+            after.collapse(true)
             const sel = window.getSelection()
             sel?.removeAllRanges()
-            sel?.addRange(caretRange)
+            sel?.addRange(after)
           } else insertImageChip(att)
         } else insertImageChip(att)
       })
@@ -885,13 +892,23 @@ export default function IndexPage() {
     // 浮层允许鼠标移入（移过去点放大），移入取消隐藏、移出再隐藏
     pop.onmouseenter = () => { if (previewHideTimer.current != null) { clearTimeout(previewHideTimer.current); previewHideTimer.current = null } }
     pop.onmouseleave = hideImagePreview
+    // 先隐藏挂载：首次图片未加载时高度为 0，量出来会把浮层错误翻到下方
+    pop.style.visibility = 'hidden'
     document.body.appendChild(pop)
-    // 先挂上再量高度，定位在 chip 上方 8px；空间不够则翻到下方
-    const h = pop.offsetHeight
-    const top = rect.top - h - 8 >= 8 ? rect.top - h - 8 : rect.bottom + 8
-    pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8)) + 'px'
-    pop.style.top = top + 'px'
     previewPop.current = pop
+    const place = () => {
+      if (previewPop.current !== pop) return   // 已被隐藏/替换，别再定位
+      const h = pop.offsetHeight
+      const w = pop.offsetWidth
+      // 优先放上方；上方空间不足才翻下方，避免挡住输入框
+      const top = rect.top - h - 8 >= 8 ? rect.top - h - 8 : rect.bottom + 8
+      pop.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - w - 8)) + 'px'
+      pop.style.top = top + 'px'
+      pop.style.visibility = 'visible'
+    }
+    // 图片加载完成后再定位（首次冷加载）；已缓存时 complete 为 true，直接定位
+    if (img.complete) place()
+    else img.onload = place
   }
   /** 隐藏预览浮层（延迟，允许鼠标从 chip 移到浮层） */
   function hideImagePreview() {
