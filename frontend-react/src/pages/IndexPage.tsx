@@ -235,6 +235,24 @@ function dataUrlToBlob(dataUrl: string): Blob {
 }
 
 /**
+ * data URL 转 PNG blob：Chrome 的 clipboard.write 只稳定接受 image/png，
+ * 附图压缩后是 image/jpeg，直接写会报 "Type image/jpeg no"，必须先转 PNG。
+ */
+async function dataUrlToPngBlob(dataUrl: string): Promise<Blob> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const im = new Image()
+    im.onload = () => resolve(im)
+    im.onerror = () => reject(new Error('图片解码失败'))
+    im.src = dataUrl
+  })
+  const c = document.createElement('canvas')
+  c.width = img.naturalWidth; c.height = img.naturalHeight
+  c.getContext('2d')!.drawImage(img, 0, 0)
+  return await new Promise<Blob>((resolve, reject) =>
+    c.toBlob(b => b ? resolve(b) : reject(new Error('PNG 转换失败')), 'image/png'))
+}
+
+/**
  * 多张图拼成一张：Chrome 的 clipboard.write 一次只接受一个 ClipboardItem，
  * 且同一 MIME 只能放一个值；把多张图横向拼接才能全部带走。
  */
@@ -286,14 +304,14 @@ async function copyWithImages(text: string, images?: string[]) {
   try {
     if (hasImages && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
       let imgBlob: Blob
-      let imgType: string
       if (images!.length === 1) {
-        const b = dataUrlToBlob(images![0])
-        imgBlob = b; imgType = b.type || 'image/png'
+        // 单图也必须转 PNG：附图压缩后是 JPEG，Chrome clipboard 不接受 image/jpeg
+        imgBlob = await dataUrlToPngBlob(images![0])
       } else {
         const merged = await mergeImagesToBlob(images!)
-        imgBlob = merged.blob; imgType = merged.type
+        imgBlob = merged.blob
       }
+      const imgType = 'image/png'   // Chrome clipboard.write 只稳定支持 PNG
       // 单个 ClipboardItem，同时放文字和图片（实测可行）
       const item = new ClipboardItem({
         'text/plain': new Blob([text], { type: 'text/plain' }),
@@ -1182,11 +1200,36 @@ export default function IndexPage() {
             }}
             onInput={syncQFromDom}
             onKeyDown={e => {
+              // Backspace/Delete 删除光标紧邻的图片 chip（contenteditable=false 的 chip 键盘默认删不掉）
+              if (e.key === 'Backspace' || e.key === 'Delete') {
+                const el = inputRef.current
+                const sel = window.getSelection()
+                if (el && sel && sel.isCollapsed && sel.rangeCount) {
+                  const node = sel.getRangeAt(0).startContainer
+                  const chip = (e.key === 'Backspace' ? node.previousSibling : node.nextSibling) as HTMLElement | null
+                  if (chip && chip.nodeType === Node.ELEMENT_NODE && chip.hasAttribute?.('data-img-url')) {
+                    e.preventDefault()
+                    const name = chip.getAttribute('data-img-name') || ''
+                    chip.remove()
+                    usedImageNames.current.delete(name)
+                    syncImagesFromDom()
+                    syncQFromDom()
+                    return
+                  }
+                }
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                // 纯占位符/零宽字符不算内容：无文字无图片时不发送
+                const hasText = !!q.replace(/[\uE000\u200b]/g, '').trim()
+                const hasImg = attachImages.length > 0
+                if (!hasText && !hasImg) { e.preventDefault(); return }
                 e.preventDefault()
-                const text = q.trim()
-                if (busy) { if (text) { enqueue(text); clearEditor(); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) } }
-                else { void send(q, attachImages.length ? attachImages.map(a => a.url) : undefined); clearEditor() }
+                if (busy) {
+                  if (hasText) { enqueue(q.replace(/\uE000/g, '')); clearEditor(); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) }
+                } else {
+                  void send(q, hasImg ? attachImages.map(a => a.url) : undefined)
+                  clearEditor()
+                }
               }
             }} />
           {/* 接近上限才出现的字数计数：灰色→橙色→红色，不打扰短文本 */}
@@ -1199,6 +1242,8 @@ export default function IndexPage() {
             <button className="composer-tool" onClick={() => imageInput.current?.click()} title={`附带图片一起提问（最多${MAX_IMAGES}张）`}>▧ 附图</button>
             <input ref={imageInput} type="file" accept="image/*" multiple hidden
               onChange={e => { pickImages(e.target.files); e.target.value = '' }} />
+            {(q || attachImages.length > 0) && <button className="composer-tool" onClick={() => { clearEditor(); inputRef.current?.focus() }}
+              title="清空输入内容和所有附图">✕ 清空</button>}
             <button className="composer-tool" onClick={() => { setMemoryOpen(true); loadMemories() }}
               title="查看我让助手记住的要求">◈ 我的记忆{memories.length ? ` · ${memories.length}` : ''}</button>
             {auth.has('doc:write_chat') && <>
@@ -1359,16 +1404,18 @@ export default function IndexPage() {
             {busy && <button className="stop-btn" onClick={() => chat.aborters[chat.currentId]?.abort()}
               title="停止当前回答">■ 停止</button>}
             <button className="send-btn" onClick={() => {
+              const hasText = !!q.replace(/[\uE000\u200b]/g, '').trim()
+              const hasImg = attachImages.length > 0
+              if (!hasText && !hasImg) return   // 空输入不发送（清空后按发送不应发出去）
               if (busy) {
-                const text = q.trim()
-                if (!text) { message.info('当前正在回答，输入问题后可排队发送'); return }
-                enqueue(text)
+                if (!hasText) { message.info('当前正在回答，输入问题后可排队发送'); return }
+                enqueue(q.replace(/\uE000/g, ''))
                 clearEditor()
                 message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`)
                 return
               }
               // onBeforeSend 会 clearEditor，这里只发；图片数据已在参数里
-              void send(q, attachImages.length ? attachImages.map(a => a.url) : undefined)
+              void send(q, hasImg ? attachImages.map(a => a.url) : undefined)
             }}>{busy ? '排队' : <>发送 <span style={{ opacity: .75 }}>↵</span></>}</button>
           </div>
         </div>
