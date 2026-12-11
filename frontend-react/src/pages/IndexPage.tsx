@@ -873,7 +873,7 @@ export default function IndexPage() {
   }
 
   /** 显示图片预览浮层：fixed 定位到 chip 正上方 */
-  function showImagePreview(chip: HTMLElement, att: AttachImage) {
+  function showImagePreview(chip: HTMLElement, att: AttachImage, previewList?: string[]) {
     if (previewHideTimer.current != null) { clearTimeout(previewHideTimer.current); previewHideTimer.current = null }
     if (previewPop.current) previewPop.current.remove()
     const rect = chip.getBoundingClientRect()
@@ -884,7 +884,8 @@ export default function IndexPage() {
     img.alt = att.name
     img.onclick = (e) => {
       e.stopPropagation()
-      const urls = Array.from(inputRef.current?.querySelectorAll('[data-img-url]') || [])
+      // 聊天框图片传 previewList；输入框图片从 DOM 读
+      const urls = previewList || Array.from(inputRef.current?.querySelectorAll('[data-img-url]') || [])
         .map(n => n.getAttribute('data-img-url') || '')
       setLightbox({ list: urls, index: Math.max(0, urls.indexOf(att.url)) })
     }
@@ -957,9 +958,17 @@ export default function IndexPage() {
                 {m.branchSeal && <div className="branch-seal"><span>↳ 接着这一轮换了个问法 · 以下为新分支（上面的原对话保留）</span></div>}
                 <div className="user-ask">
                   <div className="user-bubble">{m.content}
-                  {!!m.images?.length && <div className="user-images">{m.images.map((src, i) =>
-                    <img src={src} alt={'附图' + (i + 1)} key={i}
-                      onClick={() => setLightbox({ list: m.images || [], index: i })} title="点击放大" />)}</div>}
+                  {!!m.images?.length && <div className="user-images">{m.images.map((src, i) => {
+                    const imgName = '图片' + (i + 1)
+                    return <span className="inline-img-chip" key={i}
+                      onMouseEnter={e => showImagePreview(e.currentTarget, { url: src, name: imgName }, m.images)}
+                      onMouseLeave={hideImagePreview}>
+                      <span className="attach-chip-label">
+                        <span className="attach-chip-icon">▧</span>
+                        <span className="attach-chip-name">{imgName}</span>
+                      </span>
+                    </span>
+                  })}</div>}
                 </div>
                   <div className="ask-meta">
                     <span className="ask-time">{fullTime(m.ts)}</span>
