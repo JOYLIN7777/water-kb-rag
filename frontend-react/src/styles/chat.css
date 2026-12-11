@@ -402,7 +402,7 @@
 .editor-input:empty:before{content:attr(data-placeholder);color:#9aa7bd;pointer-events:none}
 /* 图片 chip：inline-flex 嵌在文字流里，垂直居中同行 */
 .inline-img-chip{position:relative;display:inline-flex;align-items:center;vertical-align:middle;
-  margin:0 3px;line-height:1}
+  margin:0 7px;line-height:1}
 .attach-chip-label{display:inline-flex;align-items:center;gap:5px;max-width:220px;padding:3px 7px;
   border:1px solid var(--line);border-radius:6px;background:#f6f9ff;color:var(--ink-2);font-size:12px}
 .attach-chip-icon{color:var(--primary);font-size:13px;flex:none}
@@ -410,12 +410,10 @@
 .attach-chip-remove{flex:none;margin-left:2px;width:16px;height:16px;line-height:14px;text-align:center;
   border:0;border-radius:4px;background:transparent;color:var(--muted);font-size:14px;cursor:pointer;padding:0}
 .attach-chip-remove:hover{background:rgba(20,30,50,.10);color:var(--ink)}
-/* 悬浮预览：浮在标签正上方，紧贴不留间隙（避免 ::before 桥接元素在标签行画出灰影） */
-.attach-chip-pop{display:none;position:absolute;bottom:100%;left:0;z-index:80;
-  padding:6px;background:#fff;border:1px solid var(--line);border-radius:8px;
-  box-shadow:0 8px 24px rgba(20,30,50,.18)}
-.inline-img-chip:hover .attach-chip-pop{display:block}
-.attach-chip-pop img{display:block;max-width:280px;max-height:200px;object-fit:contain;border-radius:4px;cursor:zoom-in}
+/* 悬浮预览：挂到 body 的 fixed 浮层，不受输入框 overflow 裁剪 */
+.img-hover-preview{position:fixed;z-index:3001;padding:6px;background:#fff;border:1px solid var(--line);
+  border-radius:8px;box-shadow:0 8px 24px rgba(20,30,50,.18)}
+.img-hover-preview img{display:block;max-width:300px;max-height:220px;object-fit:contain;border-radius:4px;cursor:zoom-in}
 .user-images{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .user-images img{max-width:180px;max-height:130px;border-radius:6px;border:1px solid rgba(255,255,255,.4)}
 
