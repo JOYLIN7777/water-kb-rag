@@ -377,6 +377,8 @@ export default function IndexPage() {
   const imageInput = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [attachImages, setAttachImages] = useState<AttachImage[]>([])
+  // 已用图片名集合（ref）：同步维护，避免连续快速选图时读到 attachImages 旧快照导致序号重复
+  const usedImageNames = useRef<Set<string>>(new Set())
   // 我的记忆：问答中让助手记住的要求，可查看/删除
   const [memories, setMemories] = useState<UserMemory[]>([])
   const [memoryOpen, setMemoryOpen] = useState(false)
@@ -571,6 +573,7 @@ export default function IndexPage() {
       let next = ''
       try { next = localStorage.getItem(`draft:${scope()}:${chat.currentId}`) || '' } catch { /* 同上 */ }
       setAttachImages([])   // 图片不进草稿：切会话时连同 DOM 一起清掉
+      usedImageNames.current.clear()
       setEditorText(next)
       prevSid.current = chat.currentId
     }
@@ -755,6 +758,7 @@ export default function IndexPage() {
     if (el) el.textContent = ''
     setQ('')
     setAttachImages([])
+    usedImageNames.current.clear()
     autoHeight()
   }
   /** 仅设置文字（推荐问题、草稿恢复），不动图片 */
@@ -827,9 +831,10 @@ export default function IndexPage() {
       }
       reader.readAsDataURL(f)
     }))).then(rawEncoded => {
-      // 同名图片加序号后缀（image.png → image(2).png），避免 16 张都叫 image.png 分不清
-      const used = new Set(attachImages.map(a => a.name))
+      // 同名图片加序号后缀（image.png → image(2).png → image(3).png…）。
+      // 用 ref 而非 attachImages 快照：连续快速选图时 state 更新异步，快照是旧的会导致序号重复。
       const encoded = rawEncoded.map(att => {
+        const used = usedImageNames.current
         let name = att.name || '截图.png'
         if (used.has(name)) {
           const dot = name.lastIndexOf('.')
@@ -889,6 +894,7 @@ export default function IndexPage() {
     del.onclick = (e) => {
       e.stopPropagation()
       chip.remove()
+      usedImageNames.current.delete(att.name)   // 释放名字，允许后续重用该序号
       syncImagesFromDom()
     }
     const label = document.createElement('span')
