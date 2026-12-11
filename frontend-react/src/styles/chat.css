@@ -396,11 +396,15 @@
   background:#fff;color:var(--primary);font-size:11.5px;cursor:pointer}
 .retry-btn:hover{background:var(--primary-soft);border-color:var(--primary)}
 
-/* 多模态附图：输入区文件名标签（悬浮预览）+ 用户气泡内图片 */
-.attach-preview{display:flex;gap:8px;padding:8px 0 0;flex-wrap:wrap}
-.attach-chip{position:relative;display:inline-flex;align-items:center}
-.attach-chip-label{display:inline-flex;align-items:center;gap:5px;max-width:220px;padding:5px 8px;
-  border:1px solid var(--line);border-radius:8px;background:#f6f9ff;color:var(--ink-2);font-size:12px}
+/* 输入框（contenteditable）：文字与图片 chip 同行混排，图片可插在任意位置 */
+.editor-input{width:100%;min-height:38px;max-height:200px;overflow-y:auto;outline:0;
+  font-size:15px;line-height:1.9;color:var(--ink);word-break:break-word}
+.editor-input:empty:before{content:attr(data-placeholder);color:#9aa7bd;pointer-events:none}
+/* 图片 chip：inline-flex 嵌在文字流里，垂直居中同行 */
+.inline-img-chip{position:relative;display:inline-flex;align-items:center;vertical-align:middle;
+  margin:0 3px;line-height:1}
+.attach-chip-label{display:inline-flex;align-items:center;gap:5px;max-width:220px;padding:3px 7px;
+  border:1px solid var(--line);border-radius:6px;background:#f6f9ff;color:var(--ink-2);font-size:12px}
 .attach-chip-icon{color:var(--primary);font-size:13px;flex:none}
 .attach-chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .attach-chip-remove{flex:none;margin-left:2px;width:16px;height:16px;line-height:14px;text-align:center;
@@ -410,7 +414,7 @@
 .attach-chip-pop{display:none;position:absolute;bottom:calc(100% + 8px);left:0;z-index:80;
   padding:6px;background:#fff;border:1px solid var(--line);border-radius:8px;
   box-shadow:0 8px 24px rgba(20,30,50,.18)}
-.attach-chip:hover .attach-chip-pop{display:block}
+.inline-img-chip:hover .attach-chip-pop{display:block}
 /* 桥接标签与浮层之间的 8px 间隙，避免鼠标移过去时 hover 中断导致浮层闪退 */
 .attach-chip-pop::before{content:'';position:absolute;left:0;right:0;bottom:-8px;height:8px}
 .attach-chip-pop img{display:block;max-width:280px;max-height:200px;object-fit:contain;border-radius:4px;cursor:zoom-in}
