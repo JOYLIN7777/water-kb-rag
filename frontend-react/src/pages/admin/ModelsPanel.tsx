@@ -241,26 +241,26 @@ export default function ModelsPanel() {
 
       {/* 编辑模型配置：后端 PUT 已支持「Key 留空/脱敏串保持原值」 */}
       <div className="card prompt-card">
-        <div className="card-head"><h3>RAG 系统提示词</h3>
+        <div className="card-head"><h3>回答规则</h3>
           {!promptEdit
-            ? <button className="btn btn-sm" onClick={() => setPromptEdit(true)}>编辑提示词</button>
+            ? <button className="btn btn-sm" onClick={() => setPromptEdit(true)}>编辑规则</button>
             : <span className="ds-actions">
               <button className="btn btn-sm" onClick={() => { setPromptEdit(false); void promptApi.get().then(j => setPromptText(j?.rag?.content || '')) }}>取消</button>
               <button className="btn btn-sm primary-btn" onClick={() => {
                 void promptApi.save(promptText).then(() => {
-                  setPromptCustom(true); setPromptEdit(false); message.success('提示词已保存，下次提问生效')
+                  setPromptCustom(true); setPromptEdit(false); message.success('回答规则已保存，下次提问生效')
                 }).catch(e => message.error('保存失败：' + errMsg(e)))
               }}>保存</button>
               <button className="btn btn-sm" onClick={() => {
                 void promptApi.reset().then(() => {
                   void promptApi.get().then(j => { setPromptText(j?.rag?.content || ''); setPromptCustom(false) })
-                    .catch(e => message.error('读取默认提示词失败：' + errMsg(e)))
+                    .catch(e => message.error('读取默认规则失败：' + errMsg(e)))
                   setPromptEdit(false); message.success('已恢复内置默认')
                 }).catch(e => message.error('恢复默认失败：' + errMsg(e)))
               }}>恢复默认</button>
             </span>}
         </div>
-        <div className="hint">{promptCustom ? '当前使用后台自定义提示词' : '当前使用内置默认提示词'} · 支持 &#123;context&#125; 和 &#123;history&#125; 占位符，修改后下次提问生效。</div>
+        <div className="hint">{promptCustom ? '当前使用后台自定义规则' : '当前使用内置默认规则'} · 支持 &#123;context&#125; 和 &#123;history&#125; 占位符，修改后下次提问生效。</div>
         <textarea className="prompt-editor" rows={12} value={promptText} disabled={!promptEdit}
           onChange={e => setPromptText(e.target.value)} spellCheck={false} />
       </div>
