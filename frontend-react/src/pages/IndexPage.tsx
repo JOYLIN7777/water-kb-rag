@@ -809,6 +809,10 @@ export default function IndexPage() {
             caretRange.insertNode(chip)
             caretRange.setStartAfter(chip)
             caretRange.collapse(true)
+            // 必须把更新后的 range 写回 selection，否则浏览器光标仍停在 chip 前面
+            const sel = window.getSelection()
+            sel?.removeAllRanges()
+            sel?.addRange(caretRange)
           } else insertImageChip(att)
         } else insertImageChip(att)
       })
