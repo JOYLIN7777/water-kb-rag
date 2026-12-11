@@ -1,6 +1,6 @@
 /** 问答页：流式输出、引用卡片、分支、草稿隔离。 */
 import { safeGet, safeSet } from '@/lib/storage'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { message } from 'antd'
@@ -281,6 +281,7 @@ async function mergeImagesToBlob(dataUrls: string[]): Promise<{ blob: Blob; type
  * 所以必须把 text/plain 和一张图片放进同一个 Item；多图先拼成一张。
  */
 async function copyWithImages(text: string, images?: string[]) {
+  text = text.replace(/\uE000/g, '')   // 去掉图片位置占位符，不复制到剪贴板
   const hasImages = !!images?.length
   try {
     if (hasImages && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
@@ -722,22 +723,30 @@ export default function IndexPage() {
     el.style.height = 'auto'
     el.style.height = Math.min(200, Math.max(38, el.scrollHeight)) + 'px'
   }
-  /** 从 DOM 提取纯文字（跳过图片 chip），同步到 q 状态 */
+  /**
+   * 从 DOM 提取文字同步到 q。图片 chip 在文字中的位置用私用区占位符 \uE000 标记，
+   * 聊天框渲染时按占位符把图片 chip 放回原位置，与输入框显示一致。
+   * \u200b 是光标锚点零宽空格，需过滤掉。
+   */
   function syncQFromDom() {
     const el = inputRef.current
     if (!el) return
     let text = ''
     el.childNodes.forEach(node => {
-      if (node.nodeType === Node.TEXT_NODE) text += node.textContent || ''
-      else if (node.nodeType === Node.ELEMENT_NODE && !(node as HTMLElement).hasAttribute('data-img-url')) {
-        // 回车产生的 <div>/<p>/<br> 都按换行处理，避免多行文字被拼成一行
-        const tag = (node as HTMLElement).tagName
-        text += (tag === 'BR' ? '\n' : '')
-        text += (node as HTMLElement).textContent || ''
-        if (tag === 'DIV' || tag === 'P') text += '\n'
+      if (node.nodeType === Node.TEXT_NODE) text += (node.textContent || '').replace(/\u200b/g, '')
+      else if (node.nodeType === Node.ELEMENT_NODE) {
+        if ((node as HTMLElement).hasAttribute('data-img-url')) {
+          text += '\uE000'   // 图片位置占位符
+        } else {
+          // 回车产生的 <div>/<p>/<br> 都按换行处理，避免多行文字被拼成一行
+          const tag = (node as HTMLElement).tagName
+          text += (tag === 'BR' ? '\n' : '')
+          text += (node as HTMLElement).textContent || ''
+          if (tag === 'DIV' || tag === 'P') text += '\n'
+        }
       }
     })
-    setQ(text.replace(/\u200b/g, '').slice(0, 2000))   // 过滤光标锚点零宽空格
+    setQ(text.slice(0, 2000))
     autoHeight()
   }
   /** 清空输入框（文字 + 图片 chip） */
@@ -750,9 +759,11 @@ export default function IndexPage() {
   }
   /** 仅设置文字（推荐问题、草稿恢复），不动图片 */
   function setEditorText(text: string) {
+    // 草稿/推荐问题不含图片，过滤掉可能残留的图片位置占位符
+    const clean = text.replace(/\uE000/g, '')
     const el = inputRef.current
-    if (el) el.textContent = text
-    setQ(text)
+    if (el) el.textContent = clean
+    setQ(clean)
     autoHeight()
   }
   /** 在光标处插入图片 chip（contenteditable=false，不参与文字编辑） */
@@ -929,6 +940,45 @@ export default function IndexPage() {
     if (img.complete) place()
     else img.onload = place
   }
+  /**
+   * 聊天框用户气泡内容：按图片位置占位符 \uE000 把图片 chip 插回文字原位置，
+   * 与输入框显示保持一致。老消息没有占位符时，图片仍堆在文字末尾（向后兼容）。
+   */
+  function renderUserContent(content: string, images?: string[]) {
+    const chips = (url: string, idx: number, name?: string) => {
+      const imgName = name || '图片' + (idx + 1)
+      return <span className="inline-img-chip" key={'chip-' + idx}
+        onMouseEnter={e => showImagePreview(e.currentTarget, { url, name: imgName }, images)}
+        onMouseLeave={hideImagePreview}>
+        <span className="attach-chip-label">
+          <span className="attach-chip-icon">▧</span>
+          <span className="attach-chip-name">{imgName}</span>
+        </span>
+      </span>
+    }
+    const parts = content.split('\uE000')
+    if (parts.length === 1) {
+      // 无占位符：文字原样 + 图片堆末尾（历史消息兼容）
+      return <>{content}{!!images?.length && images.map((src, i) => chips(src, i))}</>
+    }
+    // 有占位符：文字段与图片 chip 交替渲染
+    const out: ReactNode[] = []
+    let imgIdx = 0
+    parts.forEach((part, i) => {
+      if (part) out.push(<Fragment key={'t-' + i}>{part}</Fragment>)
+      if (i < parts.length - 1 && images && imgIdx < images.length) {
+        out.push(chips(images[imgIdx], imgIdx))
+        imgIdx++
+      }
+    })
+    // 占位符比图片多的异常情况：剩下的图片补到末尾
+    while (imgIdx < (images?.length || 0)) {
+      out.push(chips(images![imgIdx], imgIdx))
+      imgIdx++
+    }
+    return <>{out}</>
+  }
+
   /** 隐藏预览浮层（延迟，允许鼠标从 chip 移到浮层） */
   function hideImagePreview() {
     if (previewHideTimer.current != null) clearTimeout(previewHideTimer.current)
@@ -975,18 +1025,7 @@ export default function IndexPage() {
               <div className="msg-group user" key={i}>
                 {m.branchSeal && <div className="branch-seal"><span>↳ 接着这一轮换了个问法 · 以下为新分支（上面的原对话保留）</span></div>}
                 <div className="user-ask">
-                  <div className="user-bubble">{m.content}
-                  {!!m.images?.length && <div className="user-images">{m.images.map((src, i) => {
-                    const imgName = '图片' + (i + 1)
-                    return <span className="inline-img-chip" key={i}
-                      onMouseEnter={e => showImagePreview(e.currentTarget, { url: src, name: imgName }, m.images)}
-                      onMouseLeave={hideImagePreview}>
-                      <span className="attach-chip-label">
-                        <span className="attach-chip-icon">▧</span>
-                        <span className="attach-chip-name">{imgName}</span>
-                      </span>
-                    </span>
-                  })}</div>}
+                  <div className="user-bubble">{renderUserContent(m.content, m.images)}
                 </div>
                   <div className="ask-meta">
                     <span className="ask-time">{fullTime(m.ts)}</span>
