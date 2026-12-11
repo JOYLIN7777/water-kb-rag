@@ -5,6 +5,7 @@ import { authApi } from '@/api'
 import { encryptPassword, unwrap, KEY_USER } from '@/api/auth'
 import '@/styles/login.css'
 import { errMsg } from '@/lib/error'
+import { EyeOutlined, EyeInvisibleOutlined } from '@ant-design/icons'
 
 const KEY_REMEMBER = 'wrk_remember_user'
 
@@ -109,7 +110,7 @@ export default function LoginPage() {
                   placeholder="请输入密码" autoComplete="current-password"
                   value={password} onChange={e => setPassword(e.target.value)} required />
                 <button type="button" className="pw-eye" onClick={() => setShowPw(!showPw)}
-                  title="显示/隐藏密码">{showPw ? '隐藏' : '显示'}</button>
+                  title={showPw ? 'Hide password' : 'Show password'}>{showPw ? <EyeInvisibleOutlined /> : <EyeOutlined />}</button>
               </div>
             </div>
             <div className="row-between">
