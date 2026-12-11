@@ -107,16 +107,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
       } catch { /* 附件接口异常不影响历史消息 */ }
       const msgs: ChatMessageExt[] = (list || []).map((m, i) => {
         const ts = normalizeTs(m.ts)
+        // 纯图提问时后端落库的 question 是引导语"请描述这张图片的内容"，
+        // 历史恢复时把它显示成空（只显示图片 chip），与发送时输入框一致。
+        const images = m.role === 'assistant' ? undefined : (() => {
+          const matched = attachments.filter(a => a.question === (m.content || ''))
+          return matched.length ? matched.map(a => a.content) : undefined
+        })()
+        const content = images?.length && (m.content || '').trim() === '请描述这张图片的内容'
+          ? '' : (m.content || '')
         return {
           role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: m.content || '', sources: m.sources,
+          content, sources: m.sources,
           usage: m.usage || undefined,
           nodeId: m.id, parentId: m.parentId,
           ts,
-          images: m.role === 'assistant' ? undefined : (() => {
-            const matched = attachments.filter(a => a.question === (m.content || ''))
-            return matched.length ? matched.map(a => a.content) : undefined
-          })(),
+          images,
           // 回答完成时刻 = 开始时间 + 本次耗时：切会话/刷新后用它恢复卡片时间
           finishedAt: m.role === 'assistant' ? finishedAtFrom(ts, m.usage?.durationMs) : undefined,
           id: `${id}-${i}`

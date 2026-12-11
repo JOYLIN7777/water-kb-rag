@@ -28,6 +28,9 @@ interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?
 /** 待发送附图：url 为压缩后的 data URL，name 为文件名（输入框里显示成标签） */
 interface AttachImage { url: string; name: string }
 
+/** 单轮最多附带图片数：16 张。图片按 token 计费，无上限会撑爆上下文/产生高额费用 */
+const MAX_IMAGES = 16
+
 function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
   let clean = stripFollowUpBlock(text)
@@ -786,14 +789,14 @@ export default function IndexPage() {
     setAttachImages(prev => urls.map(u => prev.find(a => a.url === u)).filter((a): a is AttachImage => !!a))
   }
 
-  /** 选图：压缩到最长边 1280px、JPEG 0.8，转 data URL，插到输入框光标处，最多 4 张
+  /** 选图：压缩到最长边 1280px、JPEG 0.8，转 data URL，插到输入框光标处，最多 16 张
    *  @param caretRange 粘贴时捕获的光标位置；不传则插到末尾 */
   function pickImages(files: FileList | File[] | null, caretRange?: Range | null) {
     if (!files?.length) return
     const list = Array.from(files).filter(f => f.type.startsWith('image/'))
     if (!list.length) { message.warning('请选择图片文件'); return }
-    const room = 4 - attachImages.length
-    if (room <= 0) { message.warning('最多附带 4 张图片'); return }
+    const room = MAX_IMAGES - attachImages.length
+    if (room <= 0) { message.warning(`最多附带 ${MAX_IMAGES} 张图片`); return }
     Promise.all(list.slice(0, room).map(f => new Promise<AttachImage>((resolve, reject) => {
       const reader = new FileReader()
       reader.onerror = () => reject(new Error('读取图片失败'))
@@ -812,9 +815,24 @@ export default function IndexPage() {
         img.src = String(reader.result || '')
       }
       reader.readAsDataURL(f)
-    }))).then(encoded => {
-      // 先把图片加进 state：syncImagesFromDom 按 DOM 顺序重排时要能从 prev 里找到它们
-      setAttachImages(prev => [...prev, ...encoded].slice(0, 4))
+    }))).then(rawEncoded => {
+      // 同名图片加序号后缀（image.png → image(2).png），避免 16 张都叫 image.png 分不清
+      const used = new Set(attachImages.map(a => a.name))
+      const encoded = rawEncoded.map(att => {
+        let name = att.name || '截图.png'
+        if (used.has(name)) {
+          const dot = name.lastIndexOf('.')
+          const base = dot > 0 ? name.slice(0, dot) : name
+          const ext = dot > 0 ? name.slice(dot) : ''
+          let n = 2
+          while (used.has(`${base}(${n})${ext}`)) n++
+          name = `${base}(${n})${ext}`
+        }
+        used.add(name)
+        return { ...att, name }
+      })
+      // 图片加进 state：syncImagesFromDom 按 DOM 顺序重排时要能从 prev 里找到它们
+      setAttachImages(prev => [...prev, ...encoded].slice(0, MAX_IMAGES))
       // 逐张插到 DOM：粘贴到光标处，按钮选图插末尾
       encoded.forEach(att => {
         if (caretRange) {
@@ -1133,7 +1151,7 @@ export default function IndexPage() {
           </div>{/* /input-box */}
           <div className="composer-bar">
             <span className="composer-tool" title="基于知识库检索作答"><span style={{ color: 'var(--primary)' }}>◈</span> 知识库问答</span>
-            <button className="composer-tool" onClick={() => imageInput.current?.click()} title="附带图片一起提问（最多4张）">▧ 附图</button>
+            <button className="composer-tool" onClick={() => imageInput.current?.click()} title={`附带图片一起提问（最多${MAX_IMAGES}张）`}>▧ 附图</button>
             <input ref={imageInput} type="file" accept="image/*" multiple hidden
               onChange={e => { pickImages(e.target.files); e.target.value = '' }} />
             <button className="composer-tool" onClick={() => { setMemoryOpen(true); loadMemories() }}
