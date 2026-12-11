@@ -377,13 +377,24 @@
   background:#fff;color:var(--primary);font-size:11.5px;cursor:pointer}
 .retry-btn:hover{background:var(--primary-soft);border-color:var(--primary)}
 
-/* 多模态附图：输入区缩略图 + 用户气泡内图片 */
+/* 多模态附图：输入区文件名标签（悬浮预览）+ 用户气泡内图片 */
 .attach-preview{display:flex;gap:8px;padding:8px 12px 0;flex-wrap:wrap}
-.attach-thumb{position:relative;display:inline-block;width:56px;height:56px;border:1px solid var(--line);
-  border-radius:8px;overflow:hidden;background:#f6f9ff}
-.attach-thumb img{width:100%;height:100%;object-fit:cover}
-.attach-thumb button{position:absolute;top:0;right:0;width:16px;height:16px;line-height:14px;text-align:center;
-  border:0;border-radius:0 0 0 6px;background:rgba(20,30,50,.6);color:#fff;font-size:12px;cursor:pointer;padding:0}
+.attach-chip{position:relative;display:inline-flex;align-items:center}
+.attach-chip-label{display:inline-flex;align-items:center;gap:5px;max-width:220px;padding:5px 8px;
+  border:1px solid var(--line);border-radius:8px;background:#f6f9ff;color:var(--ink-2);font-size:12px}
+.attach-chip-icon{color:var(--primary);font-size:13px;flex:none}
+.attach-chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attach-chip-remove{flex:none;margin-left:2px;width:16px;height:16px;line-height:14px;text-align:center;
+  border:0;border-radius:4px;background:transparent;color:var(--muted);font-size:14px;cursor:pointer;padding:0}
+.attach-chip-remove:hover{background:rgba(20,30,50,.10);color:var(--ink)}
+/* 悬浮预览：浮在标签上方，z-index 要盖住输入框；宽高自适应图片 */
+.attach-chip-pop{display:none;position:absolute;bottom:calc(100% + 8px);left:0;z-index:80;
+  padding:6px;background:#fff;border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 8px 24px rgba(20,30,50,.18)}
+.attach-chip:hover .attach-chip-pop{display:block}
+/* 桥接标签与浮层之间的 8px 间隙，避免鼠标移过去时 hover 中断导致浮层闪退 */
+.attach-chip-pop::before{content:'';position:absolute;left:0;right:0;bottom:-8px;height:8px}
+.attach-chip-pop img{display:block;max-width:280px;max-height:200px;object-fit:contain;border-radius:4px;cursor:zoom-in}
 .user-images{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .user-images img{max-width:180px;max-height:130px;border-radius:6px;border:1px solid rgba(255,255,255,.4)}
 
@@ -394,7 +405,7 @@
 .model-pick-caret{font-size:11px;color:var(--muted)}
 
 /* 图片点击放大 */
-.attach-thumb img,.user-images img{cursor:zoom-in}
+.user-images img{cursor:zoom-in}
 .img-lightbox{position:fixed;inset:0;z-index:3000;background:rgba(15,22,38,.82);
   display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;cursor:zoom-out}
 .img-lightbox img{max-width:88vw;max-height:84vh;object-fit:contain;border-radius:8px;

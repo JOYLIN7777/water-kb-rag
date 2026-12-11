@@ -25,6 +25,9 @@ import { logger } from '../lib/logger'
 
 interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
 
+/** 待发送附图：url 为压缩后的 data URL，name 为文件名（输入框里显示成标签） */
+interface AttachImage { url: string; name: string }
+
 function renderMarkdown(text: string, sources?: CiteSource[]): string {
   // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
   let clean = stripFollowUpBlock(text)
@@ -369,7 +372,7 @@ export default function IndexPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const [attachImages, setAttachImages] = useState<string[]>([])
+  const [attachImages, setAttachImages] = useState<AttachImage[]>([])
   // 按模型缓存的窗口偏好：key 为模型 id（'active' 表示当前激活模型）
   const [myCtxByModel, setMyCtxByModel] = useState<
     Record<string, { contextWindow: number; contextWindows: number[] }>
@@ -697,7 +700,7 @@ export default function IndexPage() {
     if (!list.length) { message.warning('请选择图片文件'); return }
     const room = 4 - attachImages.length
     if (room <= 0) { message.warning('最多附带 4 张图片'); return }
-    Promise.all(list.slice(0, room).map(f => new Promise<string>((resolve, reject) => {
+    Promise.all(list.slice(0, room).map(f => new Promise<AttachImage>((resolve, reject) => {
       const reader = new FileReader()
       reader.onerror = () => reject(new Error('读取图片失败'))
       reader.onload = () => {
@@ -709,7 +712,8 @@ export default function IndexPage() {
           canvas.width = Math.round(img.width * scale)
           canvas.height = Math.round(img.height * scale)
           canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
-          resolve(canvas.toDataURL('image/jpeg', 0.8))
+          const name = f.name || '截图.png'   // 剪贴板粘贴的图可能没有文件名
+          resolve({ url: canvas.toDataURL('image/jpeg', 0.8), name })
         }
         img.src = String(reader.result || '')
       }
@@ -920,7 +924,7 @@ export default function IndexPage() {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 if (busy) { const text = q.trim(); if (text) { enqueue(text); setQ(''); message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`) } }
-                else void send(q, attachImages.length ? attachImages : undefined)
+                else void send(q, attachImages.length ? attachImages.map(a => a.url) : undefined)
                 setAttachImages([])
               }
             }} />
@@ -929,9 +933,17 @@ export default function IndexPage() {
             {q.length}/2000
           </span>}
           {attachImages.length > 0 && <div className="attach-preview">
-            {attachImages.map((src, i) => <span className="attach-thumb" key={i}>
-              <img src={src} alt={'附图' + (i + 1)} onClick={() => setLightbox({ list: attachImages, index: i })} title="点击放大" />
-              <button onClick={() => setAttachImages(prev => prev.filter((_, j) => j !== i))} title="移除">×</button>
+            {attachImages.map((att, i) => <span className="attach-chip" key={i}>
+              <span className="attach-chip-label" title="悬浮预览图片">
+                <span className="attach-chip-icon">▧</span>
+                <span className="attach-chip-name">{att.name}</span>
+                <button className="attach-chip-remove"
+                  onClick={() => setAttachImages(prev => prev.filter((_, j) => j !== i))} title="移除">×</button>
+              </span>
+              <span className="attach-chip-pop">
+                <img src={att.url} alt={att.name}
+                  onClick={() => setLightbox({ list: attachImages.map(a => a.url), index: i })} />
+              </span>
             </span>)}
           </div>}
           <div className="composer-bar">
@@ -1105,7 +1117,7 @@ export default function IndexPage() {
                 message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`)
                 return
               }
-              void send(q, attachImages.length ? attachImages : undefined)
+              void send(q, attachImages.length ? attachImages.map(a => a.url) : undefined)
                 setAttachImages([])
             }}>{busy ? '排队' : <>发送 <span style={{ opacity: .75 }}>↵</span></>}</button>
           </div>
