@@ -1,14 +1,11 @@
 /**
  * TipTap 行内图片 chip 节点：让图片像文字一样嵌在输入区任意位置。
- * 用成熟编辑器内核(ProseMirror)管理文档树，光标/Ctrl+Z/删除全部原生正确，
- * 不再手写 contenteditable DOM 操作（那套方案导致 undo 失效、光标乱、删除要退两次）。
+ * 用 TipTap 官方 ReactNodeViewRenderer 渲染（非手写 DOM），光标边界/退格/Ctrl+Z 由 ProseMirror 内核原生管理。
  */
 import { Node, mergeAttributes } from '@tiptap/core'
-import type { NodeViewRendererProps } from '@tiptap/react'
-import { createRoot, type Root } from 'react-dom/client'
+import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import ImageChipView from './ImageChipView'
 
-/** 图片删除/预览回调：通知外层同步图片列表、悬浮预览 */
 export interface ImageChipOptions {
   onRemove?: (url: string, name: string) => void
   onPreview?: (el: HTMLElement, url: string, name: string) => void
@@ -42,28 +39,11 @@ export const ImageChip = Node.create<ImageChipOptions>({
   },
 
   addNodeView() {
-    return (props: NodeViewRendererProps) => {
-      // 用 React 渲染 chip（带删除按钮、悬浮预览），TipTap 负责文档树里的位置/undo/删除
-      const host = document.createElement('span')
-      host.className = 'image-chip-node'
-      host.contentEditable = 'false'
-      const root: Root = createRoot(host)
-      root.render(
-        <ImageChipView
-          name={props.node.attrs.name as string}
-          onRemove={() => {
-            this.options.onRemove?.(props.node.attrs.url, props.node.attrs.name)
-            const pos = props.getPos()
-            props.editor.commands.deleteRange({ from: pos, to: pos + props.node.nodeSize })
-          }}
-          onPreview={(el) => this.options.onPreview?.(el, props.node.attrs.url, props.node.attrs.name)}
-          onLeave={() => this.options.hidePreview?.()}
-        />
-      )
-      return {
-        dom: host,
-        destroy: () => root.unmount()
-      }
-    }
+    // 官方 React NodeView：把本扩展的回调用闭包注入组件（ReactNodeViewRenderer 不自动传 extension options）
+    const { onRemove, onPreview, hidePreview } = this.options
+    const Wrapped = (props: ReactNodeViewProps) => (
+      <ImageChipView {...props} onRemove={onRemove} onPreview={onPreview} hidePreview={hidePreview} />
+    )
+    return ReactNodeViewRenderer(Wrapped)
   }
 })
