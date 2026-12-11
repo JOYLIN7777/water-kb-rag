@@ -907,6 +907,7 @@ export default function IndexPage() {
               <button className="queue-del" title="直接删除这条排队" onClick={() => dequeueAt(i)}>×</button>
             </span>)}
           </div>}
+          <div className="input-box">
           <textarea id="question" rows={1} placeholder="输入你的问题，Enter 发送，Shift+Enter 换行"
             value={q} ref={inputRef}
             onPaste={e => {
@@ -956,6 +957,7 @@ export default function IndexPage() {
               </span>
             </span>)}
           </div>}
+          </div>{/* /input-box */}
           <div className="composer-bar">
             <span className="composer-tool" title="基于知识库检索作答"><span style={{ color: 'var(--primary)' }}>◈</span> 知识库问答</span>
             <button className="composer-tool" onClick={() => imageInput.current?.click()} title="附带图片一起提问（最多4张）">▧ 附图</button>
