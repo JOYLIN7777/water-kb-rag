@@ -70,7 +70,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
     return queuedRef.current.length
   }
 
-  async function send(text?: string, images?: string[]) {
+  async function send(text?: string, images?: string[], imageNames?: string[]) {
     // 只附图不写字也允许发送：补一句默认引导语给模型，但聊天框显示保持空（只显示图片 chip），
     // 避免输入框没写字、聊天框却冒出"请描述这张图片的内容"造成不一致。
     const hasImages = !!images?.length
@@ -104,7 +104,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
     const store = latest.bySession[ownerId] || latest.messages
     const at = Date.now()
     // 消息显示用 displayQuery（纯图时为空，只显示图片 chip）；发给模型仍用 query
-    const um: ChatMessageExt = { role: 'user', content: displayQuery, sources: [], ts: at, images }
+    const um: ChatMessageExt = { role: 'user', content: displayQuery, sources: [], ts: at, images, imageNames }
     // 图片存服务端：question 用 query（引导语），与后端落库的历史 question 一致，刷新后才匹配得上
     if (images?.length) {
       void http.post('/api/chat/attachments', { sessionId: ownerId, question: query, images })

@@ -127,6 +127,8 @@ export interface ChatMessage {
   suggestions?: string[]
   /** 本轮附带的图片 data URL（多模态问答，仅本地展示不落库） */
   images?: string[]
+  /** 图片文件名：聊天框按此显示 chip，与输入框一致（历史消息无此字段则显示"图片N"） */
+  imageNames?: string[]
 }
 
 /** 当前用户上下文窗口偏好出参（后端 ContextWindowVO） */

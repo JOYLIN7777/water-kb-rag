@@ -323,6 +323,13 @@
 .memory-del{flex:none;border:0;background:transparent;color:var(--muted);font-size:17px;line-height:1;
   cursor:pointer;padding:0 2px;border-radius:4px}
 .memory-del:hover{background:#fdecec;color:#c0392b}
+.memory-edit{flex:none;border:0;background:transparent;color:var(--muted);font-size:14px;line-height:1;
+  cursor:pointer;padding:1px 3px;border-radius:4px}
+.memory-edit:hover{background:var(--primary-soft);color:var(--primary)}
+.memory-edit-input{flex:1;min-width:0;border:1px solid var(--primary);border-radius:6px;padding:5px 8px;
+  font-size:12.5px;color:var(--ink);outline:none}
+.memory-edit-save{flex:none;border:1px solid var(--primary);background:var(--primary);color:#fff;
+  font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer}
 
 /* 上下文用量圆环（紧贴模型选择左侧） */
 .ctx-ring-wrap{position:relative;display:inline-flex;align-items:center;cursor:pointer;margin-right:8px;vertical-align:middle}
@@ -404,11 +411,11 @@
 /* TipTap Placeholder 扩展的占位提示 */
 .editor-input .tiptap p.is-editor-empty:first-child::before{content:attr(data-placeholder);
   float:left;color:#9aa7bd;pointer-events:none;height:0}
-/* TipTap 图片 chip 的 NodeView 容器：inline 不换行 */
-.image-chip-node{display:inline;line-height:1}
-/* 图片 chip：inline-flex 嵌在文字流里，垂直居中同行 */
+/* TipTap 图片 chip 的 NodeView 容器：inline 不换行，禁止光标/选中进入 chip 内部 */
+.image-chip-node{display:inline;line-height:1;user-select:none;-webkit-user-select:none}
+/* 图片 chip：inline-flex 嵌在文字流里，垂直居中同行；左右留白让光标有落点 */
 .inline-img-chip{position:relative;display:inline-flex;align-items:center;vertical-align:middle;
-  margin:0 7px;line-height:1}
+  margin:0 9px;line-height:1}
 .attach-chip-label{display:inline-flex;align-items:center;gap:5px;max-width:220px;padding:3px 7px;
   border:1px solid var(--line);border-radius:6px;background:#f6f9ff;color:var(--ink-2);font-size:12px}
 .attach-chip-icon{color:var(--primary);font-size:13px;flex:none}

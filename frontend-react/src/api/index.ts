@@ -184,6 +184,7 @@ export interface UserMemory { id: number; content: string; createdAt: string }
 export const memoryApi = {
   list: () => http.get<UserMemory[]>('/api/chat/memory'),
   add: (content: string) => http.post<{ success: boolean; message: string }>('/api/chat/memory', { content }),
+  update: (id: number, content: string) => http.put<{ success: boolean }>(`/api/chat/memory/${id}`, { content }),
   remove: (id: number) => http.delete<{ success: boolean }>(`/api/chat/memory/${id}`)
 }
 

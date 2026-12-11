@@ -5,11 +5,13 @@ import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.security.RequirePermission;
 import com.joylin.waterkb.service.UserMemoryService;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -48,6 +50,16 @@ public class UserMemoryController {
     public MemorySaveVO save(@RequestBody MemorySaveDTO body) {
         UserMemoryService.SaveResult result = memories.save(body.content());
         return new MemorySaveVO(result.ok(), result.message());
+    }
+
+    /**
+     * 修改一条记忆。
+     */
+    @Operation(summary = "修改一条记忆。")
+    @PutMapping("/{id}")
+    public Map<String, Object> update(@PathVariable long id, @RequestBody @Valid MemorySaveDTO body) {
+        boolean ok = memories.update(id, body.content());
+        return Map.of("success", ok);
     }
 
     /**
