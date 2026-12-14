@@ -82,7 +82,10 @@ public class ConversationSummaryService {
         if (!props.isContextCompressionEnabled() || nodes == null || nodes.isEmpty()) {
             return SummaryResult.EMPTY;
         }
-        String key = cacheKey(sessionId);
+        // key 带当前分支链头 id（最早一条）：同一分支内稳定，rewind/切分支后链头变化即失效，
+        // 避免拿上一分支的摘要套到新分支（covered 只是条数，识别不出内容变化）。
+        // 不能用链尾 id——那会每轮变化，退化成"每轮重压"。
+        String key = cacheKey(sessionId, nodes.get(0).id());
         CachedSummary cached = readCache(key);
         // 缓存已覆盖当前全部旧消息：直接复用，本轮零开销
         if (cached != null && cached.covered() >= nodes.size()) {
@@ -149,7 +152,7 @@ public class ConversationSummaryService {
         if (!props.isContextCompressionEnabled() || nodes == null || nodes.isEmpty()) {
             return false;
         }
-        CachedSummary cached = readCache(cacheKey(sessionId));
+        CachedSummary cached = readCache(cacheKey(sessionId, nodes.get(0).id()));
         if (cached != null && cached.covered() >= nodes.size()) {
             return false;   // 命中缓存，不会调模型
         }
@@ -208,11 +211,12 @@ public class ConversationSummaryService {
         }
     }
 
-    private String cacheKey(String sessionId) {
+    private String cacheKey(String sessionId, String branchHeadId) {
         UserContext.CurrentUser u = UserContext.get();
         String tenant = normalize(u.tenantId());
         String user = normalize(u.userId());
-        return PREFIX + tenant + ":" + user + ":" + sessionId;
+        return PREFIX + tenant + ":" + user + ":" + sessionId + ":"
+                + (branchHeadId == null ? "root" : branchHeadId);
     }
 
     private static String normalize(String s) {
