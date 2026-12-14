@@ -1268,16 +1268,16 @@ export default function IndexPage() {
             <span className="model-pick-slot">
               {/* 上下文用量圆环：紧贴模型选择左侧 */}
               <span ref={ctxRef} className="ctx-ring-wrap" onClick={() => setCtxOpen(v => !v)}
-                title={`上下文已用 ${ctxPct}%`}>
+                title={`本轮上下文已用 ${ctxPct}%`}>
                 <svg viewBox="0 0 36 36" className="ctx-ring">
                   <circle className="ctx-ring-bg" cx="18" cy="18" r="15" />
                   <circle className="ctx-ring-fg" cx="18" cy="18" r="15"
                     strokeDasharray={`${ctxPct} ${100 - ctxPct}`} />
                 </svg>
                 {ctxOpen && <div className="ctx-ring-tip" onClick={e => e.stopPropagation()}>
-                  <b>上下文用量 {ctxPct}%</b>
-                  <span className="ctx-used-line">已使用 {(ctxUsed / 1000).toFixed(1)}K / {(ctxWindow / 1000).toFixed(1)}K</span>
-                  <div className="ctx-bar" title="本轮请求各部分占比">
+                  <b>本轮上下文用量 {ctxPct}%</b>
+                  <span className="ctx-used-line">本轮已用 {(ctxUsed / 1000).toFixed(1)}K / {(ctxWindow / 1000).toFixed(1)}K</span>
+                  <div className="ctx-bar" title="彩色为已占用，灰白为窗口剩余空间">
                     {([
                       ['system', '回答规则', '#6366f1'],
                       ['tools', '工具及子智能体', '#10b981'],
@@ -1285,8 +1285,14 @@ export default function IndexPage() {
                       ['retrieval', '检索片段', '#a855f7'],
                       ['question', '当前问题', '#ec4899']
                     ] as const).map(([key, label, color]) => {
-                      const pct = ctxUsed > 0 ? Math.round((Number(ctxBreakdown[key] || 0) / ctxUsed) * 1000) / 10 : 0
-                      return pct > 0 ? <i key={key} style={{ width: pct + '%', background: color }} title={`${label} ${pct}%`} /> : null
+                      // 段宽 = 该项占本轮用量的比例 × 整体占用率。
+                      // 以前直接用构成占比当宽度，5 项加起来 100%，进度条永远铺满，
+                      // 与标题「上下文用量 28%」自相矛盾。现在彩色总宽正好 = ctxPct%，
+                      // 剩余部分露出 .ctx-bar 的底色（灰白），即窗口未占用空间。
+                      const share = ctxUsed > 0 ? Number(ctxBreakdown[key] || 0) / ctxUsed : 0
+                      const width = share * ctxPct
+                      return width > 0 ? <i key={key} style={{ width: width + '%', background: color }}
+                        title={`${label}：本轮 ${(share * 100).toFixed(1)}%`} /> : null
                     })}
                   </div>
                   <div className="ctx-legend">
@@ -1412,7 +1418,7 @@ export default function IndexPage() {
                           </div>)}
                       </div>
                       : null}
-                    <div className="model-detail-hint">当前会话已用 {ctxPct}%，点击上下文窗口可调整。</div>
+                    <div className="model-detail-hint">本轮已用 {ctxPct}%，点击上下文窗口可调整。</div>
                   </div>
                   </div>}
             </span>
