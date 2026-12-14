@@ -44,6 +44,13 @@ public class RagProperties {
     private int historyTtlHours = 24;
 
     /**
+     * 历史对话在整段 prompt 中允许占的字符预算比例（再除以 1.5 折算 token）。
+     * 从 0.2 放宽到 0.6：让历史能真实增长、占用率能涨到压缩阈值，
+     * 否则圆环永远上不去、压缩功能形同虚设。
+     */
+    private double historyBudgetRatio = 0.6;
+
+    /**
      * 上下文压缩总开关。关闭时保持原有的硬截断行为（旧历史直接不送模型，不做摘要）。
      */
     private boolean contextCompressionEnabled = false;
@@ -244,6 +251,20 @@ public class RagProperties {
      */
     public void setBreakerOpenSeconds(int breakerOpenSeconds) {
         this.breakerOpenSeconds = breakerOpenSeconds;
+    }
+
+    /**
+     * 获取HistoryBudgetRatio。
+     */
+    public double getHistoryBudgetRatio() {
+        return historyBudgetRatio;
+    }
+
+    /**
+     * 设置HistoryBudgetRatio。
+     */
+    public void setHistoryBudgetRatio(double historyBudgetRatio) {
+        this.historyBudgetRatio = historyBudgetRatio;
     }
 
     /**

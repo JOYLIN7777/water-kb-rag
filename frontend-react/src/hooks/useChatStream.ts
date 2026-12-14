@@ -166,7 +166,11 @@ export function useChatStream(opts: UseChatStreamOptions) {
             }
             if (ev === 'sources') { try { ai.sources = JSON.parse(data) } catch { /* 忽略 */ } }
             else if (ev === 'error') { ai.content = data; ai.sources = []; setError(data) }
-            else if (ev === 'message') ai.content += data
+            else if (ev === 'message') {
+              // 回答开始流出 = 压缩已结束，清掉卡片内的压缩状态，让回答接着显示
+              if (!ai.content) onCompacting?.({ text: '' })
+              ai.content += data
+            }
             else if (ev === 'done') {
               finished = true
               // 回答卡片时间用「回答完成」时刻，不是提问发出时刻
@@ -200,14 +204,10 @@ export function useChatStream(opts: UseChatStreamOptions) {
                     message.success(d.memorySaved)
                     onMemorySaved?.()
                   }
-                  // 压缩完成：把"正在压缩"提示更新为完成文案
-                  if (d?.contextCompressed && d.contextCompressed > 0) {
-                    onCompacting?.({
-                      text: `已压缩 ${d.contextCompressed} 条历史对话`,
-                      detail: d.contextCompressedLocal ? '已整理为简要记录' : '已生成智能摘要，历史记录完整保留',
-                      done: true
-                    })
-                  }
+                  // 压缩条数随 done 带回（供用量提示/排障），但不再弹完成态提示：
+                  // 回答首个 token 到达时已清空压缩状态，done 在回答结束后才到，此时再弹就错了时序。
+                  void d?.contextCompressed
+                  void d?.contextCompressedLocal
                   // 推荐追问：用模型专用标记块的内容，剥掉正文里的标记文字避免显示原文标记
                   if (Array.isArray(d?.suggestions) && d.suggestions.length) {
                     ai.suggestions = d.suggestions

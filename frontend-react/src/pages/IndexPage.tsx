@@ -1142,6 +1142,16 @@ export default function IndexPage() {
                         onClick={() => { void copyAnswer(m.content); }}>复制</button>
                     </span>
                   </div>
+                  {/* 压缩状态内联在回答卡片里：压缩时先于回答文本出现，压缩完即消失、回答接着输出。
+                      行业做法（Claude Code/Cursor）就是把它当作回答前的准备步骤，不另起一条消息。 */}
+                  {m.streaming && i === msgs.length - 1 && compacting.text &&
+                    <div className={'compacting-inline' + (compacting.done ? ' is-done' : '')}>
+                      <span className="compacting-icon">
+                        {compacting.done ? '✓' : <span className="compacting-spinner" />}
+                      </span>
+                      <span className="compacting-title">{compacting.text}</span>
+                      {compacting.detail && <span className="compacting-detail">{compacting.detail}</span>}
+                    </div>}
                   <div className="ai-card-body"
                     onClick={e => {
                       const cite = (e.target as HTMLElement).closest('.cite-tag') as HTMLElement | null
@@ -1170,16 +1180,6 @@ export default function IndexPage() {
                     onClick={() => { setRetriedIds(prev => new Set(prev).add(m.id || m.nodeId || String(m.ts) + m.content)); void send(String(msgs[i - 1]?.content || '')) }}>↻ 重试</button>}
               </div>
             ))}
-            {/* 压缩提示：内联系统提示条（行业常见做法），压缩中与完成两态 */}
-            {compacting.text && <div className={'compacting-hint' + (compacting.done ? ' is-done' : '')}>
-              <span className="compacting-icon">
-                {compacting.done ? '✓' : <span className="compacting-spinner" />}
-              </span>
-              <span className="compacting-body">
-                <span className="compacting-title">{compacting.text}</span>
-                {compacting.detail && <span className="compacting-detail">{compacting.detail}</span>}
-              </span>
-            </div>}
           </div>
         )}
       </div>

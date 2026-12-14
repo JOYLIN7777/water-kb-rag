@@ -144,18 +144,50 @@ public class ChatPromptBuilder {
     }
 
     /**
-     * 本轮将被压缩的旧消息。用于压缩前精确判断"要不要调大模型"、决定是否提示用户。
-     * 纯读、无副作用；返回空表示本轮不会压缩。
+     * 最近一轮真实上下文占用率（promptTokens / 窗口），与前端圆环同源。
+     * 行业做法：接近窗口上限才压缩，平时不压。历史节点里没有 usage（首轮/降级）时为 0。
+     */
+    public double lastUsageRatio(String sessionId, String parentId, int windowTokens) {
+        if (windowTokens <= 0) {
+            return 0;
+        }
+        try {
+            List<TreeNode> nodes = parentId == null || parentId.isBlank()
+                    ? historyStore.path(sessionId)
+                    : historyStore.pathTo(sessionId, parentId);
+            for (int i = nodes.size() - 1; i >= 0; i--) {
+                TreeNode n = nodes.get(i);
+                if (!"assistant".equals(n.role()) || n.usage() == null) {
+                    continue;
+                }
+                Object raw = n.usage().get("promptTokens");
+                if (raw instanceof Number number) {
+                    return number.doubleValue() / windowTokens;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读取上一轮占用率失败，按 0 处理：{}", e.getMessage());
+        }
+        return 0;
+    }
+
+    /**
+     * 本轮将被压缩的旧消息。仅在占用率达到阈值时才返回，否则空列表（平时不压缩）。
+     * 纯读、无副作用。
      */
     public List<TreeNode> compressionTarget(String sessionId, String parentId, int windowTokens) {
         if (!props.isContextCompressionEnabled() || summaryService == null || windowTokens <= 0) {
+            return List.of();
+        }
+        // 行业判据：占用率到位才压，与圆环同源（改前用历史字符预算，导致圆环没满也每轮压）
+        if (lastUsageRatio(sessionId, parentId, windowTokens) < props.getContextCompressionThreshold()) {
             return List.of();
         }
         try {
             List<TreeNode> nodes = parentId == null || parentId.isBlank()
                     ? historyStore.path(sessionId)
                     : historyStore.pathTo(sessionId, parentId);
-            int budgetChars = Math.max(800, (int) (windowTokens * 0.2 / 1.5));
+            int budgetChars = Math.max(800, (int) (windowTokens * props.getHistoryBudgetRatio() / 1.5));
             int maxTurns = Math.max(1, Math.min(nodes.size() / 2, props.getHistoryMaxTurns() * 8));
             int from = nodes.size();
             int used = 0;
@@ -192,7 +224,7 @@ public class ChatPromptBuilder {
             List<TreeNode> nodes = parentId == null || parentId.isBlank()
                     ? historyStore.path(sessionId)
                     : historyStore.pathTo(sessionId, parentId);
-            int budgetChars = Math.max(800, (int) (windowTokens * 0.2 / 1.5));
+            int budgetChars = Math.max(800, (int) (windowTokens * props.getHistoryBudgetRatio() / 1.5));
             int maxTurns = Math.max(1, Math.min(nodes.size() / 2, props.getHistoryMaxTurns() * 8));
             int from = nodes.size();
             int used = 0;
@@ -222,10 +254,12 @@ public class ChatPromptBuilder {
             // 只有真正调大模型时前端才提示（由 RagChatService 的 needsModelSummary 判定）。
             int protectedChars = props.getContextCompressionProtectedTurns() * 2;
             int cutEnd = Math.max(0, from - protectedChars);
-            if (props.isContextCompressionEnabled() && summaryService != null && cutEnd > 0) {
+            // 占用率到位才压缩（行业做法），平时只做预算内截断，不摘要
+            if (props.isContextCompressionEnabled() && summaryService != null && cutEnd > 0
+                    && lastUsageRatio(sessionId, parentId, windowTokens) >= props.getContextCompressionThreshold()) {
                 List<TreeNode> old = nodes.subList(0, cutEnd);
                 ConversationSummaryService.SummaryResult summary =
-                        summaryService.compress(old, sessionId, old.get(old.size() - 1).id());
+                        summaryService.compress(old, sessionId);
                 if (summary.hasContent()) {
                     sb.append(summary.summary()).append("\n\n【以下为最近的完整对话】\n");
                     compressed = summary.compressed();

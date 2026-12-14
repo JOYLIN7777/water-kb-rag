@@ -45,6 +45,8 @@ rag:
   history-max-turns: 6
   history-max-entries: 40
   history-ttl-hours: 0
+  # 历史对话允许占的字符预算比例（/1.5 折算 token）；放宽到 0.6 让历史能真实增长
+  history-budget-ratio: 0.6
   # 长对话上下文压缩：历史超出预算时先做本地折叠，仍超限才调模型摘要，结果缓存复用。
   # 只影响本轮送模型的文本，不改 Redis 消息树（前端历史、分支、回退都不受影响）。
   context-compression-enabled: ${CONTEXT_COMPRESSION_ENABLED:true}

@@ -84,7 +84,7 @@ class ConversationSummaryServiceTest {
     void disabledReturnsEmpty() {
         props.setContextCompressionEnabled(false);
         ConversationSummaryService.SummaryResult r =
-                service.compress(List.of(node("user", "问题")), "s1", "n-user");
+                service.compress(List.of(node("user", "问题")), "s1");
         assertFalse(r.hasContent());
         assertEquals(0, r.compressed());
         verify(valueOps, never()).get(anyString());
@@ -93,20 +93,33 @@ class ConversationSummaryServiceTest {
     @Test
     @DisplayName("缓存命中：直接返回缓存摘要，不调模型")
     void cacheHitSkipsModel() {
-        String cached = "【此前对话摘要】 cached";
-        when(valueOps.get(anyString())).thenReturn(cached);
+        // 新缓存格式：covered节点数|摘要正文
+        when(valueOps.get(anyString())).thenReturn("2|【此前对话摘要】 cached");
         ConversationSummaryService.SummaryResult r =
-                service.compress(List.of(node("user", "问题")), "s1", "n-user");
+                service.compress(List.of(node("user", "问题"), node("assistant", "答")), "s1");
         assertTrue(r.hasContent());
-        assertEquals(cached, r.summary());
-        assertEquals(1, r.compressed());
+        assertEquals("【此前对话摘要】 cached", r.summary());
+        assertEquals(2, r.compressed());
         verifyNoInteractions(modelRegistry);
+    }
+
+    @Test
+    @DisplayName("会话级增量：缓存覆盖数小于当前时只压新增，复用旧摘要")
+    void incrementalCacheReusesOldSummary() {
+        // 缓存已覆盖 1 条，正文是旧摘要
+        when(valueOps.get(anyString())).thenReturn("1|旧摘要");
+        List<TreeNode> nodes = List.of(node("user", "旧问题"), node("assistant", "新回答"));
+        ConversationSummaryService.SummaryResult r = service.compress(nodes, "s1");
+        assertTrue(r.hasContent());
+        assertTrue(r.summary().contains("旧摘要"), "应复用旧摘要，不丢历史");
+        assertTrue(r.summary().contains("新回答"), "应包含新增消息");
+        assertEquals(2, r.compressed());
     }
 
     @Test
     @DisplayName("空消息列表返回空结果")
     void emptyNodesReturnsEmpty() {
-        ConversationSummaryService.SummaryResult r = service.compress(List.of(), "s1", "root");
+        ConversationSummaryService.SummaryResult r = service.compress(List.of(), "s1");
         assertFalse(r.hasContent());
         assertEquals(0, r.compressed());
     }
@@ -115,16 +128,16 @@ class ConversationSummaryServiceTest {
     @DisplayName("短历史不需要提示用户（本地折叠即可，静默处理）")
     void shortHistoryNeedsNoUserHint() {
         List<TreeNode> shortNodes = List.of(node("user", "问题"), node("assistant", "回答"));
-        assertFalse(service.needsModelSummary(shortNodes, "s1", "n-assistant"));
+        assertFalse(service.needsModelSummary(shortNodes, "s1"));
     }
 
     @Test
     @DisplayName("缓存命中时不需要提示（不会重复调模型）")
     void cacheHitNeedsNoUserHint() {
-        when(valueOps.get(anyString())).thenReturn("已有摘要");
-        // 即便造一段超长历史，命中缓存也应返回 false
-        List<TreeNode> longNodes = List.of(node("assistant", "内容".repeat(2000)));
-        assertFalse(service.needsModelSummary(longNodes, "s1", "n-assistant"));
+        when(valueOps.get(anyString())).thenReturn("1|已有摘要");
+        // 缓存已覆盖 1 条，当前也只有 1 条：命中，不提示
+        List<TreeNode> nodes = List.of(node("assistant", "内容".repeat(2000)));
+        assertFalse(service.needsModelSummary(nodes, "s1"));
     }
 
     @Test
@@ -132,6 +145,6 @@ class ConversationSummaryServiceTest {
     void disabledNeedsNoUserHint() {
         props.setContextCompressionEnabled(false);
         List<TreeNode> longNodes = List.of(node("assistant", "内容".repeat(2000)));
-        assertFalse(service.needsModelSummary(longNodes, "s1", "n-assistant"));
+        assertFalse(service.needsModelSummary(longNodes, "s1"));
     }
 }

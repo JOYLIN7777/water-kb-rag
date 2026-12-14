@@ -33,8 +33,15 @@ public class ConversationSummaryService {
 
     private static final Logger log = LoggerFactory.getLogger(ConversationSummaryService.class);
 
-    /** 摘要缓存 key 前缀：租户:账号:会话:覆盖到的最后节点id */
+    /** 摘要缓存 key 前缀：租户:账号:会话（会话级，不再带节点 id，避免每轮缓存失效） */
     private static final String PREFIX = "water:rag:summary:";
+
+    /** 缓存值分隔符：covered节点数|摘要正文（正文里可能含 |，只按第一个分割） */
+    private static final String CACHE_SEP = "|";
+
+    /** 缓存值：已覆盖的节点数 */
+    private record CachedSummary(int covered, String text) {
+    }
 
     private final RagProperties props;
     private final StringRedisTemplate redis;
@@ -63,76 +70,93 @@ public class ConversationSummaryService {
     }
 
     /**
-     * 对旧消息做压缩。
+     * 对旧消息做压缩（会话级增量）。
      *
-     * @param nodes       被历史预算截断的旧消息（按时间正序）
-     * @param sessionId   会话 id
-     * @param anchorNode  这批消息里最后一个节点 id，作为缓存键的一部分
+     * 缓存按会话保存「已摘要到第几条 + 摘要正文」。新消息进来时只对增量部分折叠/摘要，
+     * 不再每轮把全部旧历史重压一遍——这是"每次提问都压缩"的根因。
+     *
+     * @param nodes     当前被历史预算截断的旧消息（按时间正序）
+     * @param sessionId 会话 id
      */
-    public SummaryResult compress(List<TreeNode> nodes, String sessionId, String anchorNode) {
+    public SummaryResult compress(List<TreeNode> nodes, String sessionId) {
         if (!props.isContextCompressionEnabled() || nodes == null || nodes.isEmpty()) {
             return SummaryResult.EMPTY;
         }
-        // 先查缓存：同一批旧消息不再重复调模型
-        String key = cacheKey(sessionId, anchorNode);
-        try {
-            String cached = redis.opsForValue().get(key);
-            if (cached != null && !cached.isEmpty()) {
-                log.debug("摘要缓存命中：{} 覆盖 {} 条", key, nodes.size());
-                return new SummaryResult(cached, nodes.size(), false);
-            }
-        } catch (Exception e) {
-            log.warn("读取摘要缓存失败，忽略缓存继续压缩：{}", e.getMessage());
+        String key = cacheKey(sessionId);
+        CachedSummary cached = readCache(key);
+        // 缓存已覆盖当前全部旧消息：直接复用，本轮零开销
+        if (cached != null && cached.covered() >= nodes.size()) {
+            log.debug("摘要缓存命中：会话={} 已覆盖 {} 条", sessionId, cached.covered());
+            return new SummaryResult(cached.text(), cached.covered(), true);
         }
 
-        // 第一级：本地折叠。先把每轮压缩到单行，一般就能省掉大半字符
-        String folded = foldLocally(nodes);
-        int budget = Math.max(400, (int) (props.getContextCompressionThreshold() * 1200));
-        if (folded.length() <= budget) {
-            // 本地折叠就够，不必花钱调模型；也缓存起来避免反复折叠
-            cache(key, folded);
-            return new SummaryResult(folded, nodes.size(), true);
-        }
-        // 折叠后仍超预算才真正需要大模型摘要——这是会卡住几秒、值得提示用户的那种压缩
+        int start = cached == null ? 0 : Math.min(cached.covered(), nodes.size());
+        List<TreeNode> fresh = nodes.subList(start, nodes.size());
+        // 增量先本地折叠（毫秒级、零成本），再和旧摘要拼接
+        String folded = foldLocally(fresh);
+        String merged = cached == null || cached.text().isEmpty()
+                ? folded
+                : cached.text() + "\n" + folded;
+        int budget = maxSummaryChars();
 
-        // 第二级：LLM 摘要。超时/失败一律降级为本地折叠结果，绝不阻塞问答
-        try {
-            String summary = summarizeByModel(folded);
-            if (summary != null && !summary.isBlank()) {
-                cache(key, summary);
-                return new SummaryResult(summary, nodes.size(), false);
+        boolean usedModel = false;
+        if (merged.length() > budget) {
+            // 拼接后超预算：调模型把整段压成一条结构化摘要（会话级，一次覆盖全部）
+            try {
+                String summary = summarizeByModel(merged);
+                if (summary != null && !summary.isBlank()) {
+                    merged = summary;
+                    usedModel = true;
+                }
+            } catch (Exception e) {
+                log.warn("上下文摘要失败，降级为本地折叠：{}", e.getMessage());
             }
-        } catch (Exception e) {
-            log.warn("上下文摘要失败，降级为本地折叠：{}", e.getMessage());
         }
-        cache(key, folded);
-        return new SummaryResult(folded, nodes.size(), true);
+        cache(key, new CachedSummary(nodes.size(), merged));
+        return new SummaryResult(merged, nodes.size(), !usedModel);
+    }
+
+    private int maxSummaryChars() {
+        return Math.max(400, (int) (props.getContextCompressionThreshold() * 1200));
+    }
+
+    private CachedSummary readCache(String key) {
+        try {
+            String raw = redis.opsForValue().get(key);
+            if (raw == null || raw.isEmpty()) {
+                return null;
+            }
+            int sep = raw.indexOf(CACHE_SEP);
+            if (sep <= 0) {
+                return null;
+            }
+            int covered = Integer.parseInt(raw.substring(0, sep));
+            return new CachedSummary(covered, raw.substring(sep + 1));
+        } catch (Exception e) {
+            log.warn("读取摘要缓存失败，忽略缓存重新压缩：{}", e.getMessage());
+            return null;
+        }
     }
 
     /**
      * 本轮是否会出现"值得提示用户的耗时压缩"（要调大模型摘要）。
      * 用于压缩前给前端发提示：本地折叠是毫秒级的，静默处理即可，不打扰用户。
-     * 已有缓存摘要时也不提示（命中缓存不会再调模型）。
+     * 缓存已覆盖全部旧消息、或增量折叠后仍不超预算，都不提示。
      *
-     * @param nodes 即将被压缩的旧消息
+     * @param nodes 当前将被压缩的旧消息
      */
-    public boolean needsModelSummary(List<TreeNode> nodes, String sessionId, String anchorNode) {
+    public boolean needsModelSummary(List<TreeNode> nodes, String sessionId) {
         if (!props.isContextCompressionEnabled() || nodes == null || nodes.isEmpty()) {
             return false;
         }
-        // 命中缓存 = 不会调模型，无需提示
-        try {
-            String cached = redis.opsForValue().get(cacheKey(sessionId, anchorNode));
-            if (cached != null && !cached.isEmpty()) {
-                return false;
-            }
-        } catch (Exception e) {
-            // 缓存读取失败就按需要压缩处理，保守提示
-            return true;
+        CachedSummary cached = readCache(cacheKey(sessionId));
+        if (cached != null && cached.covered() >= nodes.size()) {
+            return false;   // 命中缓存，不会调模型
         }
-        String folded = foldLocally(nodes);
-        int budget = Math.max(400, (int) (props.getContextCompressionThreshold() * 1200));
-        return folded.length() > budget;
+        int start = cached == null ? 0 : Math.min(cached.covered(), nodes.size());
+        String folded = foldLocally(nodes.subList(start, nodes.size()));
+        String merged = cached == null || cached.text().isEmpty() ? folded : cached.text() + "\n" + folded;
+        return merged.length() > maxSummaryChars();
     }
 
     /** 本地折叠：一轮压缩成一行，保留角色、问题与回答首句，丢掉过程性文字 */
@@ -184,24 +208,25 @@ public class ConversationSummaryService {
         }
     }
 
-    private String cacheKey(String sessionId, String anchorNode) {
+    private String cacheKey(String sessionId) {
         UserContext.CurrentUser u = UserContext.get();
         String tenant = normalize(u.tenantId());
         String user = normalize(u.userId());
-        return PREFIX + tenant + ":" + user + ":" + sessionId + ":" + (anchorNode == null ? "root" : anchorNode);
+        return PREFIX + tenant + ":" + user + ":" + sessionId;
     }
 
     private static String normalize(String s) {
         return s == null || s.isBlank() ? "default" : s.trim();
     }
 
-    private void cache(String key, String value) {
+    private void cache(String key, CachedSummary value) {
         try {
+            String raw = value.covered() + CACHE_SEP + value.text();
             int ttl = props.getHistoryTtlHours();
             if (ttl > 0) {
-                redis.opsForValue().set(key, value, Duration.ofHours(ttl));
+                redis.opsForValue().set(key, raw, Duration.ofHours(ttl));
             } else {
-                redis.opsForValue().set(key, value);
+                redis.opsForValue().set(key, raw);
             }
         } catch (Exception e) {
             log.warn("写入摘要缓存失败（不影响本轮）：{}", e.getMessage());

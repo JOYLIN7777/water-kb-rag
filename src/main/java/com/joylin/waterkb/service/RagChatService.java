@@ -126,8 +126,7 @@ public class RagChatService {
             // 精确判断：只有"要调大模型摘要"才提示。本地折叠是毫秒级的，静默处理，
             // 否则每轮都弹提示、用户还以为卡住了（早期版本就是这个毛病）。
             List<TreeNode> target = promptBuilder.compressionTarget(sessionId, parentId, windowTokens);
-            boolean need = !target.isEmpty() && summaryService.needsModelSummary(
-                    target, sessionId, target.get(target.size() - 1).id());
+            boolean need = !target.isEmpty() && summaryService.needsModelSummary(target, sessionId);
             Flux<ServerSentEvent<String>> hint = need
                     ? Flux.just(sse("compacting", "{\"message\":\"正在压缩历史上下文，请稍候…\"}"))
                     : Flux.empty();
