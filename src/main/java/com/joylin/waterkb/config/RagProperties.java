@@ -44,6 +44,28 @@ public class RagProperties {
     private int historyTtlHours = 24;
 
     /**
+     * 上下文压缩总开关。关闭时保持原有的硬截断行为（旧历史直接不送模型，不做摘要）。
+     */
+    private boolean contextCompressionEnabled = false;
+
+    /**
+     * 触发压缩的阈值：历史字符数达到「历史预算 × 该比例」时才启动压缩。
+     * 0.8 表示用到八成就开始，留出余量，避免每次都压。
+     */
+    private double contextCompressionThreshold = 0.8;
+
+    /**
+     * 压缩时保护最近多少轮原文不参与摘要（一轮=用户一问+助手一答）。
+     * 业务问答的关键数值多在最近几轮，摘要会丢细节，所以这几轮必须原样保留。
+     */
+    private int contextCompressionProtectedTurns = 4;
+
+    /**
+     * 摘要调用超时（毫秒）。超时即降级为硬截断，不阻塞问答主链路。
+     */
+    private int contextCompressionTimeoutMs = 8000;
+
+    /**
      * 流式回答整体超时（秒）
      */
     private int streamTimeoutSeconds = 60;
@@ -222,6 +244,62 @@ public class RagProperties {
      */
     public void setBreakerOpenSeconds(int breakerOpenSeconds) {
         this.breakerOpenSeconds = breakerOpenSeconds;
+    }
+
+    /**
+     * 获取ContextCompressionEnabled。
+     */
+    public boolean isContextCompressionEnabled() {
+        return contextCompressionEnabled;
+    }
+
+    /**
+     * 设置ContextCompressionEnabled。
+     */
+    public void setContextCompressionEnabled(boolean contextCompressionEnabled) {
+        this.contextCompressionEnabled = contextCompressionEnabled;
+    }
+
+    /**
+     * 获取ContextCompressionThreshold。
+     */
+    public double getContextCompressionThreshold() {
+        return contextCompressionThreshold;
+    }
+
+    /**
+     * 设置ContextCompressionThreshold。
+     */
+    public void setContextCompressionThreshold(double contextCompressionThreshold) {
+        this.contextCompressionThreshold = contextCompressionThreshold;
+    }
+
+    /**
+     * 获取ContextCompressionProtectedTurns。
+     */
+    public int getContextCompressionProtectedTurns() {
+        return contextCompressionProtectedTurns;
+    }
+
+    /**
+     * 设置ContextCompressionProtectedTurns。
+     */
+    public void setContextCompressionProtectedTurns(int contextCompressionProtectedTurns) {
+        this.contextCompressionProtectedTurns = contextCompressionProtectedTurns;
+    }
+
+    /**
+     * 获取ContextCompressionTimeoutMs。
+     */
+    public int getContextCompressionTimeoutMs() {
+        return contextCompressionTimeoutMs;
+    }
+
+    /**
+     * 设置ContextCompressionTimeoutMs。
+     */
+    public void setContextCompressionTimeoutMs(int contextCompressionTimeoutMs) {
+        this.contextCompressionTimeoutMs = contextCompressionTimeoutMs;
     }
 
     /**

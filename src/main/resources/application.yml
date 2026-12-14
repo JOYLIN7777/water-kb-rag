@@ -45,6 +45,15 @@ rag:
   history-max-turns: 6
   history-max-entries: 40
   history-ttl-hours: 0
+  # 长对话上下文压缩：历史超出预算时先做本地折叠，仍超限才调模型摘要，结果缓存复用。
+  # 只影响本轮送模型的文本，不改 Redis 消息树（前端历史、分支、回退都不受影响）。
+  context-compression-enabled: ${CONTEXT_COMPRESSION_ENABLED:true}
+  # 历史用到预算的比例达到该值才触发压缩，留余量避免每轮都压
+  context-compression-threshold: 0.8
+  # 最近 N 轮原文不参与压缩（关键数值和结论多在最近几轮）
+  context-compression-protected-turns: 4
+  # 模型摘要超时（毫秒），超时降级为本地折叠，不阻塞问答
+  context-compression-timeout-ms: 8000
   stream-timeout-seconds: 60
   breaker-failure-threshold: 3
   breaker-open-seconds: 30

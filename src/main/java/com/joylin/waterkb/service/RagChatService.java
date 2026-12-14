@@ -114,6 +114,26 @@ public class RagChatService {
     public Flux<ServerSentEvent<String>> chatStream(String sessionId, String question, String parentId, Long modelId,
                                                     List<String> images, List<String> imageNames,
                                                     String displayQuestion) {
+        // 压缩提示必须早于压缩动作发出：LLM 摘要可能耗时数秒，
+        // 若等同步方法体算完历史才返回 Flux，用户会看到几秒无任何响应。
+        // 这里用 defer 把"判断+发提示"放到订阅时，concat 完再执行真正的问答链路。
+        return Flux.defer(() -> {
+            int windowTokens = windowService.resolveWindowTokens(modelId);
+            boolean need = promptBuilder.needCompression(sessionId, parentId, windowTokens);
+            Flux<ServerSentEvent<String>> hint = need
+                    ? Flux.just(sse("compacting", "{\"message\":\"正在压缩历史上下文，请稍候…\"}"))
+                    : Flux.empty();
+            return hint.concatWith(Flux.defer(() ->
+                    chatStreamCore(sessionId, question, parentId, modelId, images, imageNames, displayQuestion)));
+        });
+    }
+
+    /**
+     * 真正的问答链路（原 chatStream 方法体）。
+     */
+    private Flux<ServerSentEvent<String>> chatStreamCore(String sessionId, String question, String parentId, Long modelId,
+                                                         List<String> images, List<String> imageNames,
+                                                         String displayQuestion) {
         // 落库用的提问文本：带占位符的原文优先（前端刷新后才能把图片还原到原位置），
         // 但空白的原文（纯图提问没有文字）也允许，此时 content 就是若干占位符。
         final String contentForStore = displayQuestion == null || displayQuestion.isBlank()
@@ -138,7 +158,11 @@ public class RagChatService {
         // 历史轮数按所选模型的上下文窗口动态算：窗口越大带的历史越多，
         // 不再用固定的 history-max-turns（32K 和 256K 带一样多是浪费）。
         int windowTokens = windowService.resolveWindowTokens(modelId);
-        String history = promptBuilder.historyChainText(sessionId, parentId, windowTokens);
+        ChatPromptBuilder.HistoryChain chain = promptBuilder.historyChain(sessionId, parentId, windowTokens);
+        String history = chain.text();
+        // 本轮压缩信息：done 事件带回，前端据此更新提示（压缩了几条、是否只做了本地折叠）
+        final int compressedCount = chain.compressed();
+        final boolean compressedLocal = chain.localOnly();
         // 是否需要借助上一轮上下文：判据是信息量（长度）与句法形式（疑问词开头），
         // 不枚举「需要/继续/展开」等同义词——换个说法就失效，且永远补不全。
         boolean needsCtx = ConversationContextResolver.needsContext(question);
@@ -375,6 +399,11 @@ public class RagChatService {
             String memorySaved = memorySavedRef.get();
             if (memorySaved != null) {
                 done.put("memorySaved", memorySaved);
+            }
+            // 本轮压缩了历史：带回条数与方式，前端把"正在压缩"提示更新为完成文案
+            if (compressedCount > 0) {
+                done.put("contextCompressed", compressedCount);
+                done.put("contextCompressedLocal", compressedLocal);
             }
             try {
                 return objectMapper.writeValueAsString(done);

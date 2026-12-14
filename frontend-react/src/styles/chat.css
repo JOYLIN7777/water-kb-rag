@@ -504,6 +504,16 @@
   color:var(--muted);font-size:12px;cursor:pointer;transition:color .15s}
 .retry-inline:hover{color:var(--primary)}
 
+/* 上下文压缩提示：消息列表末尾，压缩历史时显示，完成后自动淡出 */
+.compressing-hint{display:flex;align-items:center;gap:8px;justify-content:center;
+  margin:12px auto 4px;padding:8px 14px;max-width:max-content;
+  border:1px solid #dbe5ff;border-radius:20px;background:#f6f9ff;
+  color:var(--primary);font-size:12.5px;animation:compacting-in .2s ease-out}
+@keyframes compacting-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.compacting-spinner{width:12px;height:12px;border:2px solid var(--primary);
+  border-right-color:transparent;border-radius:50%;animation:compacting-spin .7s linear infinite;flex:none}
+@keyframes compacting-spin{to{transform:rotate(360deg)}}
+
 
 /* ===== 侧边提问跳转（唯一一套规则） =====
    最小化：固定条数小横线 + 顶部渐隐（WorkBuddy 风格）

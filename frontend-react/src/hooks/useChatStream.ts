@@ -33,17 +33,20 @@ export interface UseChatStreamOptions {
   onResetScrollLock: () => void
   /** 本轮通过 save_memory 工具写入了记忆：组件据此刷新记忆列表 */
   onMemorySaved?: () => void
+  /** 上下文压缩状态变化：非空字符串表示正在压缩，空串表示结束 */
+  onCompacting?: (text: string) => void
 }
 
 const MAX_RETRY = 3
 
 export function useChatStream(opts: UseChatStreamOptions) {
-  const { modelId, onBeforeSend, onUpdate, onScroll, onResetScrollLock, onMemorySaved } = opts
+  const { modelId, onBeforeSend, onUpdate, onScroll, onResetScrollLock, onMemorySaved, onCompacting } = opts
   const [error, setError] = useState('')
   const [queuedList, setQueuedList] = useState<QueuedQuestion[]>([])
   const queuedRef = useRef<QueuedQuestion[]>([])
   const lastSendRef = useRef<{ q: string; owner: string; at: number } | null>(null)
   const rafRef = useRef<number | null>(null)
+  const compactTimerRef = useRef<number | null>(null)
 
   /** 流式刷新：每帧最多重渲染一次，既保持逐字效果又不让高频 token 打爆 React */
   function scheduleUpdate() {
@@ -95,6 +98,11 @@ export function useChatStream(opts: UseChatStreamOptions) {
     const now = Date.now()
     if (lastSendRef.current && lastSendRef.current.q === query && lastSendRef.current.owner === ownerId && now - lastSendRef.current.at < 1500) return
     lastSendRef.current = { q: query, owner: ownerId, at: now }
+    // 新一轮开始：清掉上一轮"已压缩"提示的延迟清空定时器
+    if (compactTimerRef.current != null) {
+      window.clearTimeout(compactTimerRef.current)
+      compactTimerRef.current = null
+    }
     onBeforeSend()
     setError('')
     try { localStorage.removeItem(`draft:${scope()}:${ownerId}`) } catch { /* 隐私模式 */ }
@@ -150,6 +158,12 @@ export function useChatStream(opts: UseChatStreamOptions) {
         try {
           const streamCompleted = await streamChat(ownerId, query, (ev, data) => {
             if (useChatStore.getState().currentId === ownerId) scheduleUpdate()
+            // 压缩提示：服务端在真正压缩前先发，用户知道这几秒在干什么
+            if (ev === 'compacting') {
+              let msg = '正在压缩历史上下文…'
+              try { msg = (JSON.parse(data) as { message?: string }).message || msg } catch { /* 兼容纯文本 */ }
+              onCompacting?.(msg)
+            }
             if (ev === 'sources') { try { ai.sources = JSON.parse(data) } catch { /* 忽略 */ } }
             else if (ev === 'error') { ai.content = data; ai.sources = []; setError(data) }
             else if (ev === 'message') ai.content += data
@@ -168,6 +182,10 @@ export function useChatStream(opts: UseChatStreamOptions) {
                     suggestions?: string[]
                     /** 本轮 save_memory 工具写入成功的提示文案 */
                     memorySaved?: string
+                    /** 本轮压缩的历史条数（>0 表示发生了压缩） */
+                    contextCompressed?: number
+                    /** true 表示只做了本地折叠、未调用大模型 */
+                    contextCompressedLocal?: boolean
                     /** 引用归因结果：只含回答真正用到的片段 */
                     sources?: Array<{ fileName: string; chunkIndex: string; preview: string }>
                   }
@@ -181,6 +199,14 @@ export function useChatStream(opts: UseChatStreamOptions) {
                   if (d?.memorySaved) {
                     message.success(d.memorySaved)
                     onMemorySaved?.()
+                  }
+                  // 压缩完成：把"正在压缩"提示更新为完成文案
+                  if (d?.contextCompressed && d.contextCompressed > 0) {
+                    onCompacting?.(
+                      d.contextCompressedLocal
+                        ? `已压缩 ${d.contextCompressed} 条历史对话`
+                        : `已压缩 ${d.contextCompressed} 条历史对话（智能摘要）`
+                    )
                   }
                   // 推荐追问：用模型专用标记块的内容，剥掉正文里的标记文字避免显示原文标记
                   if (Array.isArray(d?.suggestions) && d.suggestions.length) {
@@ -247,6 +273,14 @@ export function useChatStream(opts: UseChatStreamOptions) {
       ai.streaming = false
       chat.cacheMessages(ownerId, next)
       if (useChatStore.getState().currentId === ownerId) onUpdate()
+      // 压缩提示延迟收起：done 里刚更新的"已压缩 N 条"文案要让用户看清，
+      // 立刻清空会一闪而过。没有压缩时这句是空串，调用空操作，无副作用。
+      // 记下 timer，新一轮开始时清掉，避免上一轮的延迟清空把新一轮提示误删。
+      if (compactTimerRef.current != null) window.clearTimeout(compactTimerRef.current)
+      compactTimerRef.current = window.setTimeout(() => {
+        onCompacting?.('')
+        compactTimerRef.current = null
+      }, 2500)
       // 只消费「本会话」的队首，不能取全局队首：否则会话A回答完会误发会话B排队的问题。
       // 排队问题本就记了 sid，回答结束后切回它所属的会话再发送。
       const qi = queuedRef.current.findIndex(q => q.sid === ownerId)

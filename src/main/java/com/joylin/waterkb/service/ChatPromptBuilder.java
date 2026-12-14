@@ -32,13 +32,34 @@ public class ChatPromptBuilder {
     private final ToolPermissionRegistry toolPermissions;
     private final ConversationTreeStore historyStore;
     private final RagProperties props;
+    private final ConversationSummaryService summaryService;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ChatPromptBuilder(ToolPermissionRegistry toolPermissions,
                              ConversationTreeStore historyStore,
-                             RagProperties props) {
+                             RagProperties props,
+                             ConversationSummaryService summaryService) {
         this.toolPermissions = toolPermissions;
         this.historyStore = historyStore;
         this.props = props;
+        this.summaryService = summaryService;
+    }
+
+    /** 兼容老测试：无压缩服务时压缩开关强制视为关闭，行为与改造前一致。 */
+    public ChatPromptBuilder(ToolPermissionRegistry toolPermissions,
+                             ConversationTreeStore historyStore,
+                             RagProperties props) {
+        this(toolPermissions, historyStore, props, null);
+    }
+
+    /**
+     * 带压缩信息的历史链结果。
+     *
+     * @param text       最终注入 prompt 的历史文本（摘要在前，原文在后）
+     * @param compressed 被摘要覆盖的消息条数，0 表示本轮没压缩
+     * @param localOnly  是否只做了本地折叠（未调用大模型）
+     */
+    public record HistoryChain(String text, int compressed, boolean localOnly) {
     }
 
     /**
@@ -116,9 +137,57 @@ public class ChatPromptBuilder {
     }
 
     /**
-     * 取祖先链文本。
+     * 取祖先链文本（不压缩，兼容原有调用）。
      */
     public String historyChainText(String sessionId, String parentId, int windowTokens) {
+        return historyChain(sessionId, parentId, windowTokens).text();
+    }
+
+    /**
+     * 快速判断本轮是否需要压缩：只数一遍历史字符，不做任何摘要、不调模型。
+     * 用于在真正压缩前先给前端发"正在压缩"提示——LLM 摘要可能耗时数秒，
+     * 若不提前提示，用户会以为卡住了。
+     */
+    public boolean needCompression(String sessionId, String parentId, int windowTokens) {
+        if (!props.isContextCompressionEnabled() || summaryService == null) {
+            return false;
+        }
+        try {
+            List<TreeNode> nodes = parentId == null || parentId.isBlank()
+                    ? historyStore.path(sessionId)
+                    : historyStore.pathTo(sessionId, parentId);
+            int budgetChars = Math.max(800, (int) (windowTokens * 0.2 / 1.5));
+            int maxTurns = Math.max(1, Math.min(nodes.size() / 2, props.getHistoryMaxTurns() * 8));
+            int from = nodes.size();
+            int used = 0;
+            int turns = 0;
+            while (from > 0 && turns < maxTurns) {
+                TreeNode n = nodes.get(from - 1);
+                int cost = n.content() == null ? 0 : n.content().length();
+                if (used + cost > budgetChars && turns > 0) {
+                    break;
+                }
+                used += cost;
+                from--;
+                if ("user".equals(n.role())) {
+                    turns++;
+                }
+            }
+            int protectedChars = props.getContextCompressionProtectedTurns() * 2;
+            return from > protectedChars;
+        } catch (Exception e) {
+            log.warn("判断是否需要压缩失败，按不压缩处理：{}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 取祖先链文本，超出预算时把旧历史压缩成摘要。
+     *
+     * 压缩只影响"这一轮送模型的文本"，不改消息树。
+     * 保护最近 N 轮原文不参与摘要——业务问答的关键数值多在最近几轮，摘要会丢细节。
+     */
+    public HistoryChain historyChain(String sessionId, String parentId, int windowTokens) {
         try {
             List<TreeNode> nodes = parentId == null || parentId.isBlank()
                     ? historyStore.path(sessionId)
@@ -141,9 +210,31 @@ public class ChatPromptBuilder {
                 }
             }
             if (from >= nodes.size()) {
-                return "（无）";
+                return new HistoryChain("（无）", 0, true);
             }
+
             StringBuilder sb = new StringBuilder();
+            int compressed = 0;
+            boolean localOnly = true;
+
+            // 被预算截断的旧消息：nodes[0, from)。只有开启压缩且确实有截断才处理。
+            // 保护最近 N 轮：从 from 往前数 protectedTurns 轮，这些原文即使超预算也保留。
+            if (props.isContextCompressionEnabled() && summaryService != null && from > 0) {
+                int protectedChars = props.getContextCompressionProtectedTurns() * 2;
+                int cutEnd = Math.max(0, from - protectedChars);
+                if (cutEnd > 0) {
+                    List<TreeNode> old = nodes.subList(0, cutEnd);
+                    ConversationSummaryService.SummaryResult summary =
+                            summaryService.compress(old, sessionId, old.get(old.size() - 1).id());
+                    if (summary.hasContent()) {
+                        sb.append(summary.summary()).append("\n\n【以下为最近的完整对话】\n");
+                        compressed = summary.compressed();
+                        localOnly = summary.localOnly();
+                    }
+                    from = cutEnd;   // 被摘要覆盖的旧消息不再重复输出原文
+                }
+            }
+
             for (TreeNode n : nodes.subList(from, nodes.size())) {
                 // \uE000 是前端记录的"图片位置"占位符（私用区字符），只用于界面还原图片，
                 // 绝不能进模型上下文——否则模型会看到一串不可见怪字符
@@ -157,12 +248,13 @@ public class ChatPromptBuilder {
                 sb.append("user".equals(n.role()) ? "用户" : "助手").append("：")
                         .append(content).append('\n');
             }
-            log.debug("历史上下文按窗口动态裁剪：window={} chars={}/{} turns={}",
-                    windowTokens, used, budgetChars, turns);
-            return sb.length() > 0 ? sb.toString() : "（无）";
+            log.debug("历史上下文裁剪：window={} chars={}/{} turns={} compressed={}",
+                    windowTokens, used, budgetChars, turns, compressed);
+            String text = sb.length() > 0 ? sb.toString() : "（无）";
+            return new HistoryChain(text, compressed, localOnly);
         } catch (Exception e) {
             log.warn("读取对话树上下文失败，按无历史处理", e);
-            return "（无）";
+            return new HistoryChain("（无）", 0, true);
         }
     }
 
