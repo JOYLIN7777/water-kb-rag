@@ -671,18 +671,18 @@ export default function IndexPage() {
 
   // 流式发送全流程交给 hook：发送/重试/排队/错误。UI 副作用用回调交还组件。
   // 上下文压缩提示：服务端压缩历史时先发事件，这里显示"正在压缩…"，完成后换成"已压缩 N 条"
-  const [compactingText, setCompactingText] = useState('')
+  const [compacting, setCompacting] = useState<{ text: string; detail?: string; done?: boolean }>({ text: '' })
   const { send, enqueue, dequeueAt, queuedList, error } = useChatStream({
     modelId,
     onBeforeSend: () => {
       clearEditor()
-      setCompactingText('')   // 新一轮开始，清掉上一轮残留的压缩提示
+      setCompacting({ text: '' })   // 新一轮开始，清掉上一轮残留的压缩提示
     },
     onUpdate: () => setForce(x => x + 1),
     onScroll: scrollBottom,
     onResetScrollLock: () => { userScrolledUp.current = false },
     onMemorySaved: loadMemories,
-    onCompacting: setCompactingText
+    onCompacting: setCompacting
   })
 
   function uploadFiles(files: FileList | File[] | null) {
@@ -1170,9 +1170,15 @@ export default function IndexPage() {
                     onClick={() => { setRetriedIds(prev => new Set(prev).add(m.id || m.nodeId || String(m.ts) + m.content)); void send(String(msgs[i - 1]?.content || '')) }}>↻ 重试</button>}
               </div>
             ))}
-            {/* 压缩提示：服务端压缩历史时显示；位置在消息末尾，跟随滚动区 */}
-            {compactingText && <div className="compacting-hint">
-              <span className="compacting-spinner" />{compactingText}
+            {/* 压缩提示：内联系统提示条（行业常见做法），压缩中与完成两态 */}
+            {compacting.text && <div className={'compacting-hint' + (compacting.done ? ' is-done' : '')}>
+              <span className="compacting-icon">
+                {compacting.done ? '✓' : <span className="compacting-spinner" />}
+              </span>
+              <span className="compacting-body">
+                <span className="compacting-title">{compacting.text}</span>
+                {compacting.detail && <span className="compacting-detail">{compacting.detail}</span>}
+              </span>
             </div>}
           </div>
         )}

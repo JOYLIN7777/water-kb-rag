@@ -11,6 +11,7 @@ import com.joylin.waterkb.mapper.DocumentSummaryRow;
 import com.joylin.waterkb.config.RagProperties;
 
 import com.joylin.waterkb.model.ModelConfig;
+import com.joylin.waterkb.model.TreeNode;
 import com.joylin.waterkb.service.ModelRegistry;
 import com.joylin.waterkb.service.LlmCircuitBreaker;
 import com.joylin.waterkb.mapper.UsageRecorder;
@@ -54,6 +55,7 @@ public class RagChatService {
     private final UsageRecorder usageRecorder;
     private final ChatRetrievalService retrieval;
     private final ChatWindowService windowService;
+    private final ConversationSummaryService summaryService;
 
     private final ChatStreamAssembler assembler;
     private final MetricsRecorder metrics;
@@ -69,6 +71,7 @@ public class RagChatService {
                           UsageRecorder usageRecorder,
                           ChatRetrievalService retrieval,
                           ChatWindowService windowService,
+                          ConversationSummaryService summaryService,
                           ChatSuggestionService suggestionService,
                           ChatStreamAssembler assembler, MetricsRecorder metrics,
                           UserMemoryService userMemoryService) {
@@ -86,6 +89,7 @@ public class RagChatService {
         this.usageRecorder = usageRecorder;
         this.retrieval = retrieval;
         this.windowService = windowService;
+        this.summaryService = summaryService;
         // 不在构造时固定 ChatClient：每次问答从 ModelRegistry 取当前激活模型，
         // 这样管理页切换模型后无需重启容器即可生效。
     }
@@ -119,7 +123,11 @@ public class RagChatService {
         // 这里用 defer 把"判断+发提示"放到订阅时，concat 完再执行真正的问答链路。
         return Flux.defer(() -> {
             int windowTokens = windowService.resolveWindowTokens(modelId);
-            boolean need = promptBuilder.needCompression(sessionId, parentId, windowTokens);
+            // 精确判断：只有"要调大模型摘要"才提示。本地折叠是毫秒级的，静默处理，
+            // 否则每轮都弹提示、用户还以为卡住了（早期版本就是这个毛病）。
+            List<TreeNode> target = promptBuilder.compressionTarget(sessionId, parentId, windowTokens);
+            boolean need = !target.isEmpty() && summaryService.needsModelSummary(
+                    target, sessionId, target.get(target.size() - 1).id());
             Flux<ServerSentEvent<String>> hint = need
                     ? Flux.just(sse("compacting", "{\"message\":\"正在压缩历史上下文，请稍候…\"}"))
                     : Flux.empty();

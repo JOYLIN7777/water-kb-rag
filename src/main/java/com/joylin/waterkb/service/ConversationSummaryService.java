@@ -93,6 +93,7 @@ public class ConversationSummaryService {
             cache(key, folded);
             return new SummaryResult(folded, nodes.size(), true);
         }
+        // 折叠后仍超预算才真正需要大模型摘要——这是会卡住几秒、值得提示用户的那种压缩
 
         // 第二级：LLM 摘要。超时/失败一律降级为本地折叠结果，绝不阻塞问答
         try {
@@ -106,6 +107,32 @@ public class ConversationSummaryService {
         }
         cache(key, folded);
         return new SummaryResult(folded, nodes.size(), true);
+    }
+
+    /**
+     * 本轮是否会出现"值得提示用户的耗时压缩"（要调大模型摘要）。
+     * 用于压缩前给前端发提示：本地折叠是毫秒级的，静默处理即可，不打扰用户。
+     * 已有缓存摘要时也不提示（命中缓存不会再调模型）。
+     *
+     * @param nodes 即将被压缩的旧消息
+     */
+    public boolean needsModelSummary(List<TreeNode> nodes, String sessionId, String anchorNode) {
+        if (!props.isContextCompressionEnabled() || nodes == null || nodes.isEmpty()) {
+            return false;
+        }
+        // 命中缓存 = 不会调模型，无需提示
+        try {
+            String cached = redis.opsForValue().get(cacheKey(sessionId, anchorNode));
+            if (cached != null && !cached.isEmpty()) {
+                return false;
+            }
+        } catch (Exception e) {
+            // 缓存读取失败就按需要压缩处理，保守提示
+            return true;
+        }
+        String folded = foldLocally(nodes);
+        int budget = Math.max(400, (int) (props.getContextCompressionThreshold() * 1200));
+        return folded.length() > budget;
     }
 
     /** 本地折叠：一轮压缩成一行，保留角色、问题与回答首句，丢掉过程性文字 */

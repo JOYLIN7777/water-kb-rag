@@ -144,13 +144,12 @@ public class ChatPromptBuilder {
     }
 
     /**
-     * 快速判断本轮是否需要压缩：只数一遍历史字符，不做任何摘要、不调模型。
-     * 用于在真正压缩前先给前端发"正在压缩"提示——LLM 摘要可能耗时数秒，
-     * 若不提前提示，用户会以为卡住了。
+     * 本轮将被压缩的旧消息。用于压缩前精确判断"要不要调大模型"、决定是否提示用户。
+     * 纯读、无副作用；返回空表示本轮不会压缩。
      */
-    public boolean needCompression(String sessionId, String parentId, int windowTokens) {
-        if (!props.isContextCompressionEnabled() || summaryService == null) {
-            return false;
+    public List<TreeNode> compressionTarget(String sessionId, String parentId, int windowTokens) {
+        if (!props.isContextCompressionEnabled() || summaryService == null || windowTokens <= 0) {
+            return List.of();
         }
         try {
             List<TreeNode> nodes = parentId == null || parentId.isBlank()
@@ -174,10 +173,11 @@ public class ChatPromptBuilder {
                 }
             }
             int protectedChars = props.getContextCompressionProtectedTurns() * 2;
-            return from > protectedChars;
+            int cutEnd = Math.max(0, from - protectedChars);
+            return cutEnd > 0 ? new ArrayList<>(nodes.subList(0, cutEnd)) : List.of();
         } catch (Exception e) {
-            log.warn("判断是否需要压缩失败，按不压缩处理：{}", e.getMessage());
-            return false;
+            log.warn("读取压缩目标失败，按不压缩处理：{}", e.getMessage());
+            return List.of();
         }
     }
 
@@ -217,22 +217,21 @@ public class ChatPromptBuilder {
             int compressed = 0;
             boolean localOnly = true;
 
-            // 被预算截断的旧消息：nodes[0, from)。只有开启压缩且确实有截断才处理。
-            // 保护最近 N 轮：从 from 往前数 protectedTurns 轮，这些原文即使超预算也保留。
-            if (props.isContextCompressionEnabled() && summaryService != null && from > 0) {
-                int protectedChars = props.getContextCompressionProtectedTurns() * 2;
-                int cutEnd = Math.max(0, from - protectedChars);
-                if (cutEnd > 0) {
-                    List<TreeNode> old = nodes.subList(0, cutEnd);
-                    ConversationSummaryService.SummaryResult summary =
-                            summaryService.compress(old, sessionId, old.get(old.size() - 1).id());
-                    if (summary.hasContent()) {
-                        sb.append(summary.summary()).append("\n\n【以下为最近的完整对话】\n");
-                        compressed = summary.compressed();
-                        localOnly = summary.localOnly();
-                    }
-                    from = cutEnd;   // 被摘要覆盖的旧消息不再重复输出原文
+            // 被预算截断的旧消息：nodes[0, from)。保护最近 N 轮原文不参与压缩。
+            // 压缩本身（本地折叠/LLM 摘要）是省 token 的常规手段，静默执行；
+            // 只有真正调大模型时前端才提示（由 RagChatService 的 needsModelSummary 判定）。
+            int protectedChars = props.getContextCompressionProtectedTurns() * 2;
+            int cutEnd = Math.max(0, from - protectedChars);
+            if (props.isContextCompressionEnabled() && summaryService != null && cutEnd > 0) {
+                List<TreeNode> old = nodes.subList(0, cutEnd);
+                ConversationSummaryService.SummaryResult summary =
+                        summaryService.compress(old, sessionId, old.get(old.size() - 1).id());
+                if (summary.hasContent()) {
+                    sb.append(summary.summary()).append("\n\n【以下为最近的完整对话】\n");
+                    compressed = summary.compressed();
+                    localOnly = summary.localOnly();
                 }
+                from = cutEnd;   // 被摘要覆盖的旧消息不再重复输出原文
             }
 
             for (TreeNode n : nodes.subList(from, nodes.size())) {

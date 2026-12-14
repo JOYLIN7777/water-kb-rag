@@ -33,8 +33,8 @@ export interface UseChatStreamOptions {
   onResetScrollLock: () => void
   /** 本轮通过 save_memory 工具写入了记忆：组件据此刷新记忆列表 */
   onMemorySaved?: () => void
-  /** 上下文压缩状态变化：非空字符串表示正在压缩，空串表示结束 */
-  onCompacting?: (text: string) => void
+  /** 上下文压缩状态变化：text 为空表示隐藏；done=true 表示压缩已完成 */
+  onCompacting?: (state: { text: string; detail?: string; done?: boolean }) => void
 }
 
 const MAX_RETRY = 3
@@ -162,7 +162,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
             if (ev === 'compacting') {
               let msg = '正在压缩历史上下文…'
               try { msg = (JSON.parse(data) as { message?: string }).message || msg } catch { /* 兼容纯文本 */ }
-              onCompacting?.(msg)
+              onCompacting?.({ text: msg, detail: '对话较长，正在整理早期对话以便模型继续理解', done: false })
             }
             if (ev === 'sources') { try { ai.sources = JSON.parse(data) } catch { /* 忽略 */ } }
             else if (ev === 'error') { ai.content = data; ai.sources = []; setError(data) }
@@ -202,11 +202,11 @@ export function useChatStream(opts: UseChatStreamOptions) {
                   }
                   // 压缩完成：把"正在压缩"提示更新为完成文案
                   if (d?.contextCompressed && d.contextCompressed > 0) {
-                    onCompacting?.(
-                      d.contextCompressedLocal
-                        ? `已压缩 ${d.contextCompressed} 条历史对话`
-                        : `已压缩 ${d.contextCompressed} 条历史对话（智能摘要）`
-                    )
+                    onCompacting?.({
+                      text: `已压缩 ${d.contextCompressed} 条历史对话`,
+                      detail: d.contextCompressedLocal ? '已整理为简要记录' : '已生成智能摘要，历史记录完整保留',
+                      done: true
+                    })
                   }
                   // 推荐追问：用模型专用标记块的内容，剥掉正文里的标记文字避免显示原文标记
                   if (Array.isArray(d?.suggestions) && d.suggestions.length) {
@@ -278,7 +278,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
       // 记下 timer，新一轮开始时清掉，避免上一轮的延迟清空把新一轮提示误删。
       if (compactTimerRef.current != null) window.clearTimeout(compactTimerRef.current)
       compactTimerRef.current = window.setTimeout(() => {
-        onCompacting?.('')
+        onCompacting?.({ text: '' })
         compactTimerRef.current = null
       }, 2500)
       // 只消费「本会话」的队首，不能取全局队首：否则会话A回答完会误发会话B排队的问题。

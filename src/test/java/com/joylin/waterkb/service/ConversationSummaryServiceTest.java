@@ -110,4 +110,28 @@ class ConversationSummaryServiceTest {
         assertFalse(r.hasContent());
         assertEquals(0, r.compressed());
     }
+
+    @Test
+    @DisplayName("短历史不需要提示用户（本地折叠即可，静默处理）")
+    void shortHistoryNeedsNoUserHint() {
+        List<TreeNode> shortNodes = List.of(node("user", "问题"), node("assistant", "回答"));
+        assertFalse(service.needsModelSummary(shortNodes, "s1", "n-assistant"));
+    }
+
+    @Test
+    @DisplayName("缓存命中时不需要提示（不会重复调模型）")
+    void cacheHitNeedsNoUserHint() {
+        when(valueOps.get(anyString())).thenReturn("已有摘要");
+        // 即便造一段超长历史，命中缓存也应返回 false
+        List<TreeNode> longNodes = List.of(node("assistant", "内容".repeat(2000)));
+        assertFalse(service.needsModelSummary(longNodes, "s1", "n-assistant"));
+    }
+
+    @Test
+    @DisplayName("关闭开关时不提示")
+    void disabledNeedsNoUserHint() {
+        props.setContextCompressionEnabled(false);
+        List<TreeNode> longNodes = List.of(node("assistant", "内容".repeat(2000)));
+        assertFalse(service.needsModelSummary(longNodes, "s1", "n-assistant"));
+    }
 }

@@ -504,14 +504,24 @@
   color:var(--muted);font-size:12px;cursor:pointer;transition:color .15s}
 .retry-inline:hover{color:var(--primary)}
 
-/* 上下文压缩提示：消息列表末尾，压缩历史时显示，完成后自动淡出 */
-.compressing-hint{display:flex;align-items:center;gap:8px;justify-content:center;
-  margin:12px auto 4px;padding:8px 14px;max-width:max-content;
-  border:1px solid #dbe5ff;border-radius:20px;background:#f6f9ff;
-  color:var(--primary);font-size:12.5px;animation:compacting-in .2s ease-out}
+/* 上下文压缩提示：内联系统状态条（参考 Claude Code/Cursor 做法）。
+   居左、与消息卡片同列，带图标+主文案+副文案，两态区分。 */
+.compressing-hint{display:flex;align-items:flex-start;gap:10px;
+  width:fit-content;max-width:min(76%,600px);margin:10px 4px 14px;
+  padding:9px 13px;border:1px solid #dbe5ff;border-radius:9px;background:#f6f9ff;
+  color:var(--ink-2);animation:compacting-in .2s ease-out}
+.compressing-hint.is-done{border-color:#c6ead8;background:#f2fbf6}
 @keyframes compacting-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.compacting-spinner{width:12px;height:12px;border:2px solid var(--primary);
-  border-right-color:transparent;border-radius:50%;animation:compacting-spin .7s linear infinite;flex:none}
+/* 图标位：转圈 or 完成勾，固定宽度让两态文案对齐 */
+.compacting-icon{flex:none;width:16px;height:16px;display:inline-flex;align-items:center;
+  justify-content:center;color:var(--primary);font-size:14px;font-weight:700}
+.is-done .compacting-icon{color:#16a34a}
+.compacting-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+.compacting-title{font-size:12.5px;font-weight:600;color:var(--primary)}
+.is-done .compacting-title{color:#15803d}
+.compacting-detail{font-size:11px;color:var(--muted);line-height:1.5}
+.compacting-spinner{width:13px;height:13px;border:2px solid var(--primary);
+  border-right-color:transparent;border-radius:50%;animation:compacting-spin .7s linear infinite;display:block}
 @keyframes compacting-spin{to{transform:rotate(360deg)}}
 
 
