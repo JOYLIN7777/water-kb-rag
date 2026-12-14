@@ -416,13 +416,13 @@
   float:left;color:#9aa7bd;pointer-events:none;height:0}
 /* TipTap 图片 chip 的 NodeView 容器：普通 inline 内容，行高跟随正文。 */
 .image-chip-node{display:inline;line-height:inherit;user-select:none;-webkit-user-select:none}
-/* 图片 chip：inline-block + baseline，与正文共用同一条基线。
-   光标是浏览器按"紧邻内容的字体度量"画的：以前 label 里写死 font-size:12px，
-   光标就跟着变成 12px 高（实测比 chip 顶端还高 7px）。现在整条 chip 继承正文
-   15px 字体，光标与文字/chip 用同一套度量，高度和垂直位置自然对齐。
-   左右只留 1px：留 9px 会让两个图片之间出现明显空隙（看着像中间多了个空格）。 */
+/* 图片 chip：inline-block + baseline，与正文共用同一条基线。整条 chip 继承正文 15px
+   字体，光标与文字/chip 用同一套度量。
+   右侧 padding 是"隐形空位"：光标画在 atom 节点的右边界（即 padding 之后），
+   而可见胶囊边框在 padding 之前，于是光标与胶囊之间自然留出一点间隙，不会贴着。
+   左侧不留白，避免图片之间出现明显空格（此前 margin 9px 被反馈像多了个空格）。 */
 .inline-img-chip{position:relative;display:inline-block;vertical-align:baseline;
-  margin:0 1px;line-height:inherit}
+  margin:0;line-height:inherit;padding-right:6px}
 .attach-chip-label{display:inline-flex;align-items:center;gap:4px;max-width:220px;padding:0 6px;
   border:1px solid var(--line);border-radius:6px;background:#f6f9ff;color:var(--ink-2);
   /* 不设 font-size / line-height 的绝对值：继承正文 15px，光标才能对齐；
@@ -438,8 +438,9 @@
   border-radius:8px;box-shadow:0 8px 24px rgba(20,30,50,.18)}
 .img-hover-preview img{display:block;max-width:300px;max-height:220px;object-fit:contain;border-radius:4px;cursor:zoom-in}
 .user-images{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-/* 聊天框里的图片也用文件名 chip（与输入框一致），悬浮才弹预览，无删除按钮 */
-.user-images .inline-img-chip{margin:0}
+/* 聊天框里的图片也用文件名 chip（与输入框一致），悬浮才弹预览，无删除按钮。
+   聊天框没有光标，去掉输入框为光标留的右侧隐形空位，避免末尾多一块空白。 */
+.user-images .inline-img-chip{margin:0;padding-right:0}
 .user-images .attach-chip-label{background:#fff;border-color:#cddcff;cursor:zoom-in}
 
 .model-pick{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:var(--ink-2);
