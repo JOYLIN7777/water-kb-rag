@@ -414,21 +414,22 @@
 /* TipTap Placeholder 扩展的占位提示 */
 .editor-input .tiptap p.is-editor-empty:first-child::before{content:attr(data-placeholder);
   float:left;color:#9aa7bd;pointer-events:none;height:0}
-/* TipTap 图片 chip 的 NodeView 容器：普通 inline 内容，行高跟随正文。
-   光标是 ProseMirror 按"当前行基线"画的，这里行高必须与正文一致，否则光标高度怪异。 */
+/* TipTap 图片 chip 的 NodeView 容器：普通 inline 内容，行高跟随正文。 */
 .image-chip-node{display:inline;line-height:inherit;user-select:none;-webkit-user-select:none}
-/* 图片 chip 必须与文字一样按 baseline 对齐：
-   之前用 vertical-align:middle，inline-flex 会把整行基线抬/压偏，
-   光标（按基线画）就只从 chip 中部开始、顶端对不齐。baseline 后光标自然贴着 chip。
+/* 图片 chip：inline-block + baseline，与正文共用同一条基线。
+   光标是浏览器按"紧邻内容的字体度量"画的：以前 label 里写死 font-size:12px，
+   光标就跟着变成 12px 高（实测比 chip 顶端还高 7px）。现在整条 chip 继承正文
+   15px 字体，光标与文字/chip 用同一套度量，高度和垂直位置自然对齐。
    左右只留 1px：留 9px 会让两个图片之间出现明显空隙（看着像中间多了个空格）。 */
-.inline-img-chip{position:relative;display:inline-flex;align-items:center;vertical-align:baseline;
-  margin:0 1px;line-height:18px}
-.attach-chip-label{display:inline-flex;align-items:center;gap:5px;max-width:220px;padding:2px 7px;
+.inline-img-chip{position:relative;display:inline-block;vertical-align:baseline;
+  margin:0 1px;line-height:inherit}
+.attach-chip-label{display:inline-flex;align-items:center;gap:4px;max-width:220px;padding:0 6px;
   border:1px solid var(--line);border-radius:6px;background:#f6f9ff;color:var(--ink-2);
-  font-size:12px;line-height:18px}
+  /* 不设 font-size / line-height 的绝对值：继承正文 15px，光标才能对齐；
+     行高 20px 既装得下 15px 字（含 g/p 下伸部），又让 chip 高度接近光标高度 */
+  line-height:20px}
 .attach-chip-icon{color:var(--primary);font-size:13px;flex:none}
-/* line-height 1（12px）装不下 g/p/y 的下伸部，overflow:hidden 会把字底切掉；给足 18px */
-.attach-chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:18px}
+.attach-chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px}
 .attach-chip-remove{flex:none;margin-left:2px;width:16px;height:16px;line-height:14px;text-align:center;
   border:0;border-radius:4px;background:transparent;color:var(--muted);font-size:14px;cursor:pointer;padding:0}
 .attach-chip-remove:hover{background:rgba(20,30,50,.10);color:var(--ink)}
