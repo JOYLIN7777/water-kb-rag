@@ -113,10 +113,15 @@ export function useChatStream(opts: UseChatStreamOptions) {
     const at = Date.now()
     // 消息显示用 displayQuery（纯图时为空，只显示图片 chip）；发给模型仍用 query
     const um: ChatMessageExt = { role: 'user', content: displayQuery, sources: [], ts: at, images, imageNames }
-    // 图片存服务端：question 用 query（引导语），与后端落库的历史 question 一致，刷新后才匹配得上
+    // 图片存服务端。question 存"去掉图片占位符的提问原文"：与后端落库的提问原文
+    // 去掉占位符后完全一致，刷新后据此把附件对回原来那一轮（表字段是 VARCHAR(2000)，截一下）。
     if (images?.length) {
-      void http.post('/api/chat/attachments', { sessionId: ownerId, question: query, images })
-        .catch(() => { /* 上传失败静默：本轮图片仍在内存显示 */ })
+      void http.post('/api/chat/attachments', {
+        sessionId: ownerId, question: (cleanQuery || query).slice(0, 1900), images
+      }).catch(() => {
+        // 上传失败不能静默：图片只在本次内存里，刷新就没了，必须让用户知道
+        message.warning('本轮图片未能保存到服务端，刷新后可能看不到这几张图')
+      })
     }
     const ai: ChatMessageExt = { role: 'assistant', content: '', sources: [], streaming: true, ts: at }
     const next = [...store, um, ai]
@@ -190,7 +195,7 @@ export function useChatStream(opts: UseChatStreamOptions) {
                 } catch { /* 兼容旧格式 */ }
               }
             }
-          }, ac.signal, modelId, images)
+          }, ac.signal, modelId, images, imageNames, displayQuery)
           // 流正常结束但没收到 done 事件 = 服务端提前断流（代理超时等），
           // 流被静默截断时不能当成功处理：用户会看到残缺回答却无任何提示。
           if (!streamCompleted && !finished && ai.content.length > 0) {

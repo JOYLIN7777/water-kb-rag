@@ -48,12 +48,23 @@ public class ChatUsageService {
     public Map<String, Object> appendExchange(String sessionId, String tenant, String user, String parentId,
                                               String question, String answer,
                                               List<Document> hits, Map<String, Object> usage) {
+        return appendExchange(sessionId, tenant, user, parentId, question, answer, hits, usage, null);
+    }
+
+    /**
+     * 落库一轮问答（带本轮图片文件名，供历史恢复精确定位附件）。
+     */
+    public Map<String, Object> appendExchange(String sessionId, String tenant, String user, String parentId,
+                                              String question, String answer,
+                                              List<Document> hits, Map<String, Object> usage,
+                                              List<String> images) {
         String parent = parentId == null || parentId.isBlank()
                 ? historyStore.head(sessionId, tenant, user) : parentId;
         if (parent == null || parent.isBlank()) {
             parent = ConversationTreeStore.ROOT;
         }
-        String userNode = historyStore.append(sessionId, tenant, user, parent, "user", question, null, null);
+        String userNode = historyStore.append(sessionId, tenant, user, parent, "user", question,
+                null, null, null, images);
         String answerNode = historyStore.append(sessionId, tenant, user, userNode, "assistant", answer,
                 retrieval.toSourceMaps(hits), null, usage);
         Map<String, Object> ids = new LinkedHashMap<>();

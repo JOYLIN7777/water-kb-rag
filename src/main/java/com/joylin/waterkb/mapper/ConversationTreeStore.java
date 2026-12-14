@@ -84,6 +84,16 @@ public class ConversationTreeStore {
     public String append(String sessionId, String tenant, String user, String parentId, String role,
                          String content, List<Map<String, Object>> sources, String branch,
                          Map<String, Object> usage) {
+        return append(sessionId, tenant, user, parentId, role, content, sources, branch, usage, null);
+    }
+
+    /**
+     * 带「本轮图片文件名」的追加（user 节点用）：
+     * 历史恢复时前端据此知道这一轮带了几张图、叫什么名字，不再靠问题文本猜附件归属。
+     */
+    public String append(String sessionId, String tenant, String user, String parentId, String role,
+                         String content, List<Map<String, Object>> sources, String branch,
+                         Map<String, Object> usage, List<String> images) {
         String id = UUID.randomUUID().toString();
         String parent = parentId == null || parentId.isBlank() ? ROOT : parentId;
         // 防悬空节点：前端传来的 parentId 必须真实存在，否则拒收并回退到当前 head。
@@ -94,7 +104,8 @@ public class ConversationTreeStore {
             parent = h == null ? ROOT : h;
         }
         TreeNode node = new TreeNode(id, parent, role, content, LocalDateTime.now().toString(),
-                sources == null ? List.of() : sources, branch, usage);
+                sources == null ? List.of() : sources, branch, usage,
+                images == null ? List.of() : images);
         try {
             redis.opsForHash().put(keyFor(TREE, tenant, user, sessionId), id, mapper.writeValueAsString(node));
             redis.opsForValue().set(keyFor(HEAD, tenant, user, sessionId), id);
@@ -241,8 +252,9 @@ public class ConversationTreeStore {
         int from = Math.max(0, path.size() - maxTurns * 2);
         StringBuilder sb = new StringBuilder();
         for (TreeNode n : path.subList(from, path.size())) {
+            // 去掉图片位置占位符（\uE000）：它是界面还原图片用的，进 Prompt 会变成不可见怪字符
             sb.append("user".equals(n.role()) ? "用户" : "助手").append("：")
-                    .append(n.content()).append('\n');
+                    .append(n.content() == null ? "" : n.content().replace("\uE000", "")).append('\n');
         }
         return sb.length() > 0 ? sb.toString() : "（无）";
     }

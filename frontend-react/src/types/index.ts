@@ -115,6 +115,8 @@ export interface HistoryMessage {
   id?: string
   parentId?: string
   ts?: string | number
+  /** 本轮附带图片的文件名（后端随提问落库）；有条目说明这一轮确实带了图 */
+  images?: string[]
 }
 
 export interface ChatMessage {

@@ -99,6 +99,25 @@ public class RagChatService {
 
     public Flux<ServerSentEvent<String>> chatStream(String sessionId, String question, String parentId, Long modelId,
                                                     List<String> images) {
+        return chatStream(sessionId, question, parentId, modelId, images, null, null);
+    }
+
+    /**
+     * RAG 问答主链路（带本轮图片文件名与输入框原文）。
+     *
+     * @param images          本轮图片的 data URL，仅送多模态模型，不落库
+     * @param imageNames      本轮图片的文件名（按图片在输入框中的先后顺序），随提问落库，
+     *                        供刷新后历史恢复精确定位附件、聊天框显示与输入框一致的文件名
+     * @param displayQuestion 输入框原样内容（含图片位置占位符 \uE000），只用于落库还原图片位置，
+     *                        不参与检索与提示词；为空时退回 question
+     */
+    public Flux<ServerSentEvent<String>> chatStream(String sessionId, String question, String parentId, Long modelId,
+                                                    List<String> images, List<String> imageNames,
+                                                    String displayQuestion) {
+        // 落库用的提问文本：带占位符的原文优先（前端刷新后才能把图片还原到原位置），
+        // 但空白的原文（纯图提问没有文字）也允许，此时 content 就是若干占位符。
+        final String contentForStore = displayQuestion == null || displayQuestion.isBlank()
+                ? question : displayQuestion;
         // 同步捕获身份快照：SSE 的 doFinally 在 Reactor 异步线程执行，
         // 那时 Filter 已 clear ThreadLocal，直接读会拿到 anonymous/default（多租户串台）。
         metrics.chatRequest();
@@ -312,8 +331,8 @@ public class RagChatService {
                 // 降级/熔断分支没有真实调用模型，检索片段只是"碰巧命中"而非本次回答依据，
                 // 落库成引用会误导用户（截图里模型异常却挂着一堆来源）。异常时一律不落引用。
                 List<Document> sourcesToSave = degraded[0] ? List.of() : hits;
-                nodes = usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question,
-                        answerForStore, sourcesToSave, usage);
+                nodes = usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, contentForStore,
+                        answerForStore, sourcesToSave, usage, imageNames);
             } catch (Exception e) {
                 log.error("对话历史落库失败（不影响本次回答）", e);
             }
@@ -396,7 +415,7 @@ public class RagChatService {
                                     ? "（回答生成异常）"
                                     : partial + "（回答生成异常，以上为异常前已收到的部分）";
                             // 异常路径没有可靠回答，不落引用，避免"生成失败却挂着来源"
-                            usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question, text, List.of(), null);
+                            usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, contentForStore, text, List.of(), null, imageNames);
                         } catch (Exception e) {
                             log.warn("异常后的部分落库失败：{}", e.getMessage());
                         }
@@ -419,7 +438,7 @@ public class RagChatService {
                                 ? "（已手动停止生成）"
                                 : partial + (partial.endsWith("…") ? "" : "……")
                                   + "（已手动停止生成，以上为停止前已收到的部分）";
-                        usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, question, text, hits, null);
+                        usageService.appendExchange(sessionId, tenantAtStart, userAtStart, parentId, contentForStore, text, hits, null, imageNames);
                     } catch (Exception e) {
                         log.warn("停止生成后的部分落库失败：{}", e.getMessage());
                     }

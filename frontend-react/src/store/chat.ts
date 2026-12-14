@@ -2,6 +2,7 @@
 import { create } from 'zustand'
 import { chatApi } from '@/api'
 import { normalizeTs, shouldKeepCached, finishedAtFrom } from '@/lib/chatText'
+import { createAttachmentAllocator, bubbleTextFor } from '@/lib/attachMatch'
 import type { SessionItem, ChatMessage, UsageInfo } from '@/types'
 
 export interface ChatMessageExt extends ChatMessage {
@@ -105,23 +106,26 @@ export const useChatStore = create<ChatState>((set, get) => ({
         attachments = await http.get<Array<{ question?: string; content: string }>>(
           '/api/chat/attachments?sessionId=' + encodeURIComponent(id)) || []
       } catch { /* 附件接口异常不影响历史消息 */ }
+      // 附件按「提问原文」分桶：以前直接 filter(question === content) 配图，
+      // 而纯图提问落库的原文都是同一句引导语，结果每一轮都把整个会话的图片全吃进来
+      // （只发了 4 张、刷新后变成 33 张）。配对规则抽到 lib/attachMatch（有单测）。
+      const pickAttachments = createAttachmentAllocator(attachments)
       const msgs: ChatMessageExt[] = (list || []).map((m, i) => {
         const ts = normalizeTs(m.ts)
-        // 纯图提问时后端落库的 question 是引导语"请描述这张图片的内容"，
-        // 历史恢复时把它显示成空（只显示图片 chip），与发送时输入框一致。
-        const images = m.role === 'assistant' ? undefined : (() => {
-          const matched = attachments.filter(a => a.question === (m.content || ''))
-          return matched.length ? matched.map(a => a.content) : undefined
-        })()
-        const content = images?.length && (m.content || '').trim() === '请描述这张图片的内容'
-          ? '' : (m.content || '')
+        const imageNames = m.role === 'assistant' ? undefined : (m.images?.length ? m.images : undefined)
+        // 每条消息吃几张图由后端落库的文件名个数决定，不再靠文本猜
+        const picked = imageNames ? pickAttachments(m.content || '', imageNames.length) : []
+        const images = picked.length ? picked : undefined
+        // 纯图提问时后端落库的提问原文是一串图片占位符（或旧数据的引导语），
+        // 文字部分应为空：气泡里只显示图片 chip，与发送时的输入框一致。
+        const content = bubbleTextFor(m.content || '', !!images?.length)
         return {
           role: m.role === 'assistant' ? 'assistant' : 'user',
           content, sources: m.sources,
           usage: m.usage || undefined,
           nodeId: m.id, parentId: m.parentId,
           ts,
-          images,
+          images, imageNames,
           // 回答完成时刻 = 开始时间 + 本次耗时：切会话/刷新后用它恢复卡片时间
           finishedAt: m.role === 'assistant' ? finishedAtFrom(ts, m.usage?.durationMs) : undefined,
           id: `${id}-${i}`

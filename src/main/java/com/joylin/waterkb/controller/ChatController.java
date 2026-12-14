@@ -65,7 +65,7 @@ public class ChatController {
                         .build());
             }
             return ragChatService.chatStream(req.sessionId(), req.question(), req.parentId(),
-                    req.modelId(), req.images());
+                    req.modelId(), req.images(), req.imageNames(), req.displayQuestion());
         }).doFinally(sig -> UserContext.clear())
           .subscribeOn(Schedulers.boundedElastic());
     }

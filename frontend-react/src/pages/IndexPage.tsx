@@ -460,7 +460,13 @@ export default function IndexPage() {
   const editorRef = useRef<ReturnType<typeof useEditor>>(null)
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ heading: false, bulletList: false, orderedList: false, blockquote: false, codeBlock: false, horizontalRule: false }),
+      // 聊天输入框只要纯文字：关掉所有块级与行内格式，
+      // 否则从网页粘贴过来会带粗体/斜体/代码样式，界面看着有格式、发出去却是纯文本。
+      StarterKit.configure({
+        heading: false, bulletList: false, orderedList: false, blockquote: false,
+        codeBlock: false, horizontalRule: false,
+        bold: false, italic: false, strike: false, code: false
+      }),
       Placeholder.configure({ placeholder: '输入你的问题，Enter 发送，Shift+Enter 换行' }),
       ImageChip.configure({
         onRemove: (url, name) => {
@@ -487,6 +493,15 @@ export default function IndexPage() {
           .map(it => it.getAsFile()).filter((f): f is File => !!f)
         if (!imageFiles.length) return false   // 文字粘贴走 TipTap 默认
         pickImages(imageFiles)
+        return true
+      },
+      // 拖图片文件进输入框：和选图/粘贴一样处理，避免浏览器默认行为把图片当 URL 插进正文
+      handleDrop: (_view, event) => {
+        const files = Array.from((event as DragEvent).dataTransfer?.files || [])
+          .filter(f => f.type.startsWith('image/'))
+        if (!files.length) return false
+        event.preventDefault()
+        pickImages(files)
         return true
       }
     },
@@ -803,6 +818,7 @@ export default function IndexPage() {
     let full = ''
     e.state.doc.descendants(node => {
       if (node.type.name === 'imageChip') full += '\uE000'
+      else if (node.type.name === 'hardBreak') full += '\n'   // Shift+Enter 的软换行
       else if (node.isText) full += node.text || ''
       else if (node.type.name === 'paragraph' && node.childCount === 0) full += '\n'
     })
@@ -810,6 +826,9 @@ export default function IndexPage() {
   }
   function syncFromEditor(e: typeof editor) {
     if (!e) return
+    // 文档树是图片的唯一数据源：每次同步都按它重建"已用文件名"集合，
+    // 这样 Ctrl+Z 撤销掉删除/插入后，名字占用状态跟着文档走，不会与画面脱节。
+    usedImageNames.current = new Set(currentImageNames())
     setQ(editorTextWithSlots(e).slice(0, 2000))
   }
 
@@ -820,11 +839,67 @@ export default function IndexPage() {
     usedImageNames.current.clear()
   }
 
-  /** 仅设置文字（推荐问题、草稿恢复），不动图片 */
+  /**
+   * 设置文字（推荐问题、草稿恢复）。
+   * setContent 会整篇替换文档，之前注释写"不动图片"其实是错的——已插入的图片会被连带清掉。
+   * 这里先把文档里的图片 chip 摘出来，写完文字再按原顺序插回末尾，保证图片不丢。
+   */
   function setEditorText(text: string) {
+    const e = editorRef.current
+    if (!e) return
     const clean = text.replace(/\uE000/g, '')
-    editorRef.current?.commands.setContent(clean)
-    setQ(clean)
+    const chips: Array<{ url: string; name: string }> = []
+    e.state.doc.descendants(node => {
+      if (node.type.name === 'imageChip') {
+        chips.push({ url: node.attrs.url as string, name: node.attrs.name as string })
+      }
+    })
+    e.commands.setContent(clean)
+    if (chips.length) {
+      const chain = e.chain()
+      chips.forEach(c => chain.insertContent({ type: 'imageChip', attrs: c }))
+      chain.run()
+    }
+    usedImageNames.current = new Set(chips.map(c => c.name))
+    setQ(e ? editorTextWithSlots(e) : clean)
+  }
+
+  /**
+   * 把「文字 + 图片」按原位置还原到输入框（撤回排队项、恢复草稿用）。
+   * 逐字符走一遍：遇占位符插图片 chip、遇换行插 hardBreak、其余累积成文本，
+   * 保证撤回后图片还在原来那句话的位置，不会全堆到末尾。
+   */
+  function restoreEditor(text: string, images?: string[], imageNames?: string[]) {
+    const e = editorRef.current
+    if (!e) return
+    e.commands.clearContent(true)
+    const names = imageNames || []
+    let k = 0
+    const buf: string[] = []
+    const chain = e.chain()
+    const flush = () => {
+      if (!buf.length) return
+      chain.insertContent({ type: 'text', text: buf.join('') })
+      buf.length = 0
+    }
+    const insertChip = () => {
+      if (!images || k >= images.length) return
+      chain.insertContent({
+        type: 'imageChip',
+        attrs: { url: images[k], name: names[k] || `图片${k + 1}` }
+      })
+      k++
+    }
+    for (const ch of text) {
+      if (ch === '\uE000') { flush(); insertChip() }
+      else if (ch === '\n') { flush(); chain.setHardBreak() }
+      else buf.push(ch)
+    }
+    flush()
+    while (images && k < images.length) insertChip()   // 占位符比图片少的兜底
+    chain.run()
+    usedImageNames.current = new Set(names)
+    syncFromEditor(e)
   }
 
   /** 从编辑器取当前文字与图片并发送（Enter 与发送按钮共用） */
@@ -833,17 +908,25 @@ export default function IndexPage() {
     const hasText = !!(e?.getText().trim())
     const hasImg = !!e && currentImageUrls().length > 0
     if (!hasText && !hasImg) { hideImagePreview(); return }
+    // 超长必须在这里拦：syncFromEditor 只截了界面上的计数用副本，
+    // 编辑器里可能还有更多字，直接发出去会被后端 400 拒掉，用户白等一次请求。
+    const full = editorTextWithSlots(e!)
+    const visible = full.replace(/\uE000/g, '')
+    if (visible.length > 2000) {
+      message.warning(`问题长度 ${visible.length} 字，超过 2000 字上限，请精简后再发送`)
+      return
+    }
     // 传带 \uE000 占位符的文本：聊天框据此把图片 chip 放回文字原位置；
     // send 内部会把占位符去掉再发给模型/检索，纯图时自动补引导语。
     if (busy) {
       // busy 时只要有内容就排队（含纯图片）。排队项记录图片，回答结束后原样发送。
-      const queueText = hasText ? editorTextWithSlots(e!) : ''
+      const queueText = hasText ? full : ''
       enqueue(queueText, hasImg ? currentImageUrls() : undefined, hasImg ? currentImageNames() : undefined)
       clearEditor()
       message.info(`已排队（第 ${myQueued.length + 1} 条），本会话回答结束后依次发送`)
       return
     }
-    void send(editorTextWithSlots(e!), hasImg ? currentImageUrls() : undefined, hasImg ? currentImageNames() : undefined)
+    void send(full, hasImg ? currentImageUrls() : undefined, hasImg ? currentImageNames() : undefined)
     clearEditor()
   }
 
@@ -856,6 +939,10 @@ export default function IndexPage() {
     if (!e) return
     const room = MAX_IMAGES - currentImageUrls().length
     if (room <= 0) { message.warning(`最多附带 ${MAX_IMAGES} 张图片`); return }
+    // 超出部分以前是静默丢弃，用户以为都加上了，实际少了几张——这里明确告知
+    if (list.length > room) {
+      message.warning(`最多附带 ${MAX_IMAGES} 张图片，本次只添加前 ${room} 张`)
+    }
     Promise.all(list.slice(0, room).map(f => new Promise<AttachImage>((resolve, reject) => {
       const reader = new FileReader()
       reader.onerror = () => reject(new Error('读取图片失败'))
@@ -991,6 +1078,9 @@ export default function IndexPage() {
     message.info('已填入输入框，确认后即可发送')
   }
   void force  // 流式重渲染触发器
+  // 字数按"用户看得见的字符"算：图片占位符不算字数，否则带图时会出现
+  // 明明只写了几个字、计数却跳一大截，且上限判定（>2000）也会提前标红。
+  const visibleLen = q.replace(/\uE000/g, '').length
 
   return (
     <>
@@ -1139,17 +1229,8 @@ export default function IndexPage() {
             {myQueued.map(({ item, i }, idx) => <span className="queue-chip" key={i}>
               <span className="queue-main" title="点击撤回这条问题到输入框重新编辑"
                 onClick={() => {
-                  // \uE000 是图片位置占位符（私用区字符），不能在界面显示/编辑时带进去
-                  setEditorText(item.text.replace(/\uE000/g, ''))
-                  // 恢复排队时附带的图片到编辑器（setEditorText 已清空内容）
-                  if (item.images?.length) {
-                    const chain = editorRef.current?.chain().focus()
-                    item.images.forEach((url, k) => chain?.insertContent({
-                      type: 'imageChip',
-                      attrs: { url, name: item.imageNames?.[k] || ('图片' + (k + 1)) }
-                    }))
-                    chain?.run()
-                  }
+                  // 按原位置还原文字与图片（含中文/换行），不再先清空再往末尾塞图片
+                  restoreEditor(item.text || '', item.images, item.imageNames)
                   dequeueAt(i)
                   setTimeout(() => editorRef.current?.commands.focus(), 50)
                 }}>
@@ -1161,12 +1242,19 @@ export default function IndexPage() {
             </span>)}
           </div>}
           <div className="input-box">
-          <div className="editor-input" ref={inputRef}>
+          {/* onMouseDown：点输入框空白/内边距区也能把光标放进编辑器；onScroll：输入区滚动时收起悬浮预览 */}
+          <div className="editor-input" ref={inputRef}
+            onMouseDown={e => {
+              if (e.target !== e.currentTarget) return
+              e.preventDefault()
+              editorRef.current?.commands.focus()
+            }}
+            onScroll={hideImagePreview}>
             <EditorContent editor={editor} />
           </div>
           {/* 接近上限才出现的字数计数：灰色→橙色→红色，不打扰短文本（占位符不计入） */}
-          {q.replace(/\uE000/g, '').length > 1600 && <span className={'char-count' + (q.length > 2000 ? ' over' : q.length > 1900 ? ' warn' : '')}>
-            {q.replace(/\uE000/g, '').length}/2000
+          {visibleLen > 1600 && <span className={'char-count' + (visibleLen > 2000 ? ' over' : visibleLen > 1900 ? ' warn' : '')}>
+            {visibleLen}/2000
           </span>}
           </div>{/* /input-box */}
           <div className="composer-bar">

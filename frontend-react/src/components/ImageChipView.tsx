@@ -23,10 +23,11 @@ export default function ImageChipView(props: NodeViewProps & ChipOptions) {
           <span className="attach-chip-name" contentEditable={false}>{name}</span>
           <button type="button" className="attach-chip-remove" contentEditable={false} title="移除" onClick={e => {
             e.stopPropagation()
-            onRemove?.(url, name)
-            // 用 ProseMirror 官方 deleteNode（NodeViewProps 提供），保证文档树与 undo 正确
+            // 顺序很重要：先删文档节点（文档树是唯一数据源，onUpdate 会把文字/图片同步给界面），
+            // 再通知外层清理名字占用。反过来先改 state 会让同步读到"还没删"的旧文档。
             const pos = getPos()
             editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize })
+            onRemove?.(url, name)
           }}>×</button>
         </span>
       </span>

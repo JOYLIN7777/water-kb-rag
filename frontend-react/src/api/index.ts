@@ -13,12 +13,21 @@ export async function streamChat(
   onEvent: (event: string, data: string) => void,
   signal?: AbortSignal,
   modelId?: number | null,
-  images?: string[]
+  images?: string[],
+  imageNames?: string[],
+  displayQuestion?: string
 ): Promise<boolean> {
   const r = await fetch('/api/chat/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId, question, modelId: modelId || undefined, images: images?.length ? images : undefined }),
+    // displayQuestion 是输入框原文（含图片位置占位符），后端只用来落库还原图片位置，
+    // 不参与检索与提示词；imageNames 用来让刷新后的聊天框显示与输入框一致的文件名。
+    body: JSON.stringify({
+      sessionId, question, modelId: modelId || undefined,
+      images: images?.length ? images : undefined,
+      imageNames: imageNames?.length ? imageNames : undefined,
+      displayQuestion: displayQuestion || undefined
+    }),
     signal
   })
   if (!r.ok) {

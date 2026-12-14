@@ -258,7 +258,8 @@ public class ChatSessionService {
                 }
             }
             out.add(new HistoryMessageVO(str(n.role()), str(n.content()), str(n.ts()),
-                    str(n.id()), str(n.parentId()), sources, toUsage(n.usage())));
+                    str(n.id()), str(n.parentId()), sources, toUsage(n.usage()),
+                    n.images() == null || n.images().isEmpty() ? null : n.images()));
         }
         return out;
     }

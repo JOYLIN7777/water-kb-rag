@@ -136,10 +136,11 @@ public final class ChatVO {
 
     /**
      * 历史消息。
+     * images 只带文件名（不含图片内容），图片本体仍走 /api/chat/attachments 按需取。
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record HistoryMessageVO(String role, String content, String ts, String id, String parentId,
-                                   List<SourceVO> sources, UsageVO usage) {
+                                   List<SourceVO> sources, UsageVO usage, List<String> images) {
     }
 
     /**

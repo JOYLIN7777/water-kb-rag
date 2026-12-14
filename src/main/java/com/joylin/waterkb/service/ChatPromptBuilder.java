@@ -100,8 +100,13 @@ public class ChatPromptBuilder {
                     : historyStore.pathTo(sessionId, parentId);
             for (int i = nodes.size() - 1; i >= 0; i--) {
                 TreeNode n = nodes.get(i);
-                if ("user".equals(n.role()) && n.content() != null && !n.content().isBlank()) {
-                    return n.content().trim();
+                if (!"user".equals(n.role()) || n.content() == null) {
+                    continue;
+                }
+                // 过滤图片位置占位符后为空，说明上一问是"纯图提问"，跳过继续往前找
+                String text = n.content().replace("\uE000", "").trim();
+                if (!text.isEmpty()) {
+                    return text;
                 }
             }
         } catch (Exception e) {
@@ -140,7 +145,9 @@ public class ChatPromptBuilder {
             }
             StringBuilder sb = new StringBuilder();
             for (TreeNode n : nodes.subList(from, nodes.size())) {
-                String content = n.content() == null ? "" : n.content();
+                // \uE000 是前端记录的"图片位置"占位符（私用区字符），只用于界面还原图片，
+                // 绝不能进模型上下文——否则模型会看到一串不可见怪字符
+                String content = n.content() == null ? "" : n.content().replace("\uE000", "");
                 if (!"user".equals(n.role())) {
                     content = content.replaceAll("[^。；\n]{0,40}为null[^。；\n]{0,40}(?:（[^）]*）)?", "");
                     content = content.replaceAll("[^。；\n]{0,40}返回值为null[^。；\n]{0,20}", "");
