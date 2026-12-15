@@ -7,6 +7,7 @@ import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import { installFetchPatch } from './api/auth'
 import { useAuthStore } from './store/auth'
+import './styles/tokens.css'
 import './styles/legacy.css'
 import './styles/adapt.css'
 
@@ -20,6 +21,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ConfigProvider
       locale={zhCN}
+      // 与 styles/tokens.css 中的语义色保持一致；改色时两处同步
       theme={{
         token: {
           colorPrimary: '#3b6ef5',

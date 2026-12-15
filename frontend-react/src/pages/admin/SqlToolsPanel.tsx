@@ -2,8 +2,11 @@
 import { useEffect, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
+import DataTable, { type DataColumn } from '@/components/admin/DataTable'
+import { ErrorNotice, PageHeader } from '@/components/admin/PageHeader'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
+import { useAuthStore } from '@/store/auth'
 import { errMsg } from '@/lib/error'
 import '@/styles/admin.css'
 
@@ -22,6 +25,8 @@ const EMPTY_TOOL = {
 const EMPTY_DS: Datasource = { sourceType: 'jdbc', configJson: '{}', schemaText: '', allowedTables: '', maxRows: 200 }
 
 export default function SqlToolsPanel() {
+  const auth = useAuthStore()
+  const canWrite = auth.has('sqltool:write')
   const [tools, setTools] = useState<SqlTool[]>([])
   const [ds, setDs] = useState<Datasource>({ ...EMPTY_DS })
   const [allTables, setAllTables] = useState<string[]>([])
@@ -131,42 +136,52 @@ export default function SqlToolsPanel() {
     setLeftChecked([]); setRightChecked([])
   }
 
+  const toolColumns: Array<DataColumn<SqlTool>> = [
+    { title: '名称', className: 'name', render: t => t.name },
+    { title: '说明', cellTitle: t => t.description, render: t => t.description || '—' },
+    {
+      title: '参数',
+      render: t => {
+        try { return (JSON.parse(t.paramsJson || '[]') as Param[]).map(p => p.name).join('、') || '—' }
+        catch { return '—' }
+      }
+    },
+    {
+      title: 'SQL 模板', className: 'sql-preview', cellTitle: t => String(t.sqlTemplate || ''),
+      render: t => <>{String(t.sqlTemplate || '').slice(0, 50)}{String(t.sqlTemplate || '').length > 50 ? '…' : ''}</>
+    },
+    { title: '状态', render: t => <span className={'tag ' + (t.enabled ? '' : 'off')}>{t.enabled ? '启用' : '停用'}</span> },
+    {
+      title: '操作',
+      render: t => canWrite ? <div className="tool-ops">
+        <button className="btn btn-xs" onClick={() => openEdit(t)}>编辑</button>
+        <button className="btn btn-xs" onClick={() => void toggle(t)}>{t.enabled ? '停用' : '启用'}</button>
+        <button className="btn btn-xs" onClick={() => void remove(t)}>删除</button>
+      </div> : <span style={{ color: 'var(--muted)', fontSize: 11.5 }}>只读</span>
+    }
+  ]
+
   return <>
-    <div className="page-head"><h1 className="page-title">SQL工具与数据源</h1>
-      <p className="page-desc">配置固定 SQL 查询工具与水文数据源，让问答助手能查询真实水位、流量等实测与预报数据。</p></div>
+    <PageHeader title="SQL工具与数据源" desc="配置固定 SQL 查询工具与水文数据源，让问答助手能查询真实水位、流量等实测与预报数据。" />
     <div className="intro">
       SQL 查询模板在问答时<b>优先于</b>通用 Text2SQL 调用，SQL 模板用 <code>${'{param}'}</code> 占位，保存前自动做只读校验。
       所有查询均受后端安全闸门约束：仅允许 SELECT、表名白名单、强制行数上限，连库账号请使用只读账号。
     </div>
-    {err && <div className="msg err show">{err}</div>}
+    <ErrorNotice msg={err} />
 
     <div className="grid sqltools-grid">
       <div className="card">
         <div className="card-head"><h3>SQL 查询模板</h3>
-          <button className="primary-btn" onClick={openCreate}>＋ 新增模板</button></div>
+          {canWrite && <button className="primary-btn" onClick={openCreate}>＋ 新增模板</button>}</div>
         {tools.length === 0
           ? <div className="hint">暂无 SQL 查询模板，点「新增模板」创建一个，例如按站点查询最新水位。</div>
-          : <table className="data-table">
-            <thead><tr><th>名称</th><th>说明</th><th>参数</th><th>SQL 模板</th><th>状态</th><th>操作</th></tr></thead>
-            <tbody>{tools.map(t => <tr key={t.id}>
-              <td className="name">{t.name}</td>
-              <td title={t.description}>{t.description || '—'}</td>
-              <td>{(() => { try { return (JSON.parse(t.paramsJson || '[]') as Param[]).map(p => p.name).join('、') || '—' } catch { return '—' } })()}</td>
-              <td className="sql-preview" title={String(t.sqlTemplate || '')}>{String(t.sqlTemplate || '').slice(0, 50)}{String(t.sqlTemplate || '').length > 50 ? '…' : ''}</td>
-              <td><span className={'tag ' + (t.enabled ? '' : 'off')}>{t.enabled ? '启用' : '停用'}</span></td>
-              <td><div className="tool-ops">
-                <button className="btn btn-xs" onClick={() => openEdit(t)}>编辑</button>
-                <button className="btn btn-xs" onClick={() => void toggle(t)}>{t.enabled ? '停用' : '启用'}</button>
-                <button className="btn btn-xs" onClick={() => void remove(t)}>删除</button>
-              </div></td>
-            </tr>)}</tbody>
-          </table>}
+          : <DataTable<SqlTool> columns={toolColumns} rows={tools} rowKey={t => t.id} empty="暂无 SQL 查询模板" />}
       </div>
 
       <div className="card">
         <div className="card-head"><h3>数据源配置</h3>
           {!editDs
-            ? <button className="btn btn-sm" onClick={() => setEditDs(true)}>编辑配置</button>
+            ? (canWrite && <button className="btn btn-sm" onClick={() => setEditDs(true)}>编辑配置</button>)
             : <span className="ds-actions">
               <button className="btn btn-sm" onClick={() => { setEditDs(false); void load() }}>取消</button>
               <button className="btn btn-sm primary-btn" onClick={() => void saveDs()}>保存配置</button>

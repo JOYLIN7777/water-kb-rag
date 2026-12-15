@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
+import DataTable, { type DataColumn } from '@/components/admin/DataTable'
+import { ErrorNotice, PageHeader } from '@/components/admin/PageHeader'
 import PermTreeEditor, { type PermNode } from '@/components/PermTreeEditor'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
@@ -14,6 +16,7 @@ interface RoleUser { username: string; displayName?: string; groups?: string[] }
 
 export default function RolesPanel() {
   const auth = useAuthStore()
+  const canWrite = auth.has('role:write')
   const [roles, setRoles] = useState<Role[]>([])
   const [perms, setPerms] = useState<PermNode[]>([])
   const [users, setUsers] = useState<RoleUser[]>([])
@@ -86,6 +89,7 @@ export default function RolesPanel() {
 
   async function saveEdit() {
     if (!editing) return
+    if (!editPicked.length) { setFormErr('请至少勾选一项权限，否则该角色将无法使用任何功能'); return }
     try {
       await http.put('/api/admin/roles/' + encodeURIComponent(editing.role) + '/permissions', { permissions: editPicked })
       setEditing(null)
@@ -101,7 +105,7 @@ export default function RolesPanel() {
       title: '删除角色定义',
       danger: true,
       okText: '确认删除',
-      content: <p style={{ margin: 0 }}>删除「{auth.groupLabel(r.role)}」的自定义权限配置吗？删除后：内置角色回落系统默认权限，自定义角色将不再拥有任何权限（已分配该角色的用户立即受限）。</p>
+      content: <p style={{ margin: 0 }}>删除「{auth.groupLabel(r.role)}」的角色定义与全部权限配置吗？删除后该角色立即失去所有权限（不会回落默认），关联用户将无法使用对应功能。</p>
     })
     if (!ok) return
     try {
@@ -112,67 +116,66 @@ export default function RolesPanel() {
     } catch (e: unknown) { message.error(errMsg(e) || '删除失败') }
   }
 
+  const columns: Array<DataColumn<Role>> = [
+    { title: '序号', className: 'row-idx', render: (_r, i) => i + 1 },
+    { title: '角色名称', className: 'name', render: r => auth.groupLabel(r.role) },
+    { title: '角色标识', render: r => <span className="mono" style={{ fontSize: 11 }}>{r.role}</span> },
+    { title: '数据范围', render: r => r.role === 'admin' ? '全部组织（超级管理员）' : '本组织' },
+    { title: '权限数', render: r => (r.permissions || []).length },
+    {
+      title: '关联用户',
+      render: r => {
+        const members = users.filter(u => (u.groups || []).includes(r.role))
+        return members.length === 0 ? <span className="dim">—</span> : <>
+          {members.slice(0, 2).map(u => <span className="tag-role" key={u.username}
+            title={u.username}>{u.displayName || u.username}</span>)}
+          {members.length > 2 && <button className="op-btn" title="查看全部关联用户"
+            onClick={() => setViewing(r)}>+{members.length - 2} 查看全部</button>}
+        </>
+      }
+    },
+    {
+      title: '角色权限明细',
+      render: r => {
+        const ps = r.permissions || []
+        return <>
+          {ps.slice(0, 3).map(p => <span className="tag" key={p} style={{ marginRight: 4 }}>{p}</span>)}
+          {ps.length > 3 && <span className="tag off">+{ps.length - 3}</span>}
+        </>
+      }
+    },
+    {
+      title: '操作',
+      render: r => <>
+        <button className="op-btn" onClick={() => setViewing(r)}>查看</button>
+        {canWrite && r.role !== 'admin' && <>
+          <button className="op-btn" onClick={() => openEdit(r)}>编辑权限</button>
+          <button className="op-btn danger" onClick={() => void remove(r)}>删除</button>
+        </>}
+      </>
+    }
+  ]
+
   return (
     <>
-      <div className="page-head"><h1 className="page-title">角色定义</h1>
-        <p className="page-desc">为不同岗位分配角色，角色决定可以使用哪些功能。</p></div>
-      {err && <div className="msg err show">{err}</div>}
+      <PageHeader title="角色定义" desc="为不同岗位分配角色，角色决定可以使用哪些功能。" />
+      <ErrorNotice msg={err} />
       <div className="card" style={{ padding: 0, border: 0, boxShadow: 'none' }}>
         <div className="toolbar" style={{ background: '#fff', border: '1px solid var(--line)', borderBottom: 0, borderRadius: 'var(--radius) var(--radius) 0 0' }}>
           <input className="kw" value={kw} onChange={e => setKw(e.target.value)} placeholder="搜索角色名称 / 标识…" />
           <span className="grow" />
           <button className="btn btn-sm" onClick={() => void load()}>刷新</button>
-          <button className="btn btn-sm btn-primary" onClick={openCreate}>＋ 新增角色</button>
+          {canWrite && <button className="btn btn-sm btn-primary" onClick={openCreate}>＋ 新增角色</button>}
         </div>
-        <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: '0 0 var(--radius) var(--radius)', background: '#fff' }}>
-          <table className="data-table">
-            <thead><tr>
-              <th className="row-idx">序号</th><th>角色名称</th><th>角色标识</th><th>数据范围</th>
-              <th>权限数</th><th>关联用户</th><th>角色权限明细</th><th>操作</th>
-            </tr></thead>
-            <tbody>
-              {list.length === 0
-                ? <tr><td colSpan={8} className="empty">{roles.length ? '没有匹配的角色' : '暂无角色定义'}</td></tr>
-                : list.map((r, i) => {
-                  const ps = r.permissions || []
-                  const scope = ps.includes('admin:access') ? '全部组织' : '本组织'
-                  const members = users.filter(u => (u.groups || []).includes(r.role))
-                  return <tr key={r.role}>
-                    <td className="row-idx">{i + 1}</td>
-                    <td className="name">{auth.groupLabel(r.role)}</td>
-                    <td><span className="mono" style={{ fontSize: 11 }}>{r.role}</span></td>
-                    <td>{scope}</td>
-                    <td>{ps.length}</td>
-                    <td>
-                      {members.length === 0 ? <span className="dim">—</span> : <>
-                        {members.slice(0, 2).map(u => <span className="tag-role" key={u.username}
-                          title={u.username}>{u.displayName || u.username}</span>)}
-                        {members.length > 2 && <button className="op-btn" title="查看全部关联用户"
-                          onClick={() => setViewing(r)}>+{members.length - 2} 查看全部</button>}
-                      </>}
-                    </td>
-                    <td>
-                      {ps.slice(0, 3).map(p => <span className="tag" key={p} style={{ marginRight: 4 }}>{p}</span>)}
-                      {ps.length > 3 && <span className="tag off">+{ps.length - 3}</span>}
-                    </td>
-                    <td>
-                      <button className="op-btn" onClick={() => setViewing(r)}>查看</button>
-                      {r.role !== 'admin' && <>
-                        <button className="op-btn" onClick={() => openEdit(r)}>编辑权限</button>
-                        <button className="op-btn danger" onClick={() => void remove(r)}>删除</button>
-                      </>}
-                    </td>
-                  </tr>
-                })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable<Role> columns={columns} rows={list} rowKey={r => r.role}
+          empty={roles.length ? '没有匹配的角色' : '暂无角色定义'}
+          wrapStyle={{ border: '1px solid var(--line)', borderRadius: '0 0 var(--radius) var(--radius)', background: '#fff' }} />
       </div>
 
       {/* 新增角色：宽弹框 + 权限树 */}
       <WbModal size="wide" title="新增角色" open={creating} okText="创建" cancelText="取消"
         onOk={() => void saveCreate()} onCancel={() => setCreating(false)}>
-        {formErr && <div className="msg err show">{formErr}</div>}
+        <ErrorNotice msg={formErr} />
         <div className="form-note">角色标识是权限系统的内部键，只能用<b>英文小写字母</b>开头，可含数字、下划线、短横线（例：<code>operator</code>、<code>flood_viewer</code>）。新建后在用户管理的「角色 / 用户组」里分配。</div>
         <div className="field"><label><span className="req">*</span>角色名称（中文，显示在角色列表与用户管理）</label>
           <input value={roleName} maxLength={32} autoComplete="off" placeholder="例如：防汛值班员"
@@ -189,7 +192,7 @@ export default function RolesPanel() {
       {/* 编辑角色权限 */}
       <WbModal size="wide" title={'编辑角色权限 · ' + (editing ? auth.groupLabel(editing.role) : '')} open={!!editing}
         okText="保存并生效" cancelText="取消" onOk={() => void saveEdit()} onCancel={() => setEditing(null)}>
-        {formErr && <div className="msg err show">{formErr}</div>}
+        <ErrorNotice msg={formErr} />
         <p style={{ margin: '0 0 4px', color: 'var(--muted)', fontSize: 12.5 }}>保存后立即对新请求生效，无需重启。未勾选的权限一律拒绝。</p>
         <div style={{ paddingTop: 4 }}>
           <PermTreeEditor perms={perms} value={editPicked} onChange={setEditPicked} />
@@ -205,7 +208,7 @@ export default function RolesPanel() {
           return <div className="role-detail">
             <div className="role-detail-summary">
               <div><span className="k">角色标识</span><code>{viewing.role}</code></div>
-              <div><span className="k">数据范围</span><span>{ps.includes('admin:access') ? '全部组织' : '本组织'}</span></div>
+              <div><span className="k">数据范围</span><span>{viewing.role === 'admin' ? '全部组织（超级管理员）' : '本组织'}</span></div>
               <div><span className="k">权限数</span><b>{ps.length}</b></div>
             </div>
             <div className="role-detail-section">

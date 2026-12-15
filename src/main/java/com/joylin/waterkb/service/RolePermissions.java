@@ -27,6 +27,7 @@ import com.joylin.waterkb.security.UserContext;
  * 角色 → 权限码映射（企业级 RBAC 的唯一判定处）。
  */
 @Service
+@DependsOn("roleSeedInitializer")
 public class RolePermissions {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RolePermissions.class);
@@ -202,6 +203,13 @@ public class RolePermissions {
     }
 
     /**
+     * 角色码 → 中文显示名（只读视图）。所有登录用户可拿它做展示，不暴露角色权限明细。
+     */
+    public Map<String, String> roleNames() {
+        return roleNames;
+    }
+
+    /**
      * 角色中文显示名：DB 自定义名称优先，内置回落，未知角色原样返回
      */
     public String roleName(String role) {
@@ -230,6 +238,9 @@ public class RolePermissions {
         }
         if (name.equals(Role.ADMIN)) {
             throw BizException.forbidden("管理员角色拥有全部权限，不可修改");
+        }
+        if (!name.matches("^[a-z][a-z0-9_-]{1,31}$")) {
+            throw BizException.badRequest("角色标识需以英文小写字母开头，2-32 位，只能含小写字母、数字、下划线、短横线");
         }
         if (permissions == null || permissions.stream().anyMatch(p ->
                 catalog == null ? !Permission.ALL.contains(p) : !catalog.exists(p))) {
@@ -264,6 +275,7 @@ public class RolePermissions {
     /**
      * 删除角色定义：admin 不可删；DB 中没有记录的角色无需删除（内置默认不可移除）
      */
+    @Transactional
     public boolean deleteRole(String role) {
         String name = normalize(role);
         if (name.equals(Role.ADMIN)) {

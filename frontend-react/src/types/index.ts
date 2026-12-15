@@ -52,6 +52,8 @@ export interface PermissionsResponse {
   tenant: string
   permissions: string[]
   allPermissions: string[]
+  /** 角色码 → 中文名（所有登录用户可拿，仅用于显示） */
+  roleNames?: Record<string, string>
   roleMatrix: RoleItem[]
   menus: MenuItem[]
   navGroups: NavGroup[]

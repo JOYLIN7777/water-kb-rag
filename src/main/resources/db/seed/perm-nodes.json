@@ -217,6 +217,16 @@
       "icon": "⌘"
     },
     {
+      "code": "org:write",
+      "name": "维护组织架构",
+      "type": "btn",
+      "module": "系统管理",
+      "desc": "新建、编辑、删除组织架构",
+      "parent": "org:read",
+      "route": "",
+      "order": 2121
+    },
+    {
       "code": "role:read",
       "name": "角色定义",
       "type": "menu",
@@ -228,6 +238,16 @@
       "icon": "❖"
     },
     {
+      "code": "role:write",
+      "name": "维护角色权限",
+      "type": "btn",
+      "module": "系统管理",
+      "desc": "新增、编辑、删除角色及其权限",
+      "parent": "role:read",
+      "route": "",
+      "order": 2131
+    },
+    {
       "code": "perm:read",
       "name": "菜单权限",
       "type": "menu",
@@ -237,6 +257,16 @@
       "route": "/perms.html",
       "order": 214,
       "icon": "☷"
+    },
+    {
+      "code": "perm:write",
+      "name": "维护权限节点",
+      "type": "btn",
+      "module": "系统管理",
+      "desc": "新增、编辑、删除菜单与权限节点",
+      "parent": "perm:read",
+      "route": "",
+      "order": 2141
     },
     {
       "code": "console.biz:root",

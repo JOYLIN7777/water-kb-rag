@@ -1,5 +1,7 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.security.Role;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.joylin.waterkb.mapper.UsageRecorder;
@@ -71,7 +73,7 @@ public class UsageService {
      * 今日与本月用量汇总。
      */
     public SummaryVO summary() {
-        boolean admin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
+        boolean admin = UserContext.get().hasGroup(Role.ADMIN);
         boolean dept = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.USAGE_READ);
         SummaryVO local = admin ? recorder.summary(null)
                 : dept ? recorder.summary(UserContext.get().tenantId())
@@ -142,7 +144,7 @@ public class UsageService {
      */
     public RecordsVO records(String scope, int limit, String month, String date, int pageNum,
                              Integer pageSize, String filterUser, String filterModel) {
-        boolean admin = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS);
+        boolean admin = UserContext.get().hasGroup(Role.ADMIN);
         boolean dept = rolePermissions.permissionsOf(UserContext.get()).contains(Permission.USAGE_READ);
         String tenant = dept ? UserContext.get().tenantId() : null;
         String user = admin || dept ? null : UserContext.get().userId();

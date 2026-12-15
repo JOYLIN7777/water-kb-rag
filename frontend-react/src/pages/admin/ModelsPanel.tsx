@@ -3,9 +3,12 @@ import { CONTEXT_WINDOW_OPTIONS, formatWindow } from '@/lib/contextWindow'
 import { useEffect, useState } from 'react'
 import { message } from 'antd'
 import WbModal from '@/components/WbModal'
+import DataTable, { type DataColumn } from '@/components/admin/DataTable'
+import { ErrorNotice, PageHeader } from '@/components/admin/PageHeader'
 import { promptApi } from '@/api'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
+import { useAuthStore } from '@/store/auth'
 import '@/styles/admin.css'
 import { errMsg } from '@/lib/error'
 
@@ -18,6 +21,8 @@ const EMPTY = { name: '', type: 'CHAT', baseUrl: '', model: '', apiKey: '', dime
 const EDIT_EMPTY = { ...EMPTY, enabled: true }
 
 export default function ModelsPanel() {
+  const auth = useAuthStore()
+  const canWrite = auth.has('model:write')
   const [models, setModels] = useState<Model[]>([])
   const [form, setForm] = useState({ ...EMPTY })
   const [createOpen, setCreateOpen] = useState(false)
@@ -154,20 +159,70 @@ export default function ModelsPanel() {
   const emb = models.find(m => m.type === 'EMBEDDING' && m.active)
   const hasActiveEmb = !!emb
 
+  const columns: Array<DataColumn<Model>> = [
+    {
+      title: '名称 / 类型',
+      render: m => <>
+        <span className="name">{m.name}</span><br />
+        <span className={'tag' + (m.type === 'EMBEDDING' ? ' emb' : '')}>{m.type}</span>
+        {m.dimensions ? <> <span className="tag">{m.dimensions}维</span></> : null}
+      </>
+    },
+    {
+      title: '端点 / 模型',
+      render: m => <>
+        <span className="mono">{m.baseUrl}</span>
+        <span className="mono">{m.model}</span>
+      </>
+    },
+    {
+      title: 'Key',
+      render: m => <span className="mono">{m.apiKey && typeof m.apiKey === 'string' && m.apiKey.length > 8
+        ? m.apiKey.slice(0, 4) + '••••' + m.apiKey.slice(-4) : m.apiKey}</span>
+    },
+    {
+      title: '状态',
+      render: m => <>
+        <span className={'tag ' + (m.active && m.enabled !== false ? 'active' : 'off')}>
+          {m.enabled === false ? '已禁用' : (m.active ? '使用中' : '待命')}
+        </span>
+        {m.isDefault && <span className="tag active" style={{ marginLeft: 6 }}>全局默认</span>}
+        {tested[m.id] && <span className="tag ok" style={{ marginLeft: 6 }}>服务正常</span>}
+      </>
+    },
+    {
+      title: '操作', width: 300,
+      render: m => canWrite ? <div className="model-ops">
+        <button className="btn btn-sm" onClick={() => openEdit(m)}>编辑</button>
+        {m.enabled === false
+          ? <button className="btn btn-sm" disabled>已停用</button>
+          : m.active
+            ? <button className="btn btn-sm" title="点击取消激活" onClick={() => void deactivate(m.id)}>已激活</button>
+            : <button className="btn btn-sm" onClick={() => void activate(m.id)}>激活</button>}
+        {m.type === 'CHAT' && !m.isDefault && m.enabled !== false &&
+          <button className="btn btn-sm" title="所有用户未指定模型时都用这个"
+            onClick={() => void setDefaultModel(m.id)}>设为默认</button>}
+        <button className="btn btn-sm" disabled={testing === m.id} onClick={() => void test(m.id)}>
+          {testing === m.id ? '测试中…' : '测试'}
+        </button>
+        <button className="btn btn-sm btn-danger" disabled={m.active} onClick={() => void remove(m)}>删除</button>
+      </div> : <span style={{ color: 'var(--muted)', fontSize: 11.5 }}>只读</span>
+    }
+  ]
+
   return (
     <>
-      <div className="page-head"><h1 className="page-title">模型设置</h1>
-        <p className="page-desc">设置对话模型和文档检索模型，支持公有云服务与内网私有部署。</p></div>
+      <PageHeader title="模型设置" desc="设置对话模型和文档检索模型，支持公有云服务与内网私有部署。" />
       <div className="intro">
         对话模型切换后立即生效；文档检索模型切换前会校验向量维度，与已入库数据不一致时会阻止切换，避免影响现有知识库。
         密钥只显示前 4 后 4 位，更新时不填写即保持原值。
       </div>
-      {err && <div className="msg err show">{err}</div>}
+      <ErrorNotice msg={err} />
 
       <div className="grid models-grid">
         <div className="card">
           <div className="card-head"><h3>模型配置</h3>
-            <button className="btn btn-sm primary-btn" onClick={() => setCreateOpen(true)}>＋ 新增模型配置</button></div>
+            {canWrite && <button className="btn btn-sm primary-btn" onClick={() => setCreateOpen(true)}>＋ 新增模型配置</button>}</div>
           <div className="hint">配置对话模型与文档检索模型。切换模型后立即生效；文档检索模型切换前会校验维度兼容性，避免破坏已有知识库。</div>
         </div>
         <div className="card">
@@ -189,61 +244,15 @@ export default function ModelsPanel() {
       </div>
 
       <div className="table-card">
-        <div className="scroll">
-          <table className="data-table">
-            <thead><tr>
-              <th>名称 / 类型</th><th>端点 / 模型</th><th>Key</th><th>状态</th><th style={{ width: 300 }}>操作</th>
-            </tr></thead>
-            <tbody>
-              {models.length === 0
-                ? <tr><td colSpan={5} className="empty">暂无配置</td></tr>
-                : models.map(m => <tr key={m.id}>
-                  <td>
-                    <span className="name">{m.name}</span><br />
-                    <span className={'tag' + (m.type === 'EMBEDDING' ? ' emb' : '')}>{m.type}</span>
-                    {m.dimensions ? <> <span className="tag">{m.dimensions}维</span></> : null}
-                  </td>
-                  <td>
-                    <span className="mono">{m.baseUrl}</span>
-                    <span className="mono">{m.model}</span>
-                  </td>
-                  <td><span className="mono">{m.apiKey && typeof m.apiKey === 'string' && m.apiKey.length > 8
-                      ? m.apiKey.slice(0, 4) + '••••' + m.apiKey.slice(-4) : m.apiKey}</span></td>
-                  <td>
-                    <span className={'tag ' + (m.active && m.enabled !== false ? 'active' : 'off')}>
-                      {m.enabled === false ? '已禁用' : (m.active ? '使用中' : '待命')}
-                    </span>
-                    {m.isDefault && <span className="tag active" style={{ marginLeft: 6 }}>全局默认</span>}
-                    {tested[m.id] && <span className="tag ok" style={{ marginLeft: 6 }}>服务正常</span>}
-                  </td>
-                  <td>
-                    <div className="model-ops">
-                      <button className="btn btn-sm" onClick={() => openEdit(m)}>编辑</button>
-                      {m.enabled === false
-                        ? <button className="btn btn-sm" disabled>已停用</button>
-                        : m.active
-                          ? <button className="btn btn-sm" title="点击取消激活" onClick={() => void deactivate(m.id)}>已激活</button>
-                          : <button className="btn btn-sm" onClick={() => void activate(m.id)}>激活</button>}
-                      {m.type === 'CHAT' && !m.isDefault && m.enabled !== false &&
-                        <button className="btn btn-sm" title="所有用户未指定模型时都用这个"
-                          onClick={() => void setDefaultModel(m.id)}>设为默认</button>}
-                      <button className="btn btn-sm" disabled={testing === m.id} onClick={() => void test(m.id)}>
-                        {testing === m.id ? '测试中…' : '测试'}
-                      </button>
-                      <button className="btn btn-sm btn-danger" disabled={m.active} onClick={() => void remove(m)}>删除</button>
-                    </div>
-                  </td>
-                </tr>)}
-            </tbody>
-          </table>
-        </div>
+        <DataTable<Model> columns={columns} rows={models} empty="暂无配置" rowKey={m => m.id}
+          wrapClassName="scroll" />
       </div>
 
       {/* 编辑模型配置：后端 PUT 已支持「Key 留空/脱敏串保持原值」 */}
       <div className="card prompt-card">
         <div className="card-head"><h3>回答规则</h3>
           {!promptEdit
-            ? <button className="btn btn-sm" onClick={() => setPromptEdit(true)}>编辑规则</button>
+            ? (canWrite && <button className="btn btn-sm" onClick={() => setPromptEdit(true)}>编辑规则</button>)
             : <span className="ds-actions">
               <button className="btn btn-sm" onClick={() => { setPromptEdit(false); void promptApi.get().then(j => setPromptText(j?.rag?.content || '')) }}>取消</button>
               <button className="btn btn-sm primary-btn" onClick={() => {

@@ -4,6 +4,8 @@ import { message } from 'antd'
 import WbModal from '@/components/WbModal'
 import Pager from '@/components/Pager'
 import ChunkPreview from '@/components/ChunkPreview'
+import DataTable, { type DataColumn } from '@/components/admin/DataTable'
+import { ErrorNotice, PageHeader } from '@/components/admin/PageHeader'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/store/auth'
@@ -96,11 +98,36 @@ export default function DocsPanel() {
     } catch (e: unknown) { message.error(errMsg(e) || '删除失败') }
   }
 
+  const columns: Array<DataColumn<Doc>> = [
+    {
+      title: '文档名称', className: 'name',
+      cellTitle: d => d.displayName || d.fileName,
+      render: d => d.displayName || d.fileName
+    },
+    {
+      title: '所属部门 / 可见范围',
+      render: d => <span className="tag" title="文档归属部门与可见范围">
+        {orgName(d.tenantId)}{d.visibleSubtree ? ' · 含下级' : ' · 仅本部门+上级'}
+      </span>
+    },
+    { title: '片段数', key: 'chunks' },
+    { title: '上传人', render: d => d.ownerUser || '—' },
+    { title: '上传时间', render: d => String(d.uploadedAt || '').slice(0, 19).replace('T', ' ') },
+    {
+      title: '操作',
+      render: d => <>
+        {auth.has('doc:chunks') &&
+          <button className="btn btn-sm" onClick={() => setChunkFile(d.fileName)}>查看分片</button>}
+        {auth.has('doc:delete') &&
+          <button className="btn btn-sm btn-danger" style={{ marginLeft: 8 }} onClick={() => void remove(d)}>删除</button>}
+      </>
+    }
+  ]
+
   return (
     <>
-      <div className="page-head"><h1 className="page-title">文档管理</h1>
-        <p className="page-desc">管理知识库中的文档，删除会同时移除其全部片段。</p></div>
-      {err && <div className="msg err show">{err}</div>}
+      <PageHeader title="文档管理" desc="管理知识库中的文档，删除会同时移除其全部片段。" />
+      <ErrorNotice msg={err} />
       <div className="card" style={{ padding: 0 }}>
         <div className="toolbar" style={{ background: '#fff', border: '1px solid var(--line)', borderBottom: 0, borderRadius: 'var(--radius) var(--radius) 0 0' }}>
           <input ref={fileRef} type="file" multiple hidden onChange={e => askVisibility(Array.from(e.target.files || []))} />
@@ -110,40 +137,18 @@ export default function DocsPanel() {
           <span className="grow" />
           <button className="btn btn-sm" onClick={() => void load()}>刷新</button>
         </div>
-        <div className="table-wrap"
-          style={{ border: '1px solid var(--line)', borderRadius: '0 0 var(--radius) var(--radius)', background: dragging ? '#f2f6ff' : '#fff' }}
-          onDragOver={e => { e.preventDefault(); setDragging(true) }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={e => {
-            e.preventDefault(); setDragging(false)
-            const fs = Array.from(e.dataTransfer?.files || [])
-            if (fs.length) askVisibility(fs)
-          }}>
-          <table className="data-table">
-            <thead><tr>
-              <th>文档名称</th><th>所属部门 / 可见范围</th><th>片段数</th><th>上传人</th><th>上传时间</th><th>操作</th>
-            </tr></thead>
-            <tbody>
-              {rows.length === 0
-                ? <tr><td colSpan={6} className="empty">知识库暂无文档</td></tr>
-                : rows.map(d => <tr key={(d.tenantId || '') + d.fileName}>
-                  <td className="name" title={d.displayName || d.fileName}>{d.displayName || d.fileName}</td>
-                  <td><span className="tag" title="文档归属部门与可见范围">
-                    {orgName(d.tenantId)}{d.visibleSubtree ? ' · 含下级' : ' · 仅本部门+上级'}
-                  </span></td>
-                  <td>{d.chunks}</td>
-                  <td>{d.ownerUser || '—'}</td>
-                  <td>{String(d.uploadedAt || '').slice(0, 19).replace('T', ' ')}</td>
-                  <td>
-                    {auth.has('doc:chunks') &&
-                      <button className="btn btn-sm" onClick={() => setChunkFile(d.fileName)}>查看分片</button>}
-                    {auth.has('doc:delete') &&
-                      <button className="btn btn-sm btn-danger" style={{ marginLeft: 8 }} onClick={() => void remove(d)}>删除</button>}
-                  </td>
-                </tr>)}
-            </tbody>
-          </table>
-        </div>
+        <DataTable<Doc> columns={columns} rows={rows} empty="知识库暂无文档"
+          rowKey={d => (d.tenantId || '') + d.fileName}
+          wrapStyle={{ border: '1px solid var(--line)', borderRadius: '0 0 var(--radius) var(--radius)', background: dragging ? '#f2f6ff' : '#fff' }}
+          wrapProps={{
+            onDragOver: e => { e.preventDefault(); setDragging(true) },
+            onDragLeave: () => setDragging(false),
+            onDrop: e => {
+              e.preventDefault(); setDragging(false)
+              const fs = Array.from(e.dataTransfer?.files || [])
+              if (fs.length) askVisibility(fs)
+            }
+          }} />
         <Pager id="dPager" total={total} page={page} size={PAGE_SIZE} onChange={setPage} />
       </div>
 

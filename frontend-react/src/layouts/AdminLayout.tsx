@@ -32,13 +32,15 @@ export default function AdminLayout() {
   const menuTitle = auth.menus.find(m => String(m.href).replace(/^\//, '').replace('.html', '') === key)?.name
   const title = menuTitle || TITLES[key] || '用户管理'
 
+  const canReadUsers = auth.has('user:read')
+  const canResetPwd = auth.has('user:resetpwd')
   const loadResets = useCallback(async () => {
-    if (!auth.has('admin:access')) { setPending([]); return }
+    if (!canReadUsers) { setPending([]); return }
     try {
       const j = await http.get<ResetRow[]>('/api/admin/password-resets')
       setPending(Array.isArray(j) ? j : [])
     } catch { setPending([]); message.error('待办加载失败，请稍后重试') }
-  }, [auth])
+  }, [canReadUsers])
 
   useEffect(() => { void loadResets() }, [auth.loaded, loadResets])
 
@@ -100,8 +102,8 @@ export default function AdminLayout() {
           <div className="brand-crumb"><span>管理后台</span><span className="sep">/</span><span id="panelTitle">{title}</span></div>
         </div>
         <div className="topbar-right">
-          {auth.has('admin:access') && <button className="msg-bell" data-perm="admin:access" onClick={() => setMsgOpen(true)} title="消息中心">
-            <span>✉</span><span>消息</span>
+          {canReadUsers && <button className="msg-bell" onClick={() => setMsgOpen(true)} title="消息中心" aria-label="打开消息中心">
+            <span aria-hidden="true">✉</span><span>消息</span>
             {pendingCount > 0 && <span className="dot">{pendingCount}</span>}
           </button>}
         </div>
@@ -141,10 +143,12 @@ export default function AdminLayout() {
               </div>
               <div className="msg-ops">
                 {isPend
-                  ? <>
-                    <button className="btn btn-sm btn-primary" onClick={() => void approve(r.id)}>批准并发码</button>
-                    <button className="btn btn-sm" onClick={() => void reject(r.id)}>驳回</button>
-                  </>
+                  ? canResetPwd
+                    ? <>
+                      <button className="btn btn-sm btn-primary" onClick={() => void approve(r.id)}>批准并发码</button>
+                      <button className="btn btn-sm" onClick={() => void reject(r.id)}>驳回</button>
+                    </>
+                    : <span className="msg-sub">待有重置密码权限的管理员处理</span>
                   : <span className="msg-sub">由 {r.approvedBy || '—'} 发放</span>}
               </div>
             </div>

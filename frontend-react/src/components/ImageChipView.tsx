@@ -21,7 +21,7 @@ export default function ImageChipView(props: NodeViewProps & ChipOptions) {
         <span className="attach-chip-label" contentEditable={false}>
           <span className="attach-chip-icon" contentEditable={false}>▧</span>
           <span className="attach-chip-name" contentEditable={false}>{name}</span>
-          <button type="button" className="attach-chip-remove" contentEditable={false} title="移除" onClick={e => {
+          <button type="button" className="attach-chip-remove" contentEditable={false} title="移除" aria-label={`移除图片 ${name}`} onClick={e => {
             e.stopPropagation()
             // 顺序很重要：先删文档节点（文档树是唯一数据源，onUpdate 会把文字/图片同步给界面），
             // 再通知外层清理名字占用。反过来先改 state 会让同步读到"还没删"的旧文档。

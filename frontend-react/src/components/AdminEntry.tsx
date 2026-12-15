@@ -1,40 +1,24 @@
-/** 顶栏右上角管理后台入口：菜单与目标页全部由服务端下发，前端只做兜底 */
+/** 顶栏右上角管理后台入口：落地页由服务端菜单推导，前端不猜路径 */
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/auth'
-import type { MenuItem } from '@/types'
+import { adminLanding, canEnterAdmin } from '@/lib/perm'
 
-/** 后台入口目标页：只认真正的管理权限码。
- *  原来把 usage:read 也列进去，审计员/分析员只因为能看用量统计，
- *  就在问答页看到「管理后台」按钮，点进去侧栏几乎全是空白——属于越权露出入口。 */
-/** 后台页路径：由服务端菜单 group=console.* 推导，这里只留最小兜底 */
-const ADMIN_PATHS = /admin\.html|admin-profile\.html|users\.html|org\.html|roles\.html|perms\.html|docs\.html|models\.html|usage\.html|loginlogs\.html|audit\.html/
-
-/** 后台菜单项：group 属于 console.* 且非 admin.html / profile.html 的菜单 */
-function consoleMenus(auth: { menus: MenuItem[] }): MenuItem[] {
-  return auth.menus.filter((m: MenuItem) => m.allowed &&
-    /^console\./.test(String(m.group || '')) &&
-    !String(m.href).includes('admin.html') && !String(m.href).includes('profile.html'))
-}
+/** 后台页路径：命中即不重复显示入口 */
+const ADMIN_PATHS = /admin\.html|admin-profile\.html|users\.html|org\.html|roles\.html|perms\.html|docs\.html|models\.html|sql-tools\.html|usage\.html|loginlogs\.html|audit\.html/
 
 export default function AdminEntry() {
   const auth = useAuthStore()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const inAdmin = ADMIN_PATHS.test(pathname)
-  // 落地页跟左边栏一致：按服务端菜单顺序取第一个 allowed 的后台页，
-  // 避免「侧栏第一项是用量统计、点进去却是登录日志」这种错位。
-  const consoleItems = consoleMenus(auth)
-  const firstAdmin = consoleItems[0]
-  // 只有 console.* 分组里有可用页面才露入口；纯业务权限（usage:read 等）不再触发入口
-  // 服务端菜单是唯一来源：没有可用的后台页就不露入口，不靠前端猜路径
-  const target = auth.loaded && auth.has('chat:use') && firstAdmin
-    ? String(firstAdmin.href).replace(/^\//, '') : undefined
+  // 有任一可见后台面板（或 admin:access 入口）才露入口；落地页取首个可见面板，没有则进入口页由路由分发
+  const target = auth.loaded && canEnterAdmin(auth.menus) ? (adminLanding(auth.menus) || '/admin.html') : undefined
 
   if (inAdmin || !target) return <span id="adminEntrySlot" className="admin-slot" />
   return (
     <span id="adminEntrySlot" className="admin-slot">
-      <a className="admin-entry-btn" href={'/' + target} title="进入管理后台"
-        onClick={e => { e.preventDefault(); navigate('/' + target) }}>⚙ 管理后台</a>
+      <a className="admin-entry-btn" href={target} title="进入管理后台"
+        onClick={e => { e.preventDefault(); navigate(target) }}>⚙ 管理后台</a>
     </span>
   )
 }

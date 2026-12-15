@@ -63,6 +63,17 @@
         WHERE code=#{code}
     </update>
 
+    <update id="updateBuiltin">
+        UPDATE perm_node SET name=#{name},
+            module=CASE WHEN #{module}='' THEN module ELSE #{module} END,
+            description=#{desc}, order_num=#{orderNum}
+        WHERE code=#{code} AND builtin=TRUE
+    </update>
+
+    <select id="countChildren" resultType="int">
+        SELECT COUNT(*) FROM perm_node WHERE parent_code=#{code} AND COALESCE(retired,FALSE)=FALSE
+    </select>
+
     <select id="isBuiltin" resultType="boolean">SELECT builtin FROM perm_node WHERE code=#{code}</select>
 
     <delete id="delete">DELETE FROM perm_node WHERE code=#{code}</delete>

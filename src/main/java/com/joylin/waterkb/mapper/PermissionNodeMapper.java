@@ -90,6 +90,18 @@ public interface PermissionNodeMapper {
                @Param("orderNum") int orderNum);
 
     /**
+     * 编辑内置节点显示信息（层级/类型/路由由内置目录维护，不在此更新）。
+     */
+    int updateBuiltin(@Param("code") String code, @Param("name") String name,
+                      @Param("module") String module, @Param("desc") String desc,
+                      @Param("orderNum") int orderNum);
+
+    /**
+     * 统计直接子节点数量（删除前校验，避免产生孤儿节点）。
+     */
+    int countChildren(@Param("code") String code);
+
+    /**
      * 判断内置节点。
      */
     Boolean isBuiltin(@Param("code") String code);

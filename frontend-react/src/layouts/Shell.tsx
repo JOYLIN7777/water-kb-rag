@@ -30,7 +30,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isLoggedIn()) { navigate('/login.html', { replace: true }); return }
-    if (!auth.loaded) void auth.loadPermissions()
+    // 失败后不自动重试，由路由层错误页的重试按钮触发，避免请求死循环
+    if (!auth.loaded && !auth.loading && !auth.loadError) void auth.loadPermissions()
     // auth 整体进依赖：内部以 auth.loaded 短路，重复触发也不会重复请求
   }, [auth, navigate])
 
@@ -156,8 +157,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     .filter(g => g.code.startsWith('console.'))
     .map(g => ({
       label: g.name,
-      items: auth.menus.filter(m => m.allowed && m.group === g.code &&
-        m.href !== 'admin.html' && m.href !== 'profile.html')
+      items: auth.menus.filter(m => m.allowed && m.group === g.code)
     })).filter(g => g.items.length)
 
   const upload = useTaskStore(s => s.upload)
@@ -167,7 +167,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     <div className="layout" id="sidebarHost">
       {upload && <div className={`upload-float ${upload.type}`}>
         <div className="upload-float-body">{upload.text}</div>
-        <button className="upload-float-close" title="关闭提示" onClick={clearUpload}>×</button>
+        <button className="upload-float-close" title="关闭提示" aria-label="关闭上传提示" onClick={clearUpload}>×</button>
       </div>}
       <aside className={inAdmin ? 'sidebar admin-sidebar' : 'sidebar'}>
         <div className="brand">
@@ -225,7 +225,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   data-sid={s.id} title={s.title || ''} onClick={() => pickSession(s.id)}>
                   <span className="session-name">{s.title || ('会话 ' + short)}</span>
                   <span className="session-time">{fmtTime(s.updatedAt)}</span>
-                  <button className="session-delete" type="button" title="删除会话"
+                  <button className="session-delete" type="button" title="删除会话" aria-label={`删除会话 ${s.title || ''}`}
                     onClick={e => { e.stopPropagation(); removeSession(s.id) }}>×</button>
                 </div>
               )
@@ -249,7 +249,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <div className="user-name">{name}</div>
                 <div className="user-tenant">{tenantLabel(tenant)}</div>
               </Link>
-              <button className="user-logout" type="button" title="退出登录" onClick={() => void confirmLogout()}>⏻</button>
+              <button className="user-logout" type="button" title="退出登录" aria-label="退出登录" onClick={() => void confirmLogout()}>⏻</button>
             </div>
           </div>
         ) : (
@@ -261,7 +261,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <div className="user-tenant">{tenantLabel(tenant)}</div>
               </Link>
               <Link className="user-icon-btn" to="/settings.html" title="设置"><Icon name="settings" className="nav-icon" /></Link>
-              <button className="user-logout" type="button" title="退出登录" onClick={() => void confirmLogout()}>⏻</button>
+              <button className="user-logout" type="button" title="退出登录" aria-label="退出登录" onClick={() => void confirmLogout()}>⏻</button>
             </div>
             <div className="sidebar-footer">水利知识库 · 让知识更好用</div>
           </>

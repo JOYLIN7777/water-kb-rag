@@ -290,13 +290,13 @@ export default function ManagePage() {
           {filtered.length > 0 && (
             <div className="pager">
               <span>共 {filtered.length} 份 · 第 {cur}/{totalPages} 页</span>
-              <button onClick={() => setPage(1)} disabled={cur <= 1}>«</button>
-              <button onClick={() => setPage(cur - 1)} disabled={cur <= 1}>‹</button>
+              <button aria-label="首页" onClick={() => setPage(1)} disabled={cur <= 1}>«</button>
+              <button aria-label="上一页" onClick={() => setPage(cur - 1)} disabled={cur <= 1}>‹</button>
               {pagerNums.map((p, i) => p === '…'
                 ? <span key={'e' + i} style={{ padding: '0 2px' }}>…</span>
-                : <button key={p} className={p === cur ? 'cur' : ''} onClick={() => setPage(p)}>{p}</button>)}
-              <button onClick={() => setPage(cur + 1)} disabled={cur >= totalPages}>›</button>
-              <button onClick={() => setPage(totalPages)} disabled={cur >= totalPages}>»</button>
+                : <button key={p} aria-label={`第 ${p} 页`} className={p === cur ? 'cur' : ''} onClick={() => setPage(p)}>{p}</button>)}
+              <button aria-label="下一页" onClick={() => setPage(cur + 1)} disabled={cur >= totalPages}>›</button>
+              <button aria-label="末页" onClick={() => setPage(totalPages)} disabled={cur >= totalPages}>»</button>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 8 }}>
                 跳至 <input type="number" min={1} max={totalPages} value={jump} onChange={e => setJump(e.target.value)}
                   onKeyDown={e => {

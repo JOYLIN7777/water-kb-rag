@@ -1,5 +1,7 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.security.Role;
+
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.service.RolePermissions;
 
@@ -33,12 +35,10 @@ public class DocVisibilityService {
 
     private final OrgStore orgStore;
 
-    private final RolePermissions rolePermissions;
 
     @org.springframework.beans.factory.annotation.Autowired
     public DocVisibilityService(OrgStore orgStore, RolePermissions rolePermissions) {
         this.orgStore = orgStore;
-        this.rolePermissions = rolePermissions;
     }
 
     /**
@@ -54,7 +54,7 @@ public class DocVisibilityService {
      */
     public String visibilityFilter() {
         UserContext.CurrentUser user = UserContext.get();
-        if (rolePermissions.permissionsOf(user).contains(Permission.ADMIN_ACCESS)) {
+        if (user.hasGroup(Role.ADMIN)) {
             return "{\"match_all\":{}}";
         }
         String org = user.tenantId() == null || user.tenantId().isBlank()
@@ -87,7 +87,7 @@ public class DocVisibilityService {
      */
     public String deleteScopeFilter() {
         UserContext.CurrentUser user = UserContext.get();
-        if (rolePermissions.permissionsOf(user).contains(Permission.ADMIN_ACCESS)) {
+        if (user.hasGroup(Role.ADMIN)) {
             return "{\"match_all\":{}}";
         }
         String org = user.tenantId() == null || user.tenantId().isBlank()

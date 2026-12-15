@@ -1,349 +1,37 @@
 /** 问答页：流式输出、引用卡片、分支、草稿隔离。 */
-import { safeGet, safeSet } from '@/lib/storage'
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { safeGet } from '@/lib/storage'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { ImageChip } from '@/components/ImageChipNode'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
 import { message } from 'antd'
 import UploadPicker from '@/components/UploadPicker'
 import { useSearchParams } from 'react-router-dom'
 import { useChatStore } from '@/store/chat'
 import { useAuthStore } from '@/store/auth'
-import { tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import { scope } from '@/api/auth'
-import WbModal from '@/components/WbModal'
 import { uploadDocument, chatApi, memoryApi, type UserMemory } from '@/api'
 import { useChatStream } from '@/hooks/useChatStream'
-import { normalizeMarkdown, normalizeTables, markSuggestions, queuedForSession, stripFollowUpBlock, parseFollowUps, escapeBareUrls } from '@/lib/chatText'
+import { queuedForSession } from '@/lib/chatText'
 import { mapWithConcurrency } from '@/lib/concurrent'
 import AdminEntry from '@/components/AdminEntry'
 import '@/styles/chat.css'
 import { errMsg } from '@/lib/error'
-import { formatWindow } from '@/lib/contextWindow'
-import type { UsageInfo, CiteSource } from '@/types'
-import { logger } from '../lib/logger'
-
-interface CiteGroup { name: string; segs: Array<{ fileName?: string; chunkIndex?: number; preview?: string }> }
-
-/** 待发送附图：url 为压缩后的 data URL，name 为文件名（输入框里显示成标签） */
-interface AttachImage { url: string; name: string }
+import type { CiteSource } from '@/types'
+import type { ChatMessageExt } from '@/store/chat'
+import MessageList, { type CompactingState } from './chat/MessageList'
+import ModelPicker from './chat/ModelPicker'
+import CiteModal from './chat/CiteModal'
+import ChunkDetailModal, { type ChunkDetail } from './chat/ChunkDetailModal'
+import MemoryModal from './chat/MemoryModal'
+import ImageLightbox from './chat/ImageLightbox'
+import AskJump from './chat/AskJump'
+import type { AttachImage } from './chat/types'
 
 /** 单轮最多附带图片数：16 张。图片按 token 计费，无上限会撑爆上下文/产生高额费用 */
 const MAX_IMAGES = 16
-
-function renderMarkdown(text: string, sources?: CiteSource[]): string {
-  // 剥掉推荐追问标记块：它单独渲染成可点击卡片，不作为正文显示
-  let clean = stripFollowUpBlock(text)
-  // 围栏代码块先摘出来，直接生成最终 HTML 存起来，正文只留纯字母占位符。
-  // 三个原因：① 避免 URL/表格/角标正则误伤代码内容；
-  //          ② 占位符必须纯字母——带 @ % _ 的写法会被 markdown/净化器改写；
-  //          ③ 代码块 HTML 在净化之后插入，不经过 marked 与 DOMPurify 的二次加工。
-  // 结尾允许是 ``` 或文本末尾：流式输出时围栏还没闭合，也要先把代码块框架渲染出来，
-  // 让内容逐字填进编辑器，而不是等整段结束才突然变成一个块。
-  const blocks: string[] = []
-  clean = clean.replace(/```([\w+-]*)[ \t]*\r?\n?([\s\S]*?)(?:```|$)/g, (_m, lang: string, code: string) => {
-    blocks.push(renderCodeBlock(lang.trim(), code))
-    return 'CODEBLOCKPLACEHOLDER' + (blocks.length - 1) + 'END'
-  })
-  // 模型偶尔输出空的引用括号（【】【】），没有任何指向，直接清掉；
-  // 半角 [] 保留——正文里的数组字面量与任务列表都可能合法使用。
-  // 括号里可能夹全角空格/零宽字符，\\s 覆盖不到零宽，单独列出来。
-  clean = clean.replace(/【[\s\u3000\u2000-\u200F\uFEFF]*】/g, '')
-  // 模型偶尔在正文裸写「片段1」当主语（如"片段1指出…"），这类内部编号不展示给用户。
-  // 用负向后顾/前瞻排除「（片段N）」这种括号形式，留给下面的角标转换处理。
-  clean = clean.replace(/片段\d+(?:[、,，]\s*片段\d+)*/g, (m, offset: number, full: string) => {
-    const before = full[offset - 1]
-    const after = full[offset + m.length]
-    if (before === '（' || before === '(') return m   // 括号内留给角标转换
-    if (after === '）' || after === ')') return m
-    return ''
-  })
-  if (sources?.length) {
-    // 把模型写的「（片段2）」「（来源：片段5）」转成可点击角标
-    clean = clean.replace(/[（(](?:来源[:：]\s*)?片段([\d、,，\s]+)[）)]/g, (_m, ids: string) => {
-      const nums = ids.split(/[、,，\s]+/).map(x => Number(x.trim())).filter(n => n >= 1 && n <= sources.length)
-      if (!nums.length) return ''
-      const label = nums.map(n => '片段' + n).join('、')
-      const tip = nums.map(n => sources[n - 1]?.fileName || '未知').join(' / ')
-      return `<span class="cite-tag" data-cite="${nums.join(',')}" title="${tip.replace(/"/g, '&quot;')}">${label}</span>`
-    })
-    // 新格式 [1]、[2]、[1][2] → 可点击角标；超出引用列表的序号直接丢弃
-    clean = clean.replace(/(?:\[\d{1,2}\])+/g, m => {
-      const nums = Array.from(new Set((m.match(/\d+/g) || []).map(Number)))
-        .filter(n => n >= 1 && n <= sources.length)
-      if (!nums.length) return ''
-      const tip = nums.map(n => sources[n - 1]?.fileName || '未知').join(' / ')
-      return `<span class="cite-tag" data-cite="${nums.join(',')}" title="${tip.replace(/"/g, '&quot;')}">${nums.join(',')}</span>`
-    })
-  } else {
-    // 没有可对应的引用来源时，裸编号没有意义，直接去掉
-    clean = clean.replace(/(?:\[\d{1,2}\])+/g, '')
-  }
-  const html = marked.parse(normalizeTables(normalizeMarkdown(escapeBareUrls(clean))), { breaks: true }) as string
-  const safe = DOMPurify.sanitize(markSuggestions(html))
-    // 净化后把代码块 HTML 插回来：内容已自行转义，不会引入外部脚本
-    .replace(/(?:<p[^>]*>)?CODEBLOCKPLACEHOLDER(\d+)END(?:<\/p>)?/g,
-      (_m, i: string) => blocks[Number(i)] || '')
-  // 所有链接新标签页打开；rel 防止 opener 被滥用
-  return safe.replace(/<a\s([^>]*)>/g, (_m, attrs: string) =>
-    /target=/i.test(attrs) ? `<a ${attrs}>` : `<a ${attrs} target="_blank" rel="noopener noreferrer">`)
-    // 最终输出再兜底清一次空括号：模型可能把括号写在标点或加粗边界上，前面那轮未必覆盖
-    .replace(/【[\s\u3000\u2000-\u200F\uFEFF]*】/g, '')
-}
-
-/**
- * 把 JSON 文本重新序列化成 2 空格缩进。
- * 模型输出的 JSON 常常是压成一行或缩进混乱，解析成功就统一格式化；
- * 尾逗号是最常见的语法错误，去掉后重试一次；仍失败则原样返回，不丢模型输出。
- */
-function formatJson(code: string): string {
-  const text = code.trim()
-  const pretty = (s: string): string | null => {
-    try {
-      return JSON.stringify(JSON.parse(s), null, 2)
-    } catch {
-      return null
-    }
-  }
-  const direct = pretty(text)
-  if (direct !== null) {
-    return direct
-  }
-  const withoutTrailingComma = text.replace(/,(\s*[}\]])/g, '$1')
-  return pretty(withoutTrailingComma) ?? code
-}
-
-/**
- * 所有非空行都没有前导空白 → 这段代码被压平了，需要重排缩进。
- * 只要有一行带缩进就不动，避免把原本正常的代码改坏。
- */
-function isFlat(code: string): boolean {
-  const lines = code.split('\n').filter(line => line.trim())
-  return lines.length > 1 && lines.every(line => !/^[ \t]/.test(line))
-}
-
-/**
- * 按花括号层级重排缩进。
- * 只处理压平场景，字符串里的括号可能误判，但对「模型把代码挤成一行行」足够可用；
- * 不做完整词法分析，避免引入几百 KB 的格式化库。
- */
-function reindent(code: string): string {
-  const out: string[] = []
-  let depth = 0
-  for (const raw of code.split('\n')) {
-    const line = raw.trim()
-    if (!line) {
-      out.push('')
-      continue
-    }
-    // 以右括号开头的行先退一级，再按本级缩进
-    const startsWithClose = line.startsWith('}') || line.startsWith(')') || line.startsWith(']')
-    if (startsWithClose) {
-      depth = Math.max(0, depth - 1)
-    }
-    out.push('  '.repeat(depth) + line)
-    const opens = (line.match(/[{([]/g) || []).length
-    const closes = (line.match(/[})\]]/g) || []).length
-    // 行首的右括号上面已经抵扣过，这里只算剩余净增量
-    const net = opens - closes + (startsWithClose ? 1 : 0)
-    depth = Math.max(0, depth + net)
-  }
-  return out.join('\n')
-}
-
-/**
- * 代码块渲染：HTML 转义 + 行号 + JSON 四类 token 着色。
- * 自行接管而不是依赖 marked 的 code renderer，保证模型写法不规范时也能正确显示。
- */
-function renderCodeBlock(lang: string, code: string): string {
-  // renderer 拿到的 text 是未转义的原始代码，这里统一转义一次再着色
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  const language = (lang || 'text').toLowerCase()
-  // 模型常把 JSON 压成一行、或缩进不统一，这里主动格式化，不能只做展示
-  let source = language === 'json' ? formatJson(code) : code
-  // 代码类语言：整段没有任何前导缩进说明被压平了，按括号层级重排一次
-  if (language !== 'json' && isFlat(source)) {
-    source = reindent(source)
-  }
-  const lines = source.replace(/\n$/, '').split('\n')
-  const body = lines
-    .map((line, i) => {
-      const safeLine = esc(line)
-      // 行号用内联样式固定宽度，避免依赖 counter 与外部 CSS
-      return `<span style="display:block;white-space:pre;padding-left:2.6em;position:relative">`
-        + `<span style="position:absolute;left:0;width:1.8em;text-align:right;color:#42536f;user-select:none">${i + 1}</span>`
-        + safeLine + `</span>`
-    })
-    .join('')
-  return `<div style="border:1px solid #1f2a44;border-radius:9px;overflow:hidden;margin:11px 0;background:#111c33">`
-    + `<div style="padding:6px 12px;background:#16233d;border-bottom:1px solid #1f2a44;`
-    + `font-size:11px;color:#8fa3c8;letter-spacing:.4px">${esc(language)}</div>`
-    + `<pre style="margin:0;padding:11px 14px 13px;color:#dbe4f5;overflow-x:auto;`
-    + `font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.65">`
-    + body + `</pre></div>`
-}
-
-/** 问答时间统一显示完整年月日时分秒：提问在气泡上方、回答在卡片头部，层级分明 */
-function fullTime(ts?: number): string {
-  if (!ts) return '—'
-  const d = new Date(ts)
-  if (isNaN(d.getTime())) return tsLocal(ts)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
-
-/** 千分位格式化。 */
-function fmtInt(n?: number): string {
-  return Number(n || 0).toLocaleString('en-US')
-}
-
-/** 本次调用的消耗：主显示"合计 token + 耗时"，明细放 title 悬浮提示。 */
-function usageInner(u: UsageInfo) {
-  const sec = (u.durationMs || 0) / 1000
-  const d = sec >= 10 ? Math.round(sec) + 's' : sec.toFixed(1) + 's'
-  const total = u.totalTokens ?? (Number(u.promptTokens || 0) + Number(u.completionTokens || 0))
-  return <>本次消耗<b>{fmtInt(total)}</b> tokens，耗时{d}</>
-}
-
-function usageTip(u: UsageInfo): string {
-  const sec = (u.durationMs || 0) / 1000
-  return '本次调用消耗：输入 ' + fmtInt(u.promptTokens) + ' tokens / 输出 ' + fmtInt(u.completionTokens)
-    + ' tokens，合计 ' + fmtInt(u.totalTokens ?? (Number(u.promptTokens || 0) + Number(u.completionTokens || 0)))
-    + ' tokens · 模型 ' + (u.model || '-') + ' · 耗时 ' + sec.toFixed(2) + ' 秒'
-}
-
-function groupCites(src: CiteSource[]): CiteGroup[] {
-  const map = new Map<string, CiteGroup['segs']>()
-  for (const s of src || []) {
-    const name = s.fileName || '(未知文档)'
-    if (!map.has(name)) map.set(name, [])
-    map.get(name)!.push(s)
-  }
-  return Array.from(map, ([name, segs]) => ({ name, segs }))
-}
-
-/**
- * data URL → Blob（atob 直接解码，避免 fetch 的跨域/MIME 丢失问题）
- */
-function dataUrlToBlob(dataUrl: string): Blob {
-  const [head, b64] = dataUrl.split(',')
-  const mime = head.match(/data:([^;]+)/)?.[1] || 'image/png'
-  const bin = atob(b64 || '')
-  const bytes = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-  return new Blob([bytes], { type: mime })
-}
-
-/**
- * data URL 转 PNG blob：Chrome 的 clipboard.write 只稳定接受 image/png，
- * 附图压缩后是 image/jpeg，直接写会报 "Type image/jpeg no"，必须先转 PNG。
- */
-async function dataUrlToPngBlob(dataUrl: string): Promise<Blob> {
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const im = new Image()
-    im.onload = () => resolve(im)
-    im.onerror = () => reject(new Error('图片解码失败'))
-    im.src = dataUrl
-  })
-  const c = document.createElement('canvas')
-  c.width = img.naturalWidth; c.height = img.naturalHeight
-  c.getContext('2d')!.drawImage(img, 0, 0)
-  return await new Promise<Blob>((resolve, reject) =>
-    c.toBlob(b => b ? resolve(b) : reject(new Error('PNG 转换失败')), 'image/png'))
-}
-
-/**
- * 多张图拼成一张：Chrome 的 clipboard.write 一次只接受一个 ClipboardItem，
- * 且同一 MIME 只能放一个值；把多张图横向拼接才能全部带走。
- */
-async function mergeImagesToBlob(dataUrls: string[]): Promise<{ blob: Blob; type: string }> {
-  const blobs: Blob[] = []
-  for (const u of dataUrls) {
-    // 等图片 decode 完再画，否则 canvas 画出来是空的
-    await new Promise<void>((resolve, reject) => {
-      const probe = new Image()
-      probe.onload = () => resolve()
-      probe.onerror = () => reject(new Error('图片解码失败'))
-      probe.src = u
-    })
-    blobs.push(dataUrlToBlob(u))
-  }
-  const canvases = await Promise.all(blobs.map(b => new Promise<HTMLCanvasElement>((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => {
-      const c = document.createElement('canvas')
-      c.width = img.naturalWidth; c.height = img.naturalHeight
-      c.getContext('2d')!.drawImage(img, 0, 0)
-      resolve(c)
-    }
-    img.onerror = () => reject(new Error('图片加载失败'))
-    img.src = URL.createObjectURL(b)
-  })))
-  const totalW = canvases.reduce((s, c) => s + c.width, 0)
-  const maxH = Math.max(...canvases.map(c => c.height))
-  const merged = document.createElement('canvas')
-  merged.width = totalW; merged.height = maxH
-  const ctx = merged.getContext('2d')!
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, totalW, maxH)
-  let x = 0
-  for (const c of canvases) { ctx.drawImage(c, x, 0); x += c.width }
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    merged.toBlob(b => b ? resolve(b) : reject(new Error('图片合成失败')), 'image/png'))
-  return { blob, type: 'image/png' }
-}
-
-/**
- * 复制提问：文字 + 图片一起写入剪贴板。
- * Chrome 实测：clipboard.write 只接受单个 ClipboardItem（多个会报
- * "Support for multiple ClipboardItems is not implemented"），
- * 所以必须把 text/plain 和一张图片放进同一个 Item；多图先拼成一张。
- */
-async function copyWithImages(text: string, images?: string[]) {
-  text = text.replace(/\uE000/g, '')   // 去掉图片位置占位符，不复制到剪贴板
-  const hasImages = !!images?.length
-  try {
-    if (hasImages && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-      let imgBlob: Blob
-      if (images!.length === 1) {
-        // 单图也必须转 PNG：附图压缩后是 JPEG，Chrome clipboard 不接受 image/jpeg
-        imgBlob = await dataUrlToPngBlob(images![0])
-      } else {
-        const merged = await mergeImagesToBlob(images!)
-        imgBlob = merged.blob
-      }
-      const imgType = 'image/png'   // Chrome clipboard.write 只稳定支持 PNG
-      // 单个 ClipboardItem，同时放文字和图片（实测可行）
-      const item = new ClipboardItem({
-        'text/plain': new Blob([text], { type: 'text/plain' }),
-        [imgType]: imgBlob
-      })
-      await navigator.clipboard.write([item])
-      message.success(`提问和 ${images!.length} 张图片已复制`)
-      return
-    }
-    await navigator.clipboard.writeText(text)
-    message.success(hasImages ? '提问已复制（当前浏览器不支持复制图片）' : '提问已复制')
-  } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e)
-    logger.warn('复制图片失败：', detail)
-    try {
-      await navigator.clipboard.writeText(text)
-      message.warning('图片复制失败（' + detail.slice(0, 60) + '），已复制文字')
-    } catch {
-      message.error('复制失败，请检查浏览器剪贴板权限')
-    }
-  }
-}
-
-/** 复制回答文本（回答本身一般无图片，保留简单实现） */
-async function copyAnswer(text: string) {
-  try { await navigator.clipboard.writeText(text); message.success('回答已复制') }
-  catch { message.error('复制失败') }
-}
 
 export default function IndexPage() {
   const chat = useChatStore()
@@ -356,26 +44,9 @@ export default function IndexPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerFiles, setPickerFiles] = useState<File[]>([])
   const [supportedExts, setSupportedExts] = useState<string[]>([])
-  const [chunkDetail, setChunkDetail] = useState<{ fileName: string; index: number; content: string } | null>(null)
+  const [chunkDetail, setChunkDetail] = useState<ChunkDetail | null>(null)
   /** 点「N 文档 / M 片段」打开引用弹框，存该回答的全部引用 */
   const [citeModal, setCiteModal] = useState<CiteSource[] | null>(null)
-  /** 上下文用量浮窗 */
-  const [ctxOpen, setCtxOpen] = useState(false)
-  const [modelOpen, setModelOpen] = useState(false)
-  const [hoverModel, setHoverModel] = useState<{ id: number; name: string; contextWindow?: number; contextWindows?: string } | null>(null)
-  // 三级菜单：点击模型详情里的「上下文窗口」后展开档位列表
-  const [ctxLevel3, setCtxLevel3] = useState(false)
-  const [detailPos, setDetailPos] = useState<{ left: number; top: number } | null>(null)
-  const ctxRef = useRef<HTMLSpanElement>(null)
-  // 点弹框外部收起
-  useEffect(() => {
-    if (!ctxOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (ctxRef.current && !ctxRef.current.contains(e.target as Node)) setCtxOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [ctxOpen])
   /** 多个可用 CHAT 模型时可按次选择（类似 WorkBuddy），选择保存在本机 */
   const [chatModels, setChatModels] = useState<Array<{ id: number; name: string; model: string; active?: boolean; contextWindow?: number; contextWindows?: string }>>([])
   const [modelId, setModelId] = useState<number | null>(() => {
@@ -396,15 +67,12 @@ export default function IndexPage() {
     }
   }
   const fileInput = useRef<HTMLInputElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
   // 图片列表由 TipTap 文档树管理（currentImageUrls 读取），不再用独立 state
   // 已用图片名集合（ref）：同步维护，避免连续快速选图时序号重复
   const usedImageNames = useRef<Set<string>>(new Set())
   // 我的记忆：问答中让助手记住的要求，可查看/删除
   const [memories, setMemories] = useState<UserMemory[]>([])
   const [memoryOpen, setMemoryOpen] = useState(false)
-  const [memoryEditId, setMemoryEditId] = useState<number | null>(null)
-  const [memoryEditText, setMemoryEditText] = useState('')
   const [memoryError, setMemoryError] = useState('')
   // 按模型缓存的窗口偏好：key 为模型 id（'active' 表示当前激活模型）
   const [myCtxByModel, setMyCtxByModel] = useState<
@@ -425,8 +93,6 @@ export default function IndexPage() {
   // 切换模型后重新拉该模型自己的偏好（不同模型互不影响）
   useEffect(() => { loadWindowPref(modelId) }, [modelId, loadWindowPref])
   const [lightbox, setLightbox] = useState<{ list: string[]; index: number } | null>(null)
-  const [sliderDraft, setSliderDraft] = useState<number | null>(null)
-  const sliderCommittingRef = useRef(false)  // 同步防重：三重事件提交只发一次请求
   const [retriedIds, setRetriedIds] = useState<Set<string>>(new Set())
   // 侧栏当前提问下标：默认最后一条；点击某条后切到那条；hover 展开时滚到它
   const [jumpActive, setJumpActive] = useState(-1)
@@ -440,17 +106,6 @@ export default function IndexPage() {
   const programmaticScroll = useRef(false)
   const jumpHovered = useRef(false)  // 侧栏是否展开（展开时主区滚动要同步列表scrollTop）
 
-  // 自绘模型浮层：点击浮层与触发器以外区域时自动收起
-  useEffect(() => {
-    if (!modelOpen) return
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as HTMLElement
-      if (t.closest('.model-menu, .model-detail-float, .model-pick')) return
-      setModelOpen(false); setHoverModel(null); setCtxLevel3(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [modelOpen])
   const inputRef = useRef<HTMLDivElement>(null)
   // 图片悬浮预览浮层（挂 body，避免被输入框 overflow 裁剪）
   const previewPop = useRef<HTMLDivElement | null>(null)
@@ -671,7 +326,7 @@ export default function IndexPage() {
 
   // 流式发送全流程交给 hook：发送/重试/排队/错误。UI 副作用用回调交还组件。
   // 上下文压缩提示：服务端压缩历史时先发事件，这里显示"正在压缩…"，完成后换成"已压缩 N 条"
-  const [compacting, setCompacting] = useState<{ text: string; detail?: string; done?: boolean }>({ text: '' })
+  const [compacting, setCompacting] = useState<CompactingState>({ text: '' })
   const { send, enqueue, dequeueAt, queuedList, error } = useChatStream({
     modelId,
     onBeforeSend: () => {
@@ -742,26 +397,22 @@ export default function IndexPage() {
   // 上下文占用 = 本轮实际送进模型的 promptTokens（不是累计消耗！），取最后一条有 usage 的回答
   const lastUsage = [...msgs].reverse().find(m => m.role === 'assistant' && m.usage)?.usage
   const ctxUsed = Number(lastUsage?.promptTokens || 0)
-  // 某个对话模型允许的窗口档位（来自模型设置里勾选的档位，空数组表示未配置）
-  const windowsOf = (m: { contextWindows?: string } | null | undefined): number[] => {
-    try {
-      const parsed: unknown = JSON.parse(m?.contextWindows || '[]')
-      return Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number' && n > 0) : []
-    } catch {
-      return []
-    }
-  }
-  // 某个模型实际生效的窗口：该模型的用户偏好在允许档位内才采用，否则用该模型自己的默认值
-  const effectiveWindowOf = (m: { id?: number; contextWindow?: number; contextWindows?: string } | null | undefined): number => {
-    const allowed = windowsOf(m)
-    const pref = myCtxByModel[m?.id ? String(m.id) : 'active']?.contextWindow
-    if (pref && pref > 0 && (!allowed.length || allowed.includes(pref))) return pref
-    const own = Number(m?.contextWindow || 0)
-    return own > 0 ? own : 128000
-  }
   const ctxPct = Math.min(100, Math.round(ctxUsed / ctxWindow * 100))
   const ctxBreakdown = (lastUsage?.contextBreakdown || {}) as Record<string, number>
   const hasMessages = msgs.length > 0
+  // 档位以后端下发的用户偏好为准，前端不写死（避免前后端双份真相源）
+  const ctxSteps: number[] = myCtx?.contextWindows?.length
+    ? myCtx.contextWindows
+    : myCtx?.contextWindow ? [myCtx.contextWindow] : []
+
+  /** 保存指定模型的上下文窗口偏好：调用接口并更新缓存 */
+  async function saveModelWindow(mid: number, target: number) {
+    const v = await chatApi.updateMyContextWindow(target, mid)
+    setMyCtxByModel(prev => ({
+      ...prev,
+      [String(mid)]: { contextWindow: v.contextWindow, contextWindows: v.contextWindows },
+    }))
+  }
 
   // 会话/消息切换后主动按视口计算一次当前提问，避免初始停留在「最后一条」兜底
   useEffect(() => {
@@ -785,7 +436,6 @@ export default function IndexPage() {
   let jumpStart = Math.max(0, Math.min(jumpWindowStart, Math.max(0, userMsgs.length - JUMP_WINDOW)))
   if (effectiveJump < jumpStart) jumpStart = effectiveJump
   if (effectiveJump >= jumpStart + JUMP_WINDOW) jumpStart = effectiveJump - JUMP_WINDOW + 1
-  // 下拉宽度按最长模型名动态计算：中文按双宽估算，避免写死px导致截断或留白
   // busy 必须按「当前会话」实时派生：新建会话后 currentId 变了，
   // 旧会话仍在回答不该让新会话也显示排队/停止（sending 是全局标志会串台）
   const busy = chat.busyIds.has(chat.currentId)
@@ -813,10 +463,6 @@ export default function IndexPage() {
     return names
   }
 
-  /**
-   * 从 TipTap 文档树同步文字与图片到 state。
-   * 图片位置用 \uE000 占位符标记，聊天框据此把图片 chip 放回文字原位置。
-   */
   /** 从 TipTap 文档树提取文本：文本节点取内容，图片节点记 \uE000 占位符 */
   function editorTextWithSlots(e: NonNullable<typeof editor>): string {
     let full = ''
@@ -1025,45 +671,6 @@ export default function IndexPage() {
     if (img.complete) place()
     else img.onload = place
   }
-  /**
-   * 聊天框用户气泡内容：按图片位置占位符 \uE000 把图片 chip 插回文字原位置，
-   * 与输入框显示保持一致。老消息没有占位符时，图片仍堆在文字末尾（向后兼容）。
-   */
-  function renderUserContent(content: string, images?: string[], imageNames?: string[]) {
-    const chips = (url: string, idx: number, name?: string) => {
-      // 优先用发送时存入的真实文件名，与输入框一致；历史消息无文件名则显示"图片N"
-      const imgName = name || imageNames?.[idx] || '图片' + (idx + 1)
-      return <span className="inline-img-chip" key={'chip-' + idx}
-        onMouseEnter={e => showImagePreview(e.currentTarget, { url, name: imgName }, images)}
-        onMouseLeave={hideImagePreview}>
-        <span className="attach-chip-label">
-          <span className="attach-chip-icon">▧</span>
-          <span className="attach-chip-name">{imgName}</span>
-        </span>
-      </span>
-    }
-    const parts = content.split('\uE000')
-    if (parts.length === 1) {
-      // 无占位符：文字原样 + 图片堆末尾（历史消息兼容）
-      return <>{content}{!!images?.length && images.map((src, i) => chips(src, i))}</>
-    }
-    // 有占位符：文字段与图片 chip 交替渲染
-    const out: ReactNode[] = []
-    let imgIdx = 0
-    parts.forEach((part, i) => {
-      if (part) out.push(<Fragment key={'t-' + i}>{part}</Fragment>)
-      if (i < parts.length - 1 && images && imgIdx < images.length) {
-        out.push(chips(images[imgIdx], imgIdx))
-        imgIdx++
-      }
-    })
-    // 占位符比图片多的异常情况：剩下的图片补到末尾
-    while (imgIdx < (images?.length || 0)) {
-      out.push(chips(images![imgIdx], imgIdx))
-      imgIdx++
-    }
-    return <>{out}</>
-  }
 
   /** 隐藏预览浮层（延迟，允许鼠标从 chip 移到浮层） */
   function hideImagePreview() {
@@ -1085,6 +692,34 @@ export default function IndexPage() {
   // 字数按"用户看得见的字符"算：图片占位符不算字数，否则带图时会出现
   // 明明只写了几个字、计数却跳一大截，且上限判定（>2000）也会提前标红。
   const visibleLen = q.replace(/\uE000/g, '').length
+
+  const retryKey = (m: ChatMessageExt) => m.id || m.nodeId || String(m.ts) + m.content
+
+  /** 侧栏点击某条提问：跳转到对应气泡并短暂高亮 */
+  function jumpTo(gi: number) {
+    setJumpActive(gi)
+    // 同步窗口：点击的项可能不在当前18条窗口内，不同步的话渲染 clamp 会
+    // 把窗口拉回旧位置，加粗项瞬间跳到别的问题上。
+    setJumpWindowStart(Math.max(0, Math.min(gi - JUMP_CENTER,
+      Math.max(0, userMsgs.length - JUMP_WINDOW))))
+    jumpClickLock.current = true
+    const el = document.querySelectorAll('.msg-group.user')[gi] as HTMLElement | undefined
+    if (el) {
+      // block:'start' 而非 'center'：recompute 按「视口顶部+120px」判定当前项，
+      // center 会把目标项放到视口中间(~285px)，超阈值→算成上一条→加粗跳走。
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      el.classList.add('msg-located')
+      setTimeout(() => el.classList.remove('msg-located'), 1800)
+    }
+    // 滚动真正结束才解锁（scrollend 现代浏览器支持），兜底 1.2s；
+    // 固定短超时会在平滑滚动未结束时释放锁，recompute 抢先把加粗项改掉。
+    const sc = scrollRef.current
+    const unlock = () => { jumpClickLock.current = false }
+    if (sc) {
+      sc.addEventListener('scrollend', unlock, { once: true })
+      setTimeout(() => { sc.removeEventListener('scrollend', unlock); unlock() }, 1200)
+    } else setTimeout(unlock, 800)
+  }
 
   return (
     <>
@@ -1109,132 +744,20 @@ export default function IndexPage() {
             </>}
           </div>
         ) : (
-          <div className="messages" id="messages">
-            {msgs.map((m, i) => m.role === 'user' ? (
-              <div className="msg-group user" key={i}>
-                {m.branchSeal && <div className="branch-seal"><span>↳ 接着这一轮换了个问法 · 以下为新分支（上面的原对话保留）</span></div>}
-                <div className="user-ask">
-                  <div className="user-bubble">{renderUserContent(m.content, m.images, m.imageNames)}
-                </div>
-                  <div className="ask-meta">
-                    <span className="ask-time">{fullTime(m.ts)}</span>
-                    <button className="ask-copy" type="button" title="复制这条提问（含图片）"
-                      onClick={() => { void copyWithImages(m.content, m.images); }}>⧉ 复制</button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="msg-group ai" key={i}>
-                <div className={'ai-card' + (m.streaming ? ' streaming' : '')}>
-                  {/* 头部从提问发出起就显示： badge/助手名/时间/运行中状态；
-                      token 消耗要等 done 事件才有值，所以它自然在回答结束后出现。 */}
-                  <div className="ai-card-head">
-                    <span className="ai-badge">水</span><span className="ai-card-name">水利知识库助手</span>
-                    {m.branch && <span className="branch-chip">分支</span>}
-                    {m.streaming && <span className="ai-state" style={{ color: 'var(--primary)' }}>生成中…</span>}
-                    {m.finishedAt && <span className="ai-time">{fullTime(m.finishedAt)}</span>}
-                    <span className="ai-card-actions">
-                      {m.usage && safeGet('wrk_pref_usage') !== '0' &&
-                        <span className="ai-usage" title={usageTip(m.usage)}>{usageInner(m.usage)}</span>}
-                      {!m.streaming && !!m.sources?.length && !m.usage?.usedTool && <button className="icon-btn ai-cite-count" title="点击查看全部引用片段"
-                        onClick={() => setCiteModal(m.sources || [])}>▤ {groupCites(m.sources).length} 文档 / {m.sources.length} 片段</button>}
-                      <button className="icon-btn" title="复制回答到剪贴板"
-                        onClick={() => { void copyAnswer(m.content); }}>复制</button>
-                    </span>
-                  </div>
-                  {/* 压缩状态内联在回答卡片里：压缩时先于回答文本出现，压缩完即消失、回答接着输出。
-                      行业做法（Claude Code/Cursor）就是把它当作回答前的准备步骤，不另起一条消息。 */}
-                  {m.streaming && i === msgs.length - 1 && compacting.text &&
-                    <div className={'compacting-inline' + (compacting.done ? ' is-done' : '')}>
-                      <span className="compacting-icon">
-                        {compacting.done ? '✓' : <span className="compacting-spinner" />}
-                      </span>
-                      <span className="compacting-title">{compacting.text}</span>
-                      {compacting.detail && <span className="compacting-detail">{compacting.detail}</span>}
-                    </div>}
-                  <div className="ai-card-body"
-                    onClick={e => {
-                      const cite = (e.target as HTMLElement).closest('.cite-tag') as HTMLElement | null
-                      if (cite) {
-                        const nums = (cite.getAttribute('data-cite') || '').split(',').map(Number)
-                        setCiteModal((m.sources || []).filter((_s, i) => nums.includes(i + 1)))
-                        return
-                      }
-                      const el = (e.target as HTMLElement).closest('.ask-suggest') as HTMLElement | null
-                      if (!el) return
-                      fillQuestion(el.getAttribute('data-q') || String(el.textContent || '').trim())
-                    }}
-                    dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content, m.sources) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
-                  {/* 引用片段已改为点顶部「N 文档 / M 片段」按钮打开弹框查看，不再占用回答框尾部 */}
-                  {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
-                  {!m.streaming && i === msgs.length - 1 &&
-                    (m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).length > 0 &&
-                    <div className="followup-zone">
-                      <span className="followup-label">你可以继续问</span>
-                      {(m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).map((q, qi) =>
-                        <button className="followup-chip" key={qi} onClick={() => fillQuestion(q)}>{q}</button>)}
-                    </div>}
-                </div>
-                {!m.streaming && (m.content || '').includes('回答生成失败') && i > 0 && !retriedIds.has(m.id || m.nodeId || String(m.ts) + m.content) &&
-                  <button type="button" className="retry-inline" title="重新生成本轮回答"
-                    onClick={() => { setRetriedIds(prev => new Set(prev).add(m.id || m.nodeId || String(m.ts) + m.content)); void send(String(msgs[i - 1]?.content || '')) }}>↻ 重试</button>}
-              </div>
-            ))}
-          </div>
+          <MessageList msgs={msgs} compacting={compacting}
+            isRetried={m => retriedIds.has(retryKey(m))}
+            onRetry={(m, prevContent) => {
+              setRetriedIds(prev => new Set(prev).add(retryKey(m)))
+              void send(prevContent)
+            }}
+            onShowPreview={showImagePreview} onHidePreview={hideImagePreview}
+            onOpenCites={setCiteModal} onFill={fillQuestion} />
         )}
       </div>
       {/* 右侧提问快捷跳转：默认最小化为竖条，hover展开历史提问列表 */}
-      {hasMessages && <div className="ask-jump" id="askJump"
-        onMouseLeave={() => { jumpHovered.current = false }}
-        onMouseEnter={() => {
-          jumpHovered.current = true
-          // 展开后把当前项滚到和最小化窗口内相同的位置（第 JUMP_CENTER+1 条），
-          // 这样最小化的第N条横线 ↔ 展开的第N条文字，视角对应
-          if (jumpActive < 0) return
-          const list = jumpListRef.current
-          if (!list) return
-          const el = list.children[jumpActive] as HTMLElement | undefined
-          if (!el) return
-          requestAnimationFrame(() => {
-            const itemH = (el as HTMLElement).offsetHeight || 28
-            list.scrollTop = Math.max(0, el.offsetTop - JUMP_CENTER * itemH)
-          })
-        }}>
-        <div className="ask-jump-hint">提问 {userMsgs.length}</div>
-        <div className="ask-jump-list" ref={jumpListRef}>
-          {userMsgs.map((m, gi) => {
-            const isCurrent = effectiveJump >= 0 && gi === effectiveJump
-            const outside = gi < jumpStart || gi >= jumpStart + JUMP_WINDOW
-            return <button key={gi}
-              className={'ask-jump-item' + (isCurrent ? ' ask-jump-current' : '') + (outside ? ' jump-outside' : '')}
-              title={m.content}
-              onClick={() => {
-                setJumpActive(gi)
-                // 同步窗口：点击的项可能不在当前18条窗口内，不同步的话渲染 clamp 会
-                // 把窗口拉回旧位置，加粗项瞬间跳到别的问题上。
-                setJumpWindowStart(Math.max(0, Math.min(gi - JUMP_CENTER,
-                    Math.max(0, userMsgs.length - JUMP_WINDOW))))
-                jumpClickLock.current = true
-                const el = document.querySelectorAll('.msg-group.user')[gi] as HTMLElement | undefined
-                if (el) {
-                  // block:'start' 而非 'center'：recompute 按「视口顶部+120px」判定当前项，
-                  // center 会把目标项放到视口中间(~285px)，超阈值→算成上一条→加粗跳走。
-                  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  el.classList.add('msg-located')
-                  setTimeout(() => el.classList.remove('msg-located'), 1800)
-                }
-                // 滚动真正结束才解锁（scrollend 现代浏览器支持），兜底 1.2s；
-                // 固定短超时会在平滑滚动未结束时释放锁，recompute 抢先把加粗项改掉。
-                const sc = scrollRef.current
-                const unlock = () => { jumpClickLock.current = false }
-                if (sc) {
-                  sc.addEventListener('scrollend', unlock, { once: true })
-                  setTimeout(() => { sc.removeEventListener('scrollend', unlock); unlock() }, 1200)
-                } else setTimeout(unlock, 800)
-              }}><span className="ask-jump-text">{m.content.length > 18 ? m.content.slice(0, 18) + '…' : m.content}</span><span className="ask-jump-dash" /></button>
-          })}
-        </div>
-      </div>}
+      {hasMessages && <AskJump userMsgs={userMsgs} effectiveJump={effectiveJump} jumpStart={jumpStart}
+        windowSize={JUMP_WINDOW} center={JUMP_CENTER} listRef={jumpListRef}
+        onHoverChange={open => { jumpHovered.current = open }} onSelect={jumpTo} />}
       <div className="composer-wrap">
         <div className={`error-bar${error ? ' show' : ''}`}>{error}</div>
         <div className="composer">
@@ -1252,7 +775,7 @@ export default function IndexPage() {
                 <span className="queue-text">{(item.text || '').replace(/\uE000/g, '') || (item.images?.length ? `图片提问（${item.images.length}张）` : '')}</span>
                 <span className="queue-undo">↩</span>
               </span>
-              <button className="queue-del" title="直接删除这条排队" onClick={() => dequeueAt(i)}>×</button>
+              <button className="queue-del" title="直接删除这条排队" aria-label="删除这条排队" onClick={() => dequeueAt(i)}>×</button>
             </span>)}
           </div>}
           <div className="input-box">
@@ -1279,163 +802,11 @@ export default function IndexPage() {
               <button className="composer-tool" onClick={() => fileInput.current?.click()} title="上传文档到知识库">⇪ 上传文档</button>
               <input ref={fileInput} type="file" multiple hidden onChange={e => { void uploadFiles(e.target.files); e.target.value = '' }} />
             </>}
-            <span className="model-pick-slot">
-              {/* 上下文用量圆环：紧贴模型选择左侧 */}
-              <span ref={ctxRef} className="ctx-ring-wrap" onClick={() => setCtxOpen(v => !v)}
-                title={`本轮上下文已用 ${ctxPct}%`}>
-                <svg viewBox="0 0 36 36" className="ctx-ring">
-                  <circle className="ctx-ring-bg" cx="18" cy="18" r="15" />
-                  <circle className="ctx-ring-fg" cx="18" cy="18" r="15"
-                    strokeDasharray={`${ctxPct} ${100 - ctxPct}`} />
-                </svg>
-                {ctxOpen && <div className="ctx-ring-tip" onClick={e => e.stopPropagation()}>
-                  <b>本轮上下文用量 {ctxPct}%</b>
-                  <span className="ctx-used-line">本轮已用 {(ctxUsed / 1000).toFixed(1)}K / {(ctxWindow / 1000).toFixed(1)}K</span>
-                  <div className="ctx-bar" title="彩色为已占用，灰白为窗口剩余空间">
-                    {([
-                      ['system', '回答规则', '#6366f1'],
-                      ['tools', '工具及子智能体', '#10b981'],
-                      ['history', '对话消息', '#f59e0b'],
-                      ['retrieval', '检索片段', '#a855f7'],
-                      ['question', '当前问题', '#ec4899']
-                    ] as const).map(([key, label, color]) => {
-                      // 段宽 = 该项占本轮用量的比例 × 整体占用率。
-                      // 以前直接用构成占比当宽度，5 项加起来 100%，进度条永远铺满，
-                      // 与标题「上下文用量 28%」自相矛盾。现在彩色总宽正好 = ctxPct%，
-                      // 剩余部分露出 .ctx-bar 的底色（灰白），即窗口未占用空间。
-                      const share = ctxUsed > 0 ? Number(ctxBreakdown[key] || 0) / ctxUsed : 0
-                      const width = share * ctxPct
-                      return width > 0 ? <i key={key} style={{ width: width + '%', background: color }}
-                        title={`${label}：本轮 ${(share * 100).toFixed(1)}%`} /> : null
-                    })}
-                  </div>
-                  <div className="ctx-legend">
-                    {([
-                      ['system', '回答规则', '#6366f1'],
-                      ['tools', '工具及子智能体', '#10b981'],
-                      ['history', '对话消息', '#f59e0b'],
-                      ['retrieval', '检索片段', '#a855f7'],
-                      ['question', '当前问题', '#ec4899']
-                    ] as const).map(([key, label, color]) => {
-                      const pct = ctxUsed > 0 ? Math.round((Number(ctxBreakdown[key] || 0) / ctxUsed) * 1000) / 10 : 0
-                      return <div key={key}><i style={{ background: color }} /><span>{label}</span><b>{pct}%</b></div>
-                    })}
-                  </div>
-                  <div className="ctx-foot">{(ctxWindow / 1000).toFixed(0)}K 上下文 · {ctxWindow >= 200000 ? '超长' : '标准'}</div>
-                  {(() => {
-                    const m = chatModels.find(x => x.id === modelId) || chatModels.find(x => x.active)
-                    // 档位以后端下发的用户偏好为准，前端不写死（避免前后端双份真相源）
-                    const steps: number[] = myCtx?.contextWindows?.length
-                      ? myCtx.contextWindows
-                      : myCtx?.contextWindow ? [myCtx.contextWindow] : []
-                    if (!steps.length) return null
-                    const idx = Math.max(0, steps.indexOf(ctxWindow))
-                    const commit = () => {
-                      if (sliderCommittingRef.current) return
-                      if (sliderDraft == null || !m?.id) return
-                      // 同步锁：onPointerUp/onKeyUp/onBlur 可能同一交互里连续触发，
-                      // setState 是异步的，必须靠 ref 立即置位才能防重复请求
-                      sliderCommittingRef.current = true
-                      const target = steps[sliderDraft]
-                      setSliderDraft(null)
-                      if (target === ctxWindow) { sliderCommittingRef.current = false; return }
-                      void chatApi.updateMyContextWindow(target, m.id).then(v => {
-                        setMyCtxByModel(prev => ({
-                          ...prev,
-                          [String(m.id)]: { contextWindow: v.contextWindow, contextWindows: v.contextWindows },
-                        }))
-                        message.success('已设为 ' + formatWindow(target))
-                      }).catch((err: unknown) => message.error('调整失败：' + errMsg(err)))
-                        .finally(() => { sliderCommittingRef.current = false })
-                    }
-                    return <div className="ctx-slider-wrap">
-                      <input type="range" min={0} max={steps.length - 1} step={1}
-                        value={sliderDraft ?? idx} disabled={!m?.id}
-                        onChange={e => setSliderDraft(Number(e.target.value))}
-                        onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-                      <div className="ctx-slider-labels">{steps.map((n, i) =>
-                        <span key={n} className={i === (sliderDraft ?? idx) ? 'on' : ''}>{formatWindow(n)}</span>)}</div>
-                    </div>
-                  })()}
-
-                </div>}
-              </span>
-              <button type="button" className="model-pick" title="选择本次回答使用的对话模型"
-                disabled={chatModels.length === 0} ref={triggerRef}
-                onClick={() => {
-                  const next = !modelOpen
-                  setModelOpen(next)
-                  if (!next) { setHoverModel(null); setCtxLevel3(false); return }
-                  requestAnimationFrame(() => {
-                    const el = triggerRef.current
-                    if (el) { const r = el.getBoundingClientRect(); setDetailPos({ left: r.left, top: r.top - 4 }) }
-                  })
-                }}>
-                {activeModel?.name || '默认模型'} <span className="model-pick-caret">⌄</span>
-              </button>
-
-              {modelOpen && <div className="model-menu" style={detailPos ? { left: detailPos.left, top: detailPos.top } : undefined}>
-                <div className="model-menu-list">
-                  {[{ id: 0, name: '默认模型', contextWindow: activeModel?.contextWindow || 128000, contextWindows: activeModel?.contextWindows }, ...chatModels].map(m => {
-                    return <div key={m.id} className={'model-menu-item' + ((modelId || 0) === m.id ? ' on' : '') + (hoverModel?.id === m.id ? ' hover' : '')}
-                      onMouseMove={() => {
-                        if (hoverModel?.id !== m.id) {
-                          setHoverModel(m)
-                          setCtxLevel3(false)
-                          // 悬停即预取该模型的偏好，卡片与档位才不会显示成别的模型的值
-                          if (m.id) loadWindowPref(m.id)
-                        }
-                      }}
-                      onClick={() => {
-                        setModelId(m.id || null)
-                        safeSet('wrk_chat_model', m.id ? String(m.id) : '')
-                        setModelOpen(false)
-                      }}>
-                      <span className="model-option-name">{m.name}</span>
-                      <span className="model-option-ctx">{formatWindow(effectiveWindowOf(m))}</span>
-                    </div>
-                  })}
-                </div>
-              </div>}
-
-              {hoverModel && modelOpen && <div className="model-detail-float" style={detailPos ? { left: detailPos.left + 231, top: detailPos.top } : undefined}>
-                  <div className="model-menu-detail">
-                    <b>{hoverModel.name}</b>
-                    <div className="model-detail-row" onMouseEnter={() => { if (hoverModel.id) setCtxLevel3(true) }}>
-                      <span>上下文窗口</span>
-                      <span className="model-detail-value">
-                        {formatWindow(effectiveWindowOf(hoverModel))}{hoverModel.id ? ' ›' : ''}
-                      </span>
-                    </div>
-                    {!hoverModel.id && <div className="model-detail-hint">默认模型跟随当前激活模型，如需调整请直接修改对应模型。</div>}
-                    {ctxLevel3
-                      ? <div className="model-ctx-level3" onClick={e => e.stopPropagation()}>
-                        {(windowsOf(hoverModel).length ? windowsOf(hoverModel)
-                          : (myCtx?.contextWindows?.length ? myCtx.contextWindows : [effectiveWindowOf(hoverModel)])).map(n =>
-                          <div key={n} className={'model-ctx-option' + (effectiveWindowOf(hoverModel) === n ? ' on' : '')}
-                            onClick={() => {
-                              const mid = hoverModel.id
-                              if (mid) {
-                                void chatApi.updateMyContextWindow(n, mid).then(v => {
-                                  setMyCtxByModel(prev => ({
-                                    ...prev,
-                                    [String(mid)]: { contextWindow: v.contextWindow, contextWindows: v.contextWindows },
-                                  }))
-                                  setHoverModel(prev => prev ? { ...prev, contextWindow: n } : prev)
-                                  message.success('上下文窗口已更新')
-                                }).catch((err: unknown) => message.error('更新失败：' + errMsg(err)))
-                              }
-                              setCtxLevel3(false)
-                            }}>
-                            {formatWindow(n)}
-                            {effectiveWindowOf(hoverModel) === n && <span>✓</span>}
-                          </div>)}
-                      </div>
-                      : null}
-                    <div className="model-detail-hint">本轮已用 {ctxPct}%，点击上下文窗口可调整。</div>
-                  </div>
-                  </div>}
-            </span>
+            <ModelPicker chatModels={chatModels} modelId={modelId} onModelChange={setModelId}
+              activeModel={activeModel} myCtx={myCtx} myCtxByModel={myCtxByModel}
+              loadWindowPref={loadWindowPref} saveModelWindow={saveModelWindow}
+              ctxPct={ctxPct} ctxUsed={ctxUsed} ctxWindow={ctxWindow}
+              ctxBreakdown={ctxBreakdown} ctxSteps={ctxSteps} />
             {busy && <button className="stop-btn" onClick={() => chat.aborters[chat.currentId]?.abort()}
               title="停止当前回答">■ 停止</button>}
             <button className="send-btn" onClick={submitFromEditor}>{busy ? '排队' : <>发送 <span style={{ opacity: .75 }}>↵</span></>}</button>
@@ -1451,100 +822,14 @@ export default function IndexPage() {
         onConfirm={(list, subtree) => { void doUploadPicked(list, subtree) }} />
 
       {/* 引用片段弹框：点回答顶部「N 文档 / M 片段」打开 */}
-      <WbModal size="chunk" title={`引用来源 · ${groupCites(citeModal || []).length} 文档 / ${(citeModal || []).length} 片段`}
-        open={!!citeModal} okText="关闭" cancelText={null}
-        onOk={() => setCiteModal(null)} onCancel={() => setCiteModal(null)}>
-        <div className="cite-modal">
-          {groupCites(citeModal || []).map((g, k) => <div className="cite-modal-group" key={k}>
-            <div className="cite-modal-doc"><span className="cite-num">{k + 1}</span>{g.name}
-              <span className="cite-modal-count">{g.segs.length} 段</span></div>
-            {g.segs.map((s, j) => <div className="cite-modal-seg" key={j}
-              role="button" title="点击查看该段原文全文"
-              onClick={() => void showChunkDetail(String(s.fileName || g.name), Number(s.chunkIndex || 0))}>
-              <span className="cite-seg-no">第{Number(s.chunkIndex || 0) + 1}段</span>
-              <span className="cite-modal-preview">{s.preview || ''}</span>
-            </div>)}
-          </div>)}
-        </div>
-      </WbModal>
+      <CiteModal sources={citeModal} onClose={() => setCiteModal(null)} onShowChunk={showChunkDetail} />
 
-      <WbModal size="chunk"
-        title={chunkDetail ? `原文详情 · ${chunkDetail.fileName} · 第${chunkDetail.index + 1}段` : '原文详情'}
-        open={!!chunkDetail} okText="关闭" cancelText={null}
-        onOk={() => setChunkDetail(null)} onCancel={() => setChunkDetail(null)}>
-        <div className="chunk-detail-text">{chunkDetail?.content || '正在读取原文…'}</div>
-      </WbModal>
-      <WbModal size="chunk" title="我的记忆 · 让助手长期记住的要求"
-        open={memoryOpen} okText="关闭" cancelText={null}
-        onOk={() => { setMemoryOpen(false); setMemoryEditId(null) }}
-        onCancel={() => { setMemoryOpen(false); setMemoryEditId(null) }}>
-        <div className="memory-modal">
-          <div className="memory-tip">在问答里说「记住：……」助手会自动写入；也可以在这里手动添加或修改。记忆只对你生效，跨会话保留。
-            <button className="memory-refresh" title="重新加载" onClick={loadMemories}>↻ 刷新</button>
-          </div>
-          {memoryError && <div className="memory-error">{memoryError}</div>}
-          <div className="memory-add">
-            <input id="memory-new" placeholder="输入要让助手记住的要求，回车添加" />
-            <button className="btn btn-sm primary-btn" onClick={() => {
-              const el = document.getElementById('memory-new') as HTMLInputElement | null
-              const text = el?.value.trim() || ''
-              if (!text) { message.warning('请先输入内容'); return }
-              void memoryApi.add(text).then(r => {
-                message.success(r.message)
-                if (el) el.value = ''
-                loadMemories()
-              }).catch(e => message.error('添加失败：' + errMsg(e)))
-            }}>添加</button>
-          </div>
-          {memories.length === 0
-            ? <div className="memory-empty">还没有记住任何要求。在问答里说「记住：以后回答都要……」试试。</div>
-            : <div className="memory-list">{memories.map(m => <div className="memory-item" key={m.id}>
-              {memoryEditId === m.id ? <>
-                <input className="memory-edit-input" value={memoryEditText}
-                  onChange={e => setMemoryEditText(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') {
-                      const text = memoryEditText.trim()
-                      if (!text) { message.warning('内容不能为空'); return }
-                      void memoryApi.update(m.id, text).then(r => {
-                        if (r.success) { message.success('已修改'); setMemoryEditId(null); loadMemories() }
-                        else message.error('修改失败')
-                      }).catch(e => message.error('修改失败：' + errMsg(e)))
-                    } else if (e.key === 'Escape') setMemoryEditId(null)
-                  }} />
-                <button className="memory-edit-save" title="保存(Enter)" onClick={() => {
-                  const text = memoryEditText.trim()
-                  if (!text) { message.warning('内容不能为空'); return }
-                  void memoryApi.update(m.id, text).then(r => {
-                    if (r.success) { message.success('已修改'); setMemoryEditId(null); loadMemories() }
-                    else message.error('修改失败')
-                  }).catch(e => message.error('修改失败：' + errMsg(e)))
-                }}>保存</button>
-              </> : <>
-                <span className="memory-text">{m.content}</span>
-                <button className="memory-edit" title="编辑" onClick={() => { setMemoryEditId(m.id); setMemoryEditText(m.content) }}>✎</button>
-                <button className="memory-del" title="删除这条记忆" onClick={() => {
-                  void memoryApi.remove(m.id).then(() => { message.success('已删除'); loadMemories() })
-                    .catch(e => message.error('删除失败：' + errMsg(e)))
-                }}>×</button>
-              </>}
-            </div>)}</div>}
-        </div>
-      </WbModal>
-      {lightbox && <div className="img-lightbox" onClick={() => setLightbox(null)}>
-        {lightbox.list.length > 1 && <button className="img-lightbox-nav prev" onClick={e => {
-          e.stopPropagation()
-          setLightbox({ ...lightbox, index: (lightbox.index - 1 + lightbox.list.length) % lightbox.list.length })
-        }}>‹</button>}
-        <img src={lightbox.list[lightbox.index]} alt="放大查看" onClick={e => e.stopPropagation()} />
-        {lightbox.list.length > 1 && <button className="img-lightbox-nav next" onClick={e => {
-          e.stopPropagation()
-          setLightbox({ ...lightbox, index: (lightbox.index + 1) % lightbox.list.length })
-        }}>›</button>}
-        <span className="img-lightbox-hint">
-          {lightbox.list.length > 1 ? `${lightbox.index + 1} / ${lightbox.list.length} · ` : ''}点击空白处关闭
-        </span>
-      </div>}
+      <ChunkDetailModal detail={chunkDetail} onClose={() => setChunkDetail(null)} />
+
+      <MemoryModal open={memoryOpen} memories={memories} error={memoryError}
+        onClose={() => setMemoryOpen(false)} onRefresh={loadMemories} />
+
+      <ImageLightbox state={lightbox} onChange={setLightbox} />
     </>
   )
 }

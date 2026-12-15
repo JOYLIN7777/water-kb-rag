@@ -1,5 +1,7 @@
 package com.joylin.waterkb.service;
 
+import com.joylin.waterkb.security.Role;
+
 import com.joylin.waterkb.security.Permission;
 import com.joylin.waterkb.service.RolePermissions;
 import com.joylin.waterkb.security.UserContext;
@@ -39,11 +41,9 @@ public class EsIndexService {
     private final RestClient client;
     private final DocVisibilityService visibility;
 
-    private final RolePermissions rolePermissions;
 
     public EsIndexService(EsProperties props, ObjectMapper mapper, DocVisibilityService visibility,
                           RolePermissions rolePermissions) {
-        this.rolePermissions = rolePermissions;
         this.props = props;
         this.mapper = mapper;
         this.visibility = visibility;
@@ -266,7 +266,7 @@ public class EsIndexService {
         // fileName 本身就是 keyword 类型，没有 .keyword 子字段
         String scope = visibility.deleteScopeFilter();
         if (tenantId != null && !tenantId.isBlank()
-                && rolePermissions.permissionsOf(UserContext.get()).contains(Permission.ADMIN_ACCESS)) {
+                && UserContext.get().hasGroup(Role.ADMIN)) {
             scope = "{\"term\":{\"tenantId\":" + quote(tenantId) + "}}";
         }
         String dsl = "{\"query\":{\"bool\":{\"must\":["

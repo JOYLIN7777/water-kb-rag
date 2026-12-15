@@ -29,7 +29,6 @@ import java.util.Map;
 public class AdminService {
 
     private final UserStore users;
-    private final RolePermissions rolePermissions;
     private final AuditService audit;
     private final PasswordResetService passwordReset;
     private final LoginCryptoService crypto;
@@ -37,7 +36,6 @@ public class AdminService {
     public AdminService(UserStore users, RolePermissions rolePermissions, AuditService audit,
                         PasswordResetService passwordReset, LoginCryptoService crypto) {
         this.users = users;
-        this.rolePermissions = rolePermissions;
         this.audit = audit;
         this.passwordReset = passwordReset;
         this.crypto = crypto;
@@ -100,8 +98,7 @@ public class AdminService {
                     body.avatar() != null ? body.avatar() : before.avatar());
             return new UserActionVO("账号已更新", name);
         }
-        boolean callerAdmin = rolePermissions.permissionsOf(UserContext.get())
-                .contains(Permission.ADMIN_ACCESS);
+        boolean callerAdmin = UserContext.get().hasGroup(Role.ADMIN);
         if (!callerAdmin && groups.contains(Role.ADMIN)) {
             throw BizException.forbidden("只有管理员可以授予管理员角色");
         }

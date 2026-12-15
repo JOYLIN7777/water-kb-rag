@@ -143,7 +143,7 @@ public class PermissionCatalog {
         for (PermNodeItemDTO item : safeItems) {
             String code = s(item.code());
             // 目录节点由内置目录维护，不接受页面上报
-            if (!code.matches("^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$")) {
+            if (!code.matches("^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$")) {
                 continue;
             }
             String type = s(item.type());
@@ -271,9 +271,11 @@ public class PermissionCatalog {
         if (name == null || name.isBlank()) {
             throw BizException.badRequest("权限名称不能为空");
         }
+        String trimmedCode = code.trim();
+        validateParent(trimmedCode, parentCode);
         String t = normalizeType(type);
         try {
-            mapper.create(code.trim(), name.trim(), t,
+            mapper.create(trimmedCode, name.trim(), t,
                     module == null || module.isBlank() ? "自定义" : module.trim(),
                     desc == null ? "" : desc.trim(),
                     parentCode == null ? "" : parentCode.trim(),
@@ -301,12 +303,52 @@ public class PermissionCatalog {
         if (name == null || name.isBlank()) {
             throw BizException.badRequest("权限名称不能为空");
         }
+        String rawModule = module == null ? "" : module.trim();
+        String d = desc == null ? "" : desc.trim();
+        if (Boolean.TRUE.equals(mapper.isBuiltin(code))) {
+            // 内置节点的层级、类型、路由是接口校验与菜单契约的一部分，后台只允许改显示信息
+            mapper.updateBuiltin(code, name.trim(), rawModule, d, orderNum);
+            return;
+        }
+        validateParent(code, parentCode);
         String t = normalizeType(type);
         mapper.update(code, name.trim(), t,
-                module == null || module.isBlank() ? "自定义" : module.trim(),
-                desc == null ? "" : desc.trim(),
+                rawModule.isEmpty() ? "自定义" : rawModule, d,
                 parentCode == null ? "" : parentCode.trim(),
                 routePath == null ? "" : routePath.trim(), orderNum);
+    }
+
+    /**
+     * 校验上级节点：必须存在、不能是按钮节点、不能是自己或自己的子孙（防止成环）。
+     */
+    private void validateParent(String code, String parentCode) {
+        String parent = parentCode == null ? "" : parentCode.trim();
+        if (parent.isEmpty()) {
+            return;
+        }
+        if (parent.equals(code)) {
+            throw BizException.badRequest("上级节点不能是自己");
+        }
+        Map<String, String> parentOf = new LinkedHashMap<>();
+        Map<String, String> typeOf = new LinkedHashMap<>();
+        for (PermNodeVO n : list()) {
+            parentOf.put(n.getCode(), n.getParentCode() == null ? "" : n.getParentCode());
+            typeOf.put(n.getCode(), n.getNodeType() == null ? "" : n.getNodeType());
+        }
+        if (!parentOf.containsKey(parent)) {
+            throw BizException.badRequest("上级节点不存在：" + parent);
+        }
+        if ("btn".equals(typeOf.get(parent))) {
+            throw BizException.badRequest("按钮节点不能作为上级节点");
+        }
+        String cur = parent;
+        int guard = 0;
+        while (cur != null && !cur.isEmpty() && guard++ < 64) {
+            if (cur.equals(code)) {
+                throw BizException.badRequest("上级节点不能选择自己的下级节点");
+            }
+            cur = parentOf.getOrDefault(cur, "");
+        }
     }
 
     private String normalizeType(String type) {
@@ -325,6 +367,9 @@ public class PermissionCatalog {
         if (Boolean.TRUE.equals(builtin)) {
             throw BizException.forbidden("内置权限节点不可删除（它是接口校验的绑定契约）");
         }
+        if (mapper.countChildren(code) > 0) {
+            throw BizException.conflict("该节点下还有子节点，请先删除子节点");
+        }
         mapper.delete(code);
         mapper.deleteFromRoles(code);
     }
@@ -333,8 +378,8 @@ public class PermissionCatalog {
      * code 只允许小写字母/数字/下划线/连字符，且必须带一个冒号分层（如 report:view）
      */
     private void validateCode(String code) {
-        if (code == null || !code.matches("^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$")) {
-            throw BizException.badRequest("权限标识格式：小写字母开头，形如 report:view");
+        if (code == null || !code.matches("^[a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*$")) {
+            throw BizException.badRequest("权限标识格式：小写字母开头，形如 report:view（可含点、下划线、短横线）");
         }
     }
 }

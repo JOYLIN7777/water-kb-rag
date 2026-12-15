@@ -42,7 +42,7 @@ public class ConsolePageController {
             "/users.html", "/org.html", "/roles.html", "/perms.html",
             "/docs.html", "/models.html", "/sql-tools.html", "/usage.html", "/loginlogs.html", "/audit.html",
             "/manage.html", "/search.html", "/settings.html", "/profile.html",
-            "/forgot.html", "/admin.html"
+            "/admin-profile.html", "/forgot.html", "/admin.html"
     })
     /**
      * SPA路由回退。

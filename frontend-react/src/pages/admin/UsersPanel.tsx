@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message, TreeSelect } from 'antd'
 import WbModal from '@/components/WbModal'
 import Pager from '@/components/Pager'
+import DataTable, { type DataColumn } from '@/components/admin/DataTable'
+import { ErrorNotice, PageHeader } from '@/components/admin/PageHeader'
 import { confirmDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import { adminApi } from '@/api'
@@ -18,6 +20,9 @@ const PAGE_SIZE = 20
 
 export default function UsersPanel() {
   const auth = useAuthStore()
+  const canWrite = auth.has('user:write')
+  const canReset = auth.has('user:resetpwd')
+  const canExport = auth.has('user:export')
   const [users, setUsers] = useState<User[]>([])
   const [orgs, setOrgs] = useState<Org[]>([])
   const [kw, setKw] = useState('')
@@ -147,7 +152,9 @@ export default function UsersPanel() {
 
   const roleOptions = auth.roleMatrix.length
     ? auth.roleMatrix.map(r => [r.role, r.name || r.role] as [string, string])
-    : Array.from(new Set(users.flatMap(u => u.groups || []))).map(g => [g, auth.groupLabel(g)] as [string, string])
+    : Object.keys(auth.roleNames || {}).length
+      ? Object.entries(auth.roleNames).map(([code, name]) => [code, name] as [string, string])
+      : Array.from(new Set(users.flatMap(u => u.groups || []))).map(g => [g, auth.groupLabel(g)] as [string, string])
 
   const self = !!editing && !isNew && String(editing.username).toLowerCase() === me
 
@@ -247,10 +254,62 @@ export default function UsersPanel() {
 
   const allRoles = Array.from(new Set(users.flatMap(u => u.groups || [])))
 
+  const columns: Array<DataColumn<User>> = [
+    {
+      title: '序号', className: 'row-idx',
+      render: (_u, i) => (curPage - 1) * PAGE_SIZE + i + 1
+    },
+    {
+      title: '账号',
+      render: u => {
+        const isAdmin = (u.groups || []).includes('admin')
+        return isAdmin
+          ? <span className="name" style={{ color: 'var(--muted)' }}>{u.username}</span>
+          : canWrite
+            ? <a className="name" href="javascript:void(0)" style={{ color: 'var(--primary)', textDecoration: 'none' }}
+              onClick={() => openEdit(u)}>{u.username}</a>
+            : <span className="name">{u.username}</span>
+      }
+    },
+    { title: '显示名', render: u => u.displayName || '' },
+    {
+      title: '所属角色',
+      render: u => (u.groups || []).map(g => <span className={'tag-role role-' + g} key={g}>{auth.groupLabel(g)}</span>)
+    },
+    { title: '所属组织', render: u => orgCrumb(u.tenant || 'default') },
+    {
+      title: '账号状态',
+      render: u => {
+        const isAdmin = (u.groups || []).includes('admin')
+        return isAdmin
+          ? <><span className="tag ok">正常</span></>
+          : <><label className="switch" title={u.enabled === false ? '点击启用该账号' : '点击停用该账号'}>
+            <input type="checkbox" checked={u.enabled !== false} disabled={!canWrite}
+              onChange={e => void toggleEnabled(u, e.target.checked)} />
+            <span className="track" /><span className="thumb" /></label>
+            <span style={{ marginLeft: 8, fontSize: 11.5, color: u.enabled === false ? 'var(--muted)' : 'var(--ok)' }}>
+              {u.enabled === false ? '停用' : '正常'}</span></>
+      }
+    },
+    {
+      title: '操作',
+      render: u => {
+        const isAdmin = (u.groups || []).includes('admin')
+        return isAdmin
+          ? <span style={{ color: 'var(--muted)', fontSize: 11.5 }} title="系统管理员账号受保护">不可编辑</span>
+          : <>
+            {canWrite && <button className="op-btn" onClick={() => openEdit(u)}>编辑</button>}
+            {canReset && <button className="op-btn warn" onClick={() => { setPwdUser(u); setNewPwd(''); setFormErr('') }}>重置密码</button>}
+            {canWrite && <button className="op-btn danger" onClick={() => void remove(u)}>删除</button>}
+            {!canWrite && !canReset && <span style={{ color: 'var(--muted)', fontSize: 11.5 }}>只读</span>}
+          </>
+      }
+    }
+  ]
+
   return (
     <>
-      <div className="page-head"><h1 className="page-title">用户管理</h1>
-        <p className="page-desc">按组织筛选和管理账号；左侧组织树仅作筛选，不在此处维护组织机构。</p></div>
+      <PageHeader title="用户管理" desc="按组织筛选和管理账号；左侧组织树仅作筛选，不在此处维护组织机构。" />
       <div className="filter-bar">
         <div className="filter-item"><label htmlFor="uKw">关键字</label>
           <input id="uKw" type="text" value={kw} onChange={e => { setKw(e.target.value); setPage(1) }}
@@ -266,11 +325,11 @@ export default function UsersPanel() {
         <div className="filter-actions">
           <button className="btn btn-sm btn-search" onClick={() => setPage(1)}>搜索</button>
           <button className="btn btn-sm" onClick={resetFilter}>重置</button>
-          <button className="btn btn-sm btn-green" onClick={exportUsers}>导出用户</button>
-          <button className="btn btn-sm btn-primary" onClick={() => openCreate(orgKey)}>＋ 新增账号</button>
+          {canExport && <button className="btn btn-sm btn-green" onClick={exportUsers}>导出用户</button>}
+          {canWrite && <button className="btn btn-sm btn-primary" onClick={() => openCreate(orgKey)}>＋ 新增账号</button>}
         </div>
       </div>
-      {err && <div className="msg err show">{err}</div>}
+      <ErrorNotice msg={err} />
       <div className="workbench" style={{ minHeight: 'auto' }}>
         <div className="tree-pane">
           <div className="tree-head">组织架构</div>
@@ -287,42 +346,8 @@ export default function UsersPanel() {
             </span><span className="grow" />
             <button className="btn btn-sm" onClick={() => void load()}>刷新</button>
           </div>
-          <div className="table-wrap"><table className="data-table">
-            <thead><tr><th className="row-idx">序号</th><th>账号</th><th>显示名</th><th>所属角色</th><th>所属组织</th><th>账号状态</th><th>操作</th></tr></thead>
-            <tbody id="uTable">
-              {rows.length === 0
-                ? <tr><td colSpan={7} className="empty">没有符合条件的账号</td></tr>
-                : rows.map((u, i) => {
-                  const isAdmin = (u.groups || []).includes('admin')
-                  return <tr key={u.username}>
-                    <td className="row-idx">{(curPage - 1) * PAGE_SIZE + i + 1}</td>
-                    <td>{isAdmin
-                      ? <span className="name" style={{ color: 'var(--muted)' }}>{u.username}</span>
-                      : <a className="name" href="javascript:void(0)" style={{ color: 'var(--primary)', textDecoration: 'none' }}
-                        onClick={() => openEdit(u)}>{u.username}</a>}</td>
-                    <td>{u.displayName || ''}</td>
-                    <td>{(u.groups || []).map(g => <span className={'tag-role role-' + g} key={g}>{auth.groupLabel(g)}</span>)}</td>
-                    <td>{orgCrumb(u.tenant || 'default')}</td>
-                    <td>{isAdmin
-                      ? <><span className="tag ok">正常</span></>
-                      : <><label className="switch" title={u.enabled === false ? '点击启用该账号' : '点击停用该账号'}>
-                        <input type="checkbox" checked={u.enabled !== false} onChange={e => void toggleEnabled(u, e.target.checked)} />
-                        <span className="track" /><span className="thumb" /></label>
-                        <span style={{ marginLeft: 8, fontSize: 11.5, color: u.enabled === false ? 'var(--muted)' : 'var(--ok)' }}>
-                          {u.enabled === false ? '停用' : '正常'}</span></>}
-                    </td>
-                    <td>{isAdmin
-                      ? <span style={{ color: 'var(--muted)', fontSize: 11.5 }} title="系统管理员账号受保护">不可编辑</span>
-                      : <>
-                        <button className="op-btn" onClick={() => openEdit(u)}>编辑</button>
-                        <button className="op-btn warn" onClick={() => { setPwdUser(u); setNewPwd(''); setFormErr('') }}>重置密码</button>
-                        <button className="op-btn danger" onClick={() => void remove(u)}>删除</button>
-                      </>}
-                    </td>
-                  </tr>
-                })}
-            </tbody>
-          </table></div>
+          <DataTable<User> columns={columns} rows={rows} rowKey={u => u.username}
+            empty="没有符合条件的账号" tbodyProps={{ id: 'uTable' }} />
           <Pager id="uPager" total={filtered.length} page={curPage} size={PAGE_SIZE} onChange={setPage} />
         </div>
       </div>
@@ -331,7 +356,7 @@ export default function UsersPanel() {
       <WbModal size="md" title={isNew ? (form.tenant && form.tenant !== 'default' ? `新增账号 · ${byKey(form.tenant)?.name || ''}` : '新增账号') : `编辑账号 · ${editing?.username || ''}`}
         open={!!editing} okText={isNew ? '创建' : '保存'} cancelText="取消"
         onOk={() => void save()} onCancel={() => setEditing(null)}>
-        {formErr && <div className="msg err show">{formErr}</div>}
+        <ErrorNotice msg={formErr} />
         {self && <div className="form-note">正在编辑当前登录的账号：为避免把自己锁在系统外，「账号正常」与「系统管理员」两项不可取消。显示名、所属组织与其它角色可正常修改。</div>}
         <div className="field"><label><span className="req">*</span>登录账号</label>
           <input value={editing?.username || ''} disabled={!isNew} autoComplete="off" placeholder="英文字母或数字"
@@ -390,7 +415,7 @@ export default function UsersPanel() {
 
       <WbModal title={'重置密码 · ' + (pwdUser?.username || '')} open={!!pwdUser}
         okText="确认重置" cancelText="取消" onOk={() => void savePwd()} onCancel={() => setPwdUser(null)}>
-        {formErr && <div className="msg err show">{formErr}</div>}
+        <ErrorNotice msg={formErr} />
         <p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 12.5 }}>重置后旧密码立即失效，新密码至少 8 位。</p>
         <div className="field"><label>新密码</label>
           <input type="password" autoComplete="new-password" value={newPwd} placeholder="至少 8 位"

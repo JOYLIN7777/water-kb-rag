@@ -29,6 +29,10 @@ public final class Permission {
     public static final String ORG_READ = "org:read";           // 组织架构（后台独立面板）
     public static final String ROLE_READ = "role:read";         // 角色定义（后台独立面板）
     public static final String PERM_READ = "perm:read";         // 菜单权限（后台独立面板）
+    // 后台管理写权限：读接口与菜单由 xxx:read 控制，写接口由 xxx:write 控制
+    public static final String ORG_WRITE = "org:write";         // 维护组织架构
+    public static final String ROLE_WRITE = "role:write";       // 维护角色与角色权限
+    public static final String PERM_WRITE = "perm:write";       // 维护权限节点
     public static final String ADMIN_DOCS = "admin:docs";       // 后台文档管理面板
     public static final String LOGINLOG_READ = "loginlog:read"; // 登录日志（后台独立面板）
     // 细粒度操作码：前端按钮独立控制，不绑定服务端接口（接口仍由父权限兜底）
@@ -46,7 +50,7 @@ public final class Permission {
             ADMIN_ACCESS, CHAT_USE, DOC_READ, DOC_WRITE, DOC_WRITE_CHAT, DOC_WRITE_BATCH, DOC_WRITE_ADMIN,
             DOC_DELETE, DOC_CHUNKS,
             SEARCH_USE, USER_READ, USER_WRITE, USER_RESETPWD, USER_RESETCODE, USER_EXPORT,
-            ORG_READ, ROLE_READ, PERM_READ, ADMIN_DOCS, MODEL_READ, MODEL_WRITE,
+            ORG_READ, ORG_WRITE, ROLE_READ, ROLE_WRITE, PERM_READ, PERM_WRITE, ADMIN_DOCS, MODEL_READ, MODEL_WRITE,
             SQL_TOOL_READ, SQL_TOOL_WRITE,
             LOGINLOG_READ, LOGINLOG_EXPORT, AUDIT_READ, AUDIT_EXPORT, USAGE_READ, TOOL_WATER_QUERY);
 

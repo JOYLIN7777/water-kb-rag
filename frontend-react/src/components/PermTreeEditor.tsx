@@ -6,6 +6,7 @@ export interface PermNode {
   code: string
   name: string
   nodeType: string
+  module?: string
   parentCode?: string
   orderNum?: number
   routePath?: string

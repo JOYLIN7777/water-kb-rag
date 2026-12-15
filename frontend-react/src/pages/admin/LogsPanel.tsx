@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import { message } from 'antd'
 import Pager from '@/components/Pager'
+import DataTable, { type DataColumn } from '@/components/admin/DataTable'
+import { ErrorNotice, PageHeader } from '@/components/admin/PageHeader'
 import { tsLocal } from '@/lib/ui'
 import { http } from '@/api/http'
 import '@/styles/admin.css'
@@ -90,12 +92,29 @@ export default function LogsPanel({ type }: { type: 'login' | 'audit' }) {
   }
 
   const slice = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const loginCols: Array<DataColumn<LogRow>> = [
+    { title: '时间', render: l => tsFull(l.ts) },
+    { title: '账号', className: 'name', render: l => l.user_id || '' },
+    { title: '操作', render: l => actionCn(l.action) },
+    { title: '状态', render: l => <span className={'tag ' + (Number(l.status) >= 400 ? 'no' : 'ok')}>{String(l.status)}</span> },
+    { title: '结果', render: l => resultCn(l.result, l.status) },
+    { title: '耗时', render: l => l.duration_ms != null ? l.duration_ms + ' ms' : '—' },
+    { title: '来源 IP', render: l => <span className="mono" style={{ fontSize: 11.5 }}>{l.ip || '—'}</span> }
+  ]
+  const auditCols: Array<DataColumn<LogRow>> = [
+    { title: '时间', render: l => tsFull(l.ts) },
+    { title: '账号', render: l => l.user_id || '' },
+    { title: '动作', render: l => l.action || '' },
+    { title: '状态', render: l => <span className={'tag ' + (Number(l.status) >= 400 ? 'no' : 'ok')}>{String(l.status)}</span> },
+    { title: '耗时', render: l => String(l.duration_ms ?? l.duration ?? '—') },
+    { title: '结果', render: l => resultCn(l.result, l.status) }
+  ]
+  const emptyText = err ? '暂时无法显示 · ' + err : (isLogin ? '暂无登录记录' : '暂无记录')
 
   return (
     <>
-      <div className="page-head"><h1 className="page-title">{title}</h1>
-        <p className="page-desc">{desc}</p></div>
-      {err && <div className="msg err show">{err}</div>}
+      <PageHeader title={title} desc={desc} />
+      <ErrorNotice msg={err} />
       <div className="card">
         <div className="card-head"><h3>{isLogin ? '登录记录' : '操作记录'}</h3>
           <span>
@@ -104,37 +123,7 @@ export default function LogsPanel({ type }: { type: 'login' | 'audit' }) {
               导出{title}
             </button>
           </span></div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead><tr>
-              {isLogin
-                ? <><th>时间</th><th>账号</th><th>操作</th><th>状态</th><th>结果</th><th>耗时</th><th>来源 IP</th></>
-                : <><th>时间</th><th>账号</th><th>动作</th><th>状态</th><th>耗时</th><th>结果</th></>}
-            </tr></thead>
-            <tbody>
-              {slice.length === 0
-                ? <tr><td colSpan={isLogin ? 7 : 6} className="empty">{err ? '暂时无法显示 · ' + err : (isLogin ? '暂无登录记录' : '暂无记录')}</td></tr>
-                : slice.map((l, i) => isLogin
-                  ? <tr key={i}>
-                    <td>{tsFull(l.ts)}</td>
-                    <td className="name">{l.user_id || ''}</td>
-                    <td>{actionCn(l.action)}</td>
-                    <td><span className={'tag ' + (Number(l.status) >= 400 ? 'no' : 'ok')}>{String(l.status)}</span></td>
-                    <td>{resultCn(l.result, l.status)}</td>
-                    <td>{l.duration_ms != null ? l.duration_ms + ' ms' : '—'}</td>
-                    <td><span className="mono" style={{ fontSize: 11.5 }}>{l.ip || '—'}</span></td>
-                  </tr>
-                  : <tr key={i}>
-                    <td>{tsFull(l.ts)}</td>
-                    <td>{l.user_id || ''}</td>
-                    <td>{l.action || ''}</td>
-                    <td><span className={'tag ' + (Number(l.status) >= 400 ? 'no' : 'ok')}>{String(l.status)}</span></td>
-                    <td>{String(l.duration_ms ?? l.duration ?? '—')}</td>
-                    <td>{resultCn(l.result, l.status)}</td>
-                  </tr>)}
-            </tbody>
-          </table>
-        </div>
+        <DataTable<LogRow> columns={isLogin ? loginCols : auditCols} rows={slice} empty={emptyText} />
         <div className="logs-more">
           {rows.length > 0 && <span className="hint" style={{ margin: 0 }}>当前显示最近 {rows.length} 条</span>}
           {rows.length >= limit && limit < MAX_LIMIT &&

@@ -2,18 +2,10 @@
    水利知识库 · 公共设计系统
    所有页面共用同一套设计变量与组件，保证整体视觉一致。
    =================================================================== */
-:root{
-  --navy:#111c33;--navy-2:#18253f;--navy-3:#22304d;
-  --primary:#3b6ef5;--primary-hi:#5b8bff;--primary-soft:#eaf1ff;
-  --ink:#1b2436;--ink-2:#475569;--muted:#7e8aa0;--line:#e7ebf2;
-  --bg:#f5f7fb;--white:#fff;--ok:#0e9f6e;--danger:#e0245e;--warn:#d97706;--violet:#7c5cd6;
-  --shadow-sm:0 1px 3px rgba(16,28,54,.06);
-  --shadow-md:0 8px 24px rgba(16,28,54,.08);
-  --radius:12px;
-}
+/* 设计令牌统一在 styles/tokens.css 中定义（main.tsx 最先引入） */
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);font-size:14px;-webkit-font-smoothing:antialiased;line-height:1.6}
+body{font-family:var(--font-sans);color:var(--ink);background:var(--bg);font-size:14px;-webkit-font-smoothing:antialiased;line-height:1.6}
 button,input,select,textarea{font-family:inherit;font-size:inherit}
 button{cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.5}

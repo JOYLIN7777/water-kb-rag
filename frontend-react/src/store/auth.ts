@@ -9,14 +9,18 @@ interface AuthState {
   user: CurrentUser | null
   permissions: string[]
   allPermissions: string[]
+  /** 角色码 → 中文名（服务端下发，仅用于展示） */
+  roleNames: Record<string, string>
   menus: MenuItem[]
   navGroups: NavGroup[]
   roleMatrix: RoleItem[]
   loaded: boolean
   loading: boolean
+  /** 权限接口加载失败：用于展示错误页 + 重试，避免无限重试 */
+  loadError: boolean
   has: (perm: string | undefined) => boolean
   isAdmin: () => boolean
-  /** 角色码 → 中文名：优先服务端角色定义，回落原码。 */
+  /** 角色码 → 中文名：优先服务端角色名，回落权限矩阵，再回落原码。 */
   groupLabel: (code: string) => string
   loadPermissions: () => Promise<PermissionsResponse | null>
   landingPage: () => string
@@ -28,11 +32,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: getUser(),
   permissions: [],
   allPermissions: [],
+  roleNames: {},
   menus: [],
   navGroups: [],
   roleMatrix: [],
   loaded: false,
   loading: false,
+  loadError: false,
 
   has: (perm) => {
     // 企业级默认拒绝：传空权限码说明调用方有 bug，不能当放行
@@ -40,17 +46,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (get().isAdmin()) return true
     return get().permissions.includes(perm)
   },
-  isAdmin: () => !!get().user?.admin || get().permissions.includes('admin:access'),
+  // 超级管理员只认服务端下发的 admin 组标记；admin:access 只是「进入管理后台」入口权限，
+  // 不再等同超管（勾给普通角色不会获得全量权限）
+  isAdmin: () => !!get().user?.admin,
 
   groupLabel: (code) => {
     if (!code) return ''
+    const named = get().roleNames[code]
+    if (named) return named
     const hit = get().roleMatrix.find(r => r.role === code)
     return hit?.name || code
   },
 
   loadPermissions: async () => {
     if (get().loading) return null
-    set({ loading: true })
+    set({ loading: true, loadError: false })
     try {
       const j = await authApi.permissions()
       // 显示名/组织名从 /me 取（permissions 接口不返回 displayName）
@@ -71,14 +81,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } : get().user,
         permissions: j.permissions || [],
         allPermissions: j.allPermissions || [],
+        roleNames: j.roleNames || {},
         menus: j.menus || [],
         navGroups: j.navGroups || [],
         roleMatrix: j.roleMatrix || [],
-        loaded: true
+        loaded: true,
+        loadError: false
       })
       return j
     } catch {
-      set({ loaded: false })
+      set({ loaded: false, loadError: true })
       return null
     } finally {
       set({ loading: false })
@@ -99,7 +111,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   reset: () => {
     clearSession()
-    set({ user: null, permissions: [], allPermissions: [], menus: [], navGroups: [], roleMatrix: [], loaded: false })
+    set({
+      user: null, permissions: [], allPermissions: [], roleNames: {}, menus: [], navGroups: [],
+      roleMatrix: [], loaded: false, loading: false, loadError: false
+    })
   },
 
   /** 个人资料保存后立即同步全局用户态（侧栏头像等不用刷新页面） */

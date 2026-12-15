@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { message, TreeSelect } from 'antd'
 import WbModal from '@/components/WbModal'
+import DataTable, { type DataColumn } from '@/components/admin/DataTable'
+import { ErrorNotice } from '@/components/admin/PageHeader'
 import { infoDialog } from '@/lib/ui'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/store/auth'
@@ -192,7 +194,34 @@ export default function OrgPanel() {
     setFolded(next)
   }
 
-  const canWrite = auth.has('user:write')
+  const canWrite = auth.has('org:write')
+
+  const columns: Array<DataColumn<{ o: Org; d: number; idx: number; kids: number; last: boolean }>> = [
+    {
+      title: '部门 / 组织架构名称',
+      render: ({ o, d, kids, last }) => <span className={`org-node org-depth-${Math.min(d, 3)}`} style={{ paddingLeft: d * 22 }}>
+        <span className="org-branch">{last ? '└─' : '├─'}</span>
+        <span className={'org-caret' + (kids ? '' : ' leaf')}
+          onClick={() => kids && setFolded(f => ({ ...f, [o.key]: !f[o.key] }))}>
+          {kids ? (folded[o.key] ? '▸' : '▾') : '▸'}
+        </span>
+        <span className="org-ic">{d === 0 ? '▣' : d === 1 ? '▤' : '▪'}</span>
+        <span className="org-name">{o.name}</span>
+        <span className="org-level">L{d + 1}</span>
+      </span>
+    },
+    { title: '部门编码（Key）', render: ({ o }) => o.key },
+    { title: '排序号', render: ({ idx }) => idx },
+    { title: '状态', render: () => <span className="tag ok">正常</span> },
+    {
+      title: '操作',
+      render: ({ o }) => canWrite ? <>
+        <button className="op-btn" onClick={() => openCreate(o.key)}>＋子部门</button>
+        <button className="op-btn" onClick={() => openEdit(o)}>编辑</button>
+        <button className="op-btn danger" onClick={() => askDelete(o)}>删除</button>
+      </> : <span className="op-note">只读</span>
+    }
+  ]
 
   return (
     <>
@@ -200,7 +229,7 @@ export default function OrgPanel() {
         <div><h1 className="page-title">组织架构管理中心</h1>
           <p className="page-desc">以树形结构维护部门层级；可直接编辑任意层级，支持调整上级、排序与子部门。</p></div>
       </div>
-      {err && <div className="msg err show">{err}</div>}
+      <ErrorNotice msg={err} />
       <div className="org-toolbar">
         <input className="org-search" value={kw} onChange={e => setKw(e.target.value)} placeholder="搜索部门名称 / 编码" />
         <button className="btn btn-sm" onClick={toggleAll} title="展开或收起全部层级">展开/收起</button>
@@ -208,39 +237,10 @@ export default function OrgPanel() {
         {canWrite && <button className="btn btn-sm btn-primary" onClick={() => openCreate('')}>＋ 新建部门</button>}
       </div>
       <div className="card org-table-card">
-        <table className="data-table org-tree-table">
-          <thead><tr>
-            <th>部门 / 组织架构名称</th><th>部门编码（Key）</th><th>排序号</th><th>状态</th><th>操作</th>
-          </tr></thead>
-          <tbody>
-            {list.length === 0
-              ? <tr><td colSpan={5} className="empty">{rows.length ? '没有匹配的组织' : '暂无组织，先建一个吧'}</td></tr>
-              : list.map(({ o, d, idx, kids, last }) => <tr key={o.key} className={`org-row-depth-${Math.min(d, 3)}`}>
-                <td>
-                  <span className={`org-node org-depth-${Math.min(d, 3)}`} style={{ paddingLeft: d * 22 }}>
-                    <span className="org-branch">{last ? '└─' : '├─'}</span>
-                    <span className={'org-caret' + (kids ? '' : ' leaf')}
-                      onClick={() => kids && setFolded(f => ({ ...f, [o.key]: !f[o.key] }))}>
-                      {kids ? (folded[o.key] ? '▸' : '▾') : '▸'}
-                    </span>
-                    <span className="org-ic">{d === 0 ? '▣' : d === 1 ? '▤' : '▪'}</span>
-                    <span className="org-name">{o.name}</span>
-                    <span className="org-level">L{d + 1}</span>
-                  </span>
-                </td>
-                <td>{o.key}</td>
-                <td>{idx}</td>
-                <td><span className="tag ok">正常</span></td>
-                <td>
-                  {canWrite ? <>
-                    <button className="op-btn" onClick={() => openCreate(o.key)}>＋子部门</button>
-                    <button className="op-btn" onClick={() => openEdit(o)}>编辑</button>
-                    <button className="op-btn danger" onClick={() => askDelete(o)}>删除</button>
-                  </> : <span className="op-note">只读</span>}
-                </td>
-              </tr>)}
-          </tbody>
-        </table>
+        <DataTable columns={columns} rows={list} rowKey={({ o }) => o.key}
+          tableClassName="org-tree-table"
+          empty={rows.length ? '没有匹配的组织' : '暂无组织，先建一个吧'}
+          onRow={({ d }) => ({ className: `org-row-depth-${Math.min(d, 3)}` })} />
       </div>
 
       {/* 新建组织 */}
