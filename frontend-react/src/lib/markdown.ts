@@ -29,12 +29,13 @@ export function renderMarkdown(text: string, sources?: CiteSource[]): string {
   clean = clean.replace(/【[\s\u3000\u2000-\u200F\uFEFF]*】/g, '')
   // 模型偶尔在正文裸写「片段1」当主语（如"片段1指出…"），这类内部编号不展示给用户。
   // 用负向后顾/前瞻排除「（片段N）」这种括号形式，留给下面的角标转换处理。
-  clean = clean.replace(/片段\d+(?:[、,，]\s*片段\d+)*/g, (m, offset: number, full: string) => {
-    const before = full[offset - 1]
-    const after = full[offset + m.length]
-    if (before === '（' || before === '(') return m   // 括号内留给角标转换
-    if (after === '）' || after === ')') return m
-    return ''
+  // 按括号深度判断：括号内（含「来源：片段1、2」这种前面是冒号的）都留给角标转换，
+  // 只清括号外裸写的片段号。旧版只看前后字符，会把「片段1、2」清成「、2」。
+  let depth = 0
+  clean = clean.replace(/[（(]|[）)]|片段\d+/g, (m) => {
+    if (m === '（' || m === '(') { depth++; return m }
+    if (m === '）' || m === ')') { depth = Math.max(0, depth - 1); return m }
+    return depth > 0 ? m : ''
   })
   if (sources?.length) {
     // 把模型写的「（片段2）」「（来源：片段5）」转成可点击角标

@@ -2,7 +2,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { safeGet } from '@/lib/storage'
 import { fullTime, groupCites } from '@/lib/chatFormat'
-import { renderMarkdown } from '@/lib/markdown'
+import MarkdownView from '@/components/MarkdownView'
 import { copyAnswer, copyWithImages } from '@/lib/clipboard'
 import { parseFollowUps } from '@/lib/chatText'
 import UsageText from './UsageText'
@@ -118,7 +118,9 @@ export default function MessageList({
                 if (!el) return
                 onFill(el.getAttribute('data-q') || String(el.textContent || '').trim())
               }}
-              dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content, m.sources) + (m.streaming ? '<span class="cursor"></span>' : '') }} />
+            >
+              <MarkdownView text={m.content} sources={m.sources} streaming={m.streaming} />
+            </div>
             {/* 推荐追问放最下面：追问是下一步引导，作收尾 */}
             {!m.streaming && i === msgs.length - 1 &&
               (m.suggestions?.length ? m.suggestions : parseFollowUps(m.content)).length > 0 &&
