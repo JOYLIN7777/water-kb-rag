@@ -67,7 +67,9 @@ function expandPlaceholders(
             const tip = nums.map(n => sources?.[n - 1]?.fileName || '未知').join(' / ')
             out.push(<span key={'c' + idx + '-' + m.index} className="cite-tag"
               data-cite={nums.join(',')} title={tip}>
-              {nums.map(n => '片段' + n).join('、')}
+              {/* 与弹框统一口径：显示文档内切片号（chunkIndex 是 0-based，+1 后与弹框「第N段」一致）；
+                  data-cite 仍存命中序号，点击过滤逻辑不变。用户要纯数字，去掉「片段」前缀。 */}
+              {nums.map(n => Number(sources?.[n - 1]?.chunkIndex || 0) + 1).join('、')}
             </span>)
           }
         } else {

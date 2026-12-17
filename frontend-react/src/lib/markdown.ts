@@ -42,7 +42,8 @@ export function renderMarkdown(text: string, sources?: CiteSource[]): string {
     clean = clean.replace(/[（(](?:来源[:：]\s*)?片段([\d、,，\s]+)[）)]/g, (_m, ids: string) => {
       const nums = ids.split(/[、,，\s]+/).map(x => Number(x.trim())).filter(n => n >= 1 && n <= sources.length)
       if (!nums.length) return ''
-      const label = nums.map(n => '片段' + n).join('、')
+      // 与弹框统一：显示文档内切片号（chunkIndex+1），纯数字不带「片段」前缀
+      const label = nums.map(n => Number(sources[n - 1]?.chunkIndex || 0) + 1).join('、')
       const tip = nums.map(n => sources[n - 1]?.fileName || '未知').join(' / ')
       return `<span class="cite-tag" data-cite="${nums.join(',')}" title="${tip.replace(/"/g, '&quot;')}">${label}</span>`
     })

@@ -5,8 +5,8 @@ import MarkdownView from './MarkdownView'
 import type { CiteSource } from '@/types'
 
 const sources: CiteSource[] = [
-  { fileName: 'a.pdf', chunkIndex: 1, preview: '' },
-  { fileName: 'b.docx', chunkIndex: 2, preview: '' }
+  { fileName: 'a.pdf', chunkIndex: 7, preview: '' },   // 弹框显示「第8段」
+  { fileName: 'b.docx', chunkIndex: 2, preview: '' }  // 弹框显示「第3段」
 ]
 
 /** SSR 渲染组件，验证输出 HTML 结构（组件是纯渲染，SSR 足够） */
@@ -14,12 +14,13 @@ const render = (text: string, src = sources, streaming = false) =>
   renderToStaticMarkup(createElement(MarkdownView, { text, sources: src, streaming }))
 
 describe('MarkdownView 组件化渲染（9 项回归）', () => {
-  it('① 引用角标渲染成可点击 .cite-tag，带 data-cite 与文档名 title', () => {
+  it('① 引用角标显示文档内切片号（纯数字），data-cite 仍为命中序号', () => {
     const html = render('见（片段1、2）')
     expect(html).toContain('class="cite-tag"')
-    expect(html).toContain('data-cite="1,2"')
+    expect(html).toContain('data-cite="1,2"')       // 点击过滤仍按命中序号
     expect(html).toContain('title="a.pdf / b.docx"')
-    expect(html).toContain('片段1、片段2')
+    expect(html).toContain('>8、3</span>')           // chunkIndex 7+1=8、2+1=3，与弹框「第8段/第3段」一致
+    expect(html).not.toContain('片段8')
   })
 
   it('② 推荐追问（li 问句）渲染成 .ask-suggest，带 data-q', () => {
