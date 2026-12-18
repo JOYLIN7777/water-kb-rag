@@ -32,6 +32,24 @@ describe('prepareMarkdown 输入规范化（切换 react-markdown 后必须保�
     expect(r.codeBlocks[0]).toContain('int a = 1;')
   })
 
+  it('四反引号内联代码块（```` ```echarts ``` ````）不被误切成两个代码块', () => {
+    // 模型原文：其中可能包含 ```` ```echarts\n{...}\n``` ```` 格式的图表数据块；
+    // 这是 Markdown 表示"字面量三反引号"的标准写法。旧正则只认三个反引号，
+    // 会把里面的三反引号当代码块摘走、剩余两个反引号又配成一对，渲染出两个空代码块。
+    const text = '字段解释：其中可能包含 ```` ```echarts\\n{...}\\n``` ```` 格式的图表数据块；'
+    const r = prep(text)
+    expect(r.codeBlocks).toHaveLength(0)             // 不该产生任何代码块
+    expect(r.text).toContain('```echarts')           // 三反引号作为字面量保留在正文
+    expect(r.text).toContain('格式的图表数据块')
+  })
+
+  it('四反引号真代码块（长围栏包代码）正常摘取', () => {
+    const r = prep('````markdown\n```js\ncode\n```\n````')
+    expect(r.codeBlocks).toHaveLength(1)
+    expect(r.codeBlocks[0]).toContain('```js')
+    expect(r.text).not.toContain('```js')
+  })
+
   it('空引用括号清理', () => {
     expect(prep('答【】案【　】').text.replace(/\s/g, '')).toBe('答案')
   })

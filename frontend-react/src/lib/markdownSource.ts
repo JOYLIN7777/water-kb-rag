@@ -43,11 +43,19 @@ export function prepareMarkdown(
   const codeBlocks: string[] = []
 
   // 代码块先摘出来：避免 URL / 表格 / 角标正则误伤代码内容。
-  // 结尾允许是 ``` 或文本末尾——流式输出围栏未闭合时也要先把框架渲染出来。
-  clean = clean.replace(/```([\w+-]*)[ \t]*\r?\n?([\s\S]*?)(?:```|$)/g,
-    (_m, lang: string, code: string) => {
+  // 按 CommonMark 规则：围栏至少 3 个反引号，闭合围栏长度 ≥ 开始长度，且围栏在行首。
+  // 旧正则写死 3 个反引号，遇到模型输出的 ```` ```echarts ````（表示字面量三反引号）
+  // 会把内部的 ``` 当代码块摘走、剩下两个反引号又配成一对，渲染出两个空代码块。
+  // 结尾允许是闭合围栏或文本末尾——流式输出围栏未闭合时也要先把框架渲染出来。
+  // 用 RegExp 构造：闭合围栏 \2 精确匹配开始围栏的反引号数量。
+  // 两个关键约束解决误切：① 围栏必须在行首；② 围栏后必须紧跟换行——
+  // 这样 ```` ```echarts ```` 这种行内四反引号（后面是代码内容不是换行）不会被当代码块。
+  const FENCE_RE = new RegExp(
+    '(^|\\n)(`{3,})([\\w+-]*)[ \\t]*\\r?\\n([\\s\\S]*?)(?:\\n\\2[ \\t]*(?:\\n|$)|$)', 'g')
+  clean = clean.replace(FENCE_RE,
+    (_m, prefix: string, _fence: string, lang: string, code: string) => {
       codeBlocks.push(renderCode(lang.trim(), code))
-      return CODE_OPEN + (codeBlocks.length - 1) + CODE_CLOSE
+      return prefix + CODE_OPEN + (codeBlocks.length - 1) + CODE_CLOSE
     })
 
   // 空引用括号（【】【】）：括号里可能夹全角空格/零宽字符，\s 覆盖不到，单独列出来。
